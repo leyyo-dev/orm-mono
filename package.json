@@ -24,7 +24,8 @@
   "workspaces": [
     "workspaces/base",
     "workspaces/prisma",
-    "workspaces/mongoose"
+    "workspaces/mongoose",
+    "workspaces/typeorm"
   ],
   "engines": {
     "node": ">=26"

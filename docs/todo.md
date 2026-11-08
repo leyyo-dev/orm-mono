@@ -14,10 +14,15 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
   hooks on every schema), `mongoose_operations_total` and `mongoose_operation_duration_seconds`.
 - **Indexes in embedded classes:** `@Index` on a field of an embedded DTO class is not read yet.
 
+## `@leyyo/orm-typeorm`
+
+- **Metrics:** count and time the queries (a TypeORM logger or a subscriber),
+  `typeorm_queries_total` and `typeorm_query_duration_seconds`.
+- **Other databases:** MySQL, MSSQL, Oracle and SQLite, mapped from the options of their leyyo SQL
+  drivers; the column types of `@Field` per database.
+
 ## Next adapters
 
-1. `@leyyo/orm-typeorm`: `EntitySchema` built from `@Field`, never the legacy decorators;
-   subscribers for listeners; its own pool (TypeORM takes no outside pool).
-2. `@leyyo/orm-mikroorm`: one package, the drivers optional peers; `EntitySchema` from `@Field`;
+1. `@leyyo/orm-mikroorm`: one package, the drivers optional peers; `EntitySchema` from `@Field`;
    shares the `pg` Pool through a Kysely `PostgresDialect`, wrapped so `orm.close()` does not end
    it.

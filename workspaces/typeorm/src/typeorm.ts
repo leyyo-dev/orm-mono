@@ -1,0 +1,329 @@
+import { attachGuard, DeveloperError, type AnyClass } from '@leyyo/core';
+import { createOrmPool, OrmSetup, type OrmPool } from '@leyyo/orm';
+import type { SqlBase, SqlServerOptions } from '@leyyo/sql';
+import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
+import {
+  DataSource,
+  EntitySchema,
+  type DataSourceOptions,
+  type EntitySchemaOptions,
+  type ObjectLiteral,
+  type Repository,
+} from 'typeorm';
+import { typeormSchemas } from './entity-schema.ts';
+
+/** The database types a TypeORM instance runs on, with the options of their SQL driver. */
+export interface OrmTypeormTypes {
+  postgres: SqlPostgresOptions;
+}
+
+/** A database type of `OrmTypeormTypes`. */
+export type OrmTypeormType = Extract<keyof OrmTypeormTypes, string>;
+
+/** An entity of `.entities(...)`: a class with `@TypeormEntity`, or an `EntitySchema` by hand. */
+export type OrmTypeormEntitySource = AnyClass | EntitySchema;
+
+/**
+ * What `.schema(...)` takes: called with the options of the entity schema of every class before
+ * the schema is made, returning the options to use (columns TypeORM needs that `@Field` cannot
+ * say, `checks`, `uniques`, ...).
+ */
+export type OrmTypeormSchemaHook = (
+  options: EntitySchemaOptions<Record<string, unknown>>,
+  cls: AnyClass,
+) => EntitySchemaOptions<Record<string, unknown>>;
+
+/**
+ * What `.native(...)` takes: TypeORM's own options of the data source (`synchronize`, `logging`,
+ * `migrations`, `subscribers`, `namingStrategy`, ...), without what the connection and the
+ * entities own.
+ */
+export type OrmTypeormNative = Partial<
+  Omit<
+    DataSourceOptions,
+    'type' | 'host' | 'port' | 'username' | 'password' | 'database' | 'entities' | 'url'
+  >
+>;
+
+/** How the options of a SQL driver of a type are read and turned into a data source's. */
+interface OrmTypeormTypeEntry {
+  readonly packageName: string;
+  /** The FQN of the driver's config, read when `.configure(type)` has no options. */
+  readonly config: string;
+  readonly load: () => Promise<OrmTypeormDriver>;
+  readonly optionsOf: (options: SqlServerOptions) => Record<string, unknown>;
+}
+
+/** What the adapter needs of a SQL driver: to read its options without opening it. */
+interface OrmTypeormDriver {
+  create(name: string): {
+    configure(value: object | string): { readonly $leyyo: { build(): SqlBase } };
+  };
+}
+
+const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
+  postgres: {
+    packageName: '@leyyo/sql-postgres',
+    config: 'leyyo.sql.postgres.SqlPostgresConfig',
+    load: async () => (await import('@leyyo/sql-postgres')).SqlPostgres,
+    optionsOf: (o) => ({
+      type: 'postgres',
+      host: o.host,
+      ...(o.port === undefined ? {} : { port: o.port }),
+      username: o.user,
+      ...(o.password === undefined ? {} : { password: o.password }),
+      database: o.database,
+      ...(o.ssl === undefined ? {} : { ssl: o.ssl }),
+      ...(o.connectTimeoutMs === undefined ? {} : { connectTimeoutMS: o.connectTimeoutMs }),
+      ...(o.pool?.max === undefined ? {} : { poolSize: o.pool.max }),
+      extra: {
+        ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
+        ...(o.pool?.idleTimeoutMs === undefined ? {} : { idleTimeoutMillis: o.pool.idleTimeoutMs }),
+        ...(o.statementTimeoutMs === undefined ? {} : { statement_timeout: o.statementTimeoutMs }),
+      },
+    }),
+  },
+};
+
+/** What the setup gives the instance. */
+interface OrmTypeormGiven {
+  readonly type: OrmTypeormType;
+  readonly entry: OrmTypeormTypeEntry;
+  readonly options: object | undefined;
+  readonly entities: readonly OrmTypeormEntitySource[];
+  readonly hook: OrmTypeormSchemaHook | undefined;
+  readonly native: OrmTypeormNative;
+}
+
+/** The TypeORM instances of the process: `typeorms.get('reports')`. */
+export const typeorms: OrmPool<OrmTypeorm> = createOrmPool<OrmTypeorm>('typeorm');
+
+/**
+ * The setup of a TypeORM instance: `.configure(type, options?)` and `.entities(...)` (required),
+ * `.schema(...)` and `.native(...)` (optional), `.attach()`. Each method is called at most once;
+ * a setup is attached once, and one never attached stops the start.
+ */
+export class OrmTypeormSetup extends OrmSetup<OrmTypeorm> {
+  private _given:
+    { type: OrmTypeormType; entry: OrmTypeormTypeEntry; options: object | undefined } | undefined;
+  private _entities: readonly OrmTypeormEntitySource[] | undefined;
+  private _hook: OrmTypeormSchemaHook | undefined;
+  private _native: OrmTypeormNative | undefined;
+
+  /** Takes the name given to `create`. */
+  constructor(name: string | undefined) {
+    super(typeorms, name);
+  }
+
+  /**
+   * The database type and the options of its SQL driver. Without options the driver's config is
+   * read at bootstrap (`.configure('postgres')` reads `SQL_POSTGRES_*`, an instance named
+   * `reports` `SQL_POSTGRES_REPORTS_*`).
+   * @throws {DeveloperError} `leyyo.orm.typeorm.unknown-type`, `leyyo.orm.repeated-option`,
+   * `leyyo.orm.attached`.
+   */
+  configure<T extends OrmTypeormType>(type: T, options?: OrmTypeormTypes[T]): this {
+    this.assertOpen();
+    this.assertOnce(this._given, 'configure');
+    const entry = (TYPES as Readonly<Record<string, OrmTypeormTypeEntry | undefined>>)[type];
+    if (entry === undefined) {
+      throw new DeveloperError(
+        'leyyo.orm.typeorm.unknown-type',
+        'No TypeORM database type of this name',
+        { type, known: Object.keys(TYPES) },
+      );
+    }
+    this._given = { type, entry, options };
+    return this;
+  }
+
+  /**
+   * The entities of the instance: classes with `@TypeormEntity`, or `EntitySchema`s by hand.
+   * @throws {DeveloperError} `leyyo.orm.typeorm.no-entities` for an empty list,
+   * `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
+   */
+  entities(...entities: OrmTypeormEntitySource[]): this {
+    this.assertOpen();
+    this.assertOnce(this._entities, 'entities');
+    if (entities.length === 0) {
+      throw new DeveloperError('leyyo.orm.typeorm.no-entities', '.entities(...) needs an entity', {
+        name: this.name,
+      });
+    }
+    this._entities = entities;
+    return this;
+  }
+
+  /**
+   * A function that changes the options of the entity schema of every class before the schema is
+   * made.
+   * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
+   */
+  schema(hook: OrmTypeormSchemaHook): this {
+    this.assertOpen();
+    this.assertOnce(this._hook, 'schema');
+    this._hook = hook;
+    return this;
+  }
+
+  /**
+   * TypeORM's own options of the data source (`synchronize`, `logging`, `subscribers`, ...).
+   * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
+   */
+  native(options: OrmTypeormNative): this {
+    this.assertOpen();
+    this.assertOnce(this._native, 'native');
+    this._native = options;
+    return this;
+  }
+
+  /**
+   * Creates the instance and adds it to the pool; its data source opens at bootstrap. The entity
+   * schemas of the classes are built here, so a wrong class fails at once.
+   * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
+   * `leyyo.core.pool.attach-from-package`, `leyyo.orm.missing-options`, `leyyo.orm.attached`,
+   * `leyyo.orm.invalid-name`, `leyyo.orm.duplicate-name`, and the errors of the schema builder.
+   */
+  attach(): OrmTypeorm {
+    this.assertOpen();
+    attachGuard.check({ kind: 'typeorm', name: this.name, owner: '@leyyo/orm-typeorm' });
+    const given = this.assertGiven(this._given, 'configure');
+    const entities = this.assertGiven(this._entities, 'entities');
+    for (const entity of entities) {
+      if (typeof entity === 'function') {
+        typeormSchemas.options(entity);
+      }
+    }
+    return this.finish(
+      () =>
+        new OrmTypeorm(this.name, {
+          ...given,
+          entities,
+          hook: this._hook,
+          native: this._native ?? {},
+        }),
+    );
+  }
+}
+
+/**
+ * TypeORM on a SQL database of a type: `OrmTypeorm.create().configure('postgres')
+ * .entities(User, Order).attach()`. The connection's settings are the ones of the type's SQL
+ * driver (its config, or the options given); TypeORM opens a pool of its own, since it takes no
+ * outside pool. The data source opens at bootstrap and closes at shutdown.
+ */
+export class OrmTypeorm {
+  /** The name of the instance, unique among the TypeORM instances of the process. */
+  readonly name: string;
+  /** The database type, e.g. `postgres`. */
+  readonly type: OrmTypeormType;
+  private readonly _given: OrmTypeormGiven;
+  private _native: DataSource | undefined;
+
+  /** The setup of a TypeORM instance. */
+  static create(name?: string): OrmTypeormSetup {
+    return new OrmTypeormSetup(name);
+  }
+
+  /** Created by `OrmTypeormSetup.attach()`; never call it yourself. */
+  constructor(name: string, given: OrmTypeormGiven) {
+    this.name = name;
+    this.type = given.type;
+    this._given = given;
+  }
+
+  /**
+   * The TypeORM data source, open after bootstrap.
+   * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap.
+   */
+  get native(): DataSource {
+    if (this._native === undefined) {
+      throw new DeveloperError(
+        'leyyo.orm.not-resolved',
+        'The connection of an instance is known once the application starts',
+        { kind: 'typeorm', name: this.name },
+      );
+    }
+    return this._native;
+  }
+
+  /**
+   * The repository of an entity class given to `.entities(...)`, or of an entity name.
+   * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap, and TypeORM's error for
+   * an entity the instance does not have.
+   */
+  repository<T extends ObjectLiteral>(
+    entity: (abstract new (...args: never[]) => T) | string,
+  ): Repository<T> {
+    const name = typeof entity === 'string' ? entity : typeormSchemas.nameOf(entity);
+    return this.native.getRepository<T>(name);
+  }
+
+  /** The health check of the data source: `SELECT 1`. */
+  async ping(): Promise<void> {
+    await this.native.query('SELECT 1');
+  }
+
+  /**
+   * Reads the connection's settings from the type's SQL driver and opens the data source.
+   * `OrmTypeormHost` calls it at bootstrap, after the config is loaded.
+   * @throws {DeveloperError} `leyyo.orm.typeorm.missing-driver` when the driver is not
+   * installed, the errors of the driver's config, and TypeORM's errors of the connect.
+   */
+  async resolve(): Promise<void> {
+    if (this._native !== undefined) {
+      return;
+    }
+    const { type, entry, options } = this._given;
+    let driver: OrmTypeormDriver;
+    try {
+      driver = await entry.load();
+    } catch (e) {
+      throw new DeveloperError(
+        'leyyo.orm.typeorm.missing-driver',
+        `The TypeORM type ${type} needs ${entry.packageName}; install it`,
+        {
+          name: this.name,
+          type,
+          packageName: entry.packageName,
+          reason: e instanceof Error ? e.message : String(e),
+        },
+      );
+    }
+    // Built only to read its settings; it is never opened.
+    const settings = driver
+      .create(this.name)
+      .configure(options ?? entry.config)
+      .$leyyo.build()
+      .$leyyo.options() as SqlServerOptions;
+    const source = new DataSource({
+      ...this._given.native,
+      ...entry.optionsOf(settings),
+      entities: this._entities(),
+    } as DataSourceOptions);
+    await source.initialize();
+    this._native = source;
+  }
+
+  /** Closes the data source and its pool. */
+  async close(): Promise<void> {
+    const source = this._native;
+    this._native = undefined;
+    if (source?.isInitialized === true) {
+      await source.destroy();
+    }
+  }
+
+  /** The entity schemas: built from the classes (through the hook), or given by hand. */
+  private _entities(): EntitySchema[] {
+    const { entities, hook } = this._given;
+    return entities.map((entity) => {
+      if (typeof entity !== 'function') {
+        return entity;
+      }
+      return hook === undefined
+        ? typeormSchemas.of(entity)
+        : new EntitySchema(hook(typeormSchemas.options(entity), entity));
+    });
+  }
+}
