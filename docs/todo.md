@@ -21,13 +21,13 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 - **Other databases:** MySQL, MSSQL, Oracle and SQLite, mapped from the options of their leyyo SQL
   drivers; the column types of `@Field` per database.
 
+## `@leyyo/orm-mikroorm`
+
+- **Metrics** and **other databases** (MySQL, SQLite: a Kysely dialect over the leyyo driver's pool).
+
 ## Next adapters
 
 - `@leyyo/orm-drizzle`: Drizzle on the `pg` Pool of `@leyyo/sql-postgres` (`drizzle(pool)`), its
   schema from `@Field` or written by hand.
 - `@leyyo/orm-sequelize`: Sequelize's `define()` built from `@Field`; never `sequelize-typescript`.
 - Kysely goes into leyyo/sql-mono, next to `@leyyo/sql-knex`.
-
-1. `@leyyo/orm-mikroorm`: one package, the drivers optional peers; `EntitySchema` from `@Field`;
-   shares the `pg` Pool through a Kysely `PostgresDialect`, wrapped so `orm.close()` does not end
-   it.
