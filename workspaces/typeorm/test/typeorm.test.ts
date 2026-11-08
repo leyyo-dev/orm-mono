@@ -169,7 +169,7 @@ describe('[2.2] setup', () => {
       'leyyo.orm.typeorm.no-entities',
     );
     expect(
-      errorOf(() => OrmTypeorm.create('mysql').configure('mysql' as 'postgres', OPTIONS)).code,
+      errorOf(() => OrmTypeorm.create('spanner').configure('spanner' as 'postgres', OPTIONS)).code,
     ).toBe('leyyo.orm.typeorm.unknown-type');
   });
 
