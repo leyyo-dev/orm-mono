@@ -24,7 +24,7 @@ import { Max, MaxLength, Min } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
 
 class Address {
-  @Field('text') city!: string;
+  @Field('text') @Index() city!: string;
 }
 
 @MongooseModel('orm_mongoose_authors')
@@ -118,7 +118,7 @@ describe('[2.1] schema', () => {
   });
 
   it('[2.1.2] adds the indexes, leaves out id and loads the class', () => {
-    expect(mongooseSchemas.of(Note).indexes()).toEqual([[{ status: 1, score: -1 }, {}]]);
+    expect(mongooseSchemas.of(Note).indexes()).toContainEqual([{ status: 1, score: -1 }, {}]);
     const author = mongooseSchemas.of(Author);
     expect(author.indexes()).toEqual([[{ name: 1 }, { unique: true }]]);
     expect(author.path('id')).toBeUndefined();
@@ -128,6 +128,10 @@ describe('[2.1] schema', () => {
 
   it('[2.1.3] a class without @MongooseModel is refused', () => {
     expect(errorOf(() => mongooseSchemas.of(Plain)).code).toBe('leyyo.orm.mongoose.not-a-model');
+  });
+
+  it('[2.1.4] reads the indexes of embedded classes under their path', () => {
+    expect(mongooseSchemas.of(Note).indexes()).toContainEqual([{ 'address.city': 1 }, {}]);
   });
 });
 

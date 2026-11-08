@@ -15,8 +15,8 @@ const ID = 'id';
 export interface MongooseSchemaBuilder {
   /**
    * The schema of a model class: a path per `@Field` (embedded DTO classes as subdocument
-   * schemas), the limits of the validators, the indexes (`@Index` of the fields and the class;
-   * not inside embedded classes), and the getters, methods and static
+   * schemas), the limits of the validators, the indexes (`@Index` of the fields and the class,
+   * also inside embedded classes, under their path), and the getters, methods and static
    * methods of the class (`loadClass`). The same class gives the same schema object.
    * @throws {DeveloperError} `leyyo.orm.no-fields`, `leyyo.orm.mongoose.not-a-model` for a class
    * without `@MongooseModel`.
@@ -47,16 +47,7 @@ class MongooseSchemaBuilderImpl implements MongooseSchemaBuilder {
       ...meta.schema,
       ...(meta.collection === undefined ? {} : { collection: meta.collection }),
     });
-    for (const index of mongooseMeta.indexes(cls)) {
-      if (index.fields !== undefined) {
-        schema.index({ ...index.fields }, this._indexOptions(index));
-      }
-    }
-    for (const field of ormModel.fields(cls)) {
-      for (const index of mongooseMeta.indexes(cls, field.name)) {
-        schema.index({ [field.name]: 1 }, this._indexOptions(index));
-      }
-    }
+    this._addIndexes(schema, cls);
     schema.loadClass(cls);
     this._schemas.set(cls, schema);
     return schema;
@@ -149,9 +140,25 @@ class MongooseSchemaBuilderImpl implements MongooseSchemaBuilder {
     let schema = this._embedded.get(cls);
     if (schema === undefined) {
       schema = new Schema(this._definition(cls), { _id: false });
+      // Mongoose carries them up to the model, under the path of the subdocument.
+      this._addIndexes(schema, cls);
       this._embedded.set(cls, schema);
     }
     return schema;
+  }
+
+  /** The indexes of a class: compound ones of the class, then those of its fields. */
+  private _addIndexes(schema: Schema, cls: AnyClass): void {
+    for (const index of mongooseMeta.indexes(cls)) {
+      if (index.fields !== undefined) {
+        schema.index({ ...index.fields }, this._indexOptions(index));
+      }
+    }
+    for (const field of ormModel.fields(cls)) {
+      for (const index of mongooseMeta.indexes(cls, field.name)) {
+        schema.index({ [field.name]: 1 }, this._indexOptions(index));
+      }
+    }
   }
 
   private _indexOptions(index: MongooseIndexOptions): IndexOptions {

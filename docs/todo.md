@@ -2,10 +2,6 @@
 
 The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2026-11-08).
 
-## `@leyyo/orm-mongoose`
-
-- **Indexes in embedded classes:** `@Index` on a field of an embedded DTO class is not read yet.
-
 ## `@leyyo/orm-typeorm`
 
 - **Other databases:** MySQL, MSSQL, Oracle and SQLite, mapped from the options of their leyyo SQL
