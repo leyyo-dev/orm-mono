@@ -27,6 +27,7 @@ import {
   type UpdateEvent,
 } from 'typeorm';
 import { typeormSchemas } from './entity-schema.ts';
+import { ormTypeormMetrics } from './metrics.ts';
 
 /** The database types a TypeORM instance runs on, with the options of their SQL driver. */
 export interface OrmTypeormTypes {
@@ -111,6 +112,21 @@ interface OrmTypeormGiven {
   readonly native: OrmTypeormNative;
   readonly search: OrmSearchRef | undefined;
 }
+
+/** The first keywords of the queries measured by name; any other is `other`. */
+const STATEMENTS = [
+  'select',
+  'insert',
+  'update',
+  'delete',
+  'with',
+  'create',
+  'alter',
+  'drop',
+  'start',
+  'commit',
+  'rollback',
+];
 
 /** The TypeORM instances of the process: `typeorms.get('reports')`. */
 export const typeorms: OrmPool<OrmTypeorm> = createOrmPool<OrmTypeorm>('typeorm');
@@ -335,6 +351,7 @@ export class OrmTypeorm {
       entities: this._entities(),
     } as DataSourceOptions);
     await source.initialize();
+    source.subscribers.push(this._measuring());
     this._native = source;
     await this._attachSearch(source);
   }
@@ -397,6 +414,23 @@ export class OrmTypeorm {
   /** Writes every row of an entity into its index again; returns how many. */
   reindex(cls: AnyClass): Promise<number> {
     return this.listing(cls).reindex();
+  }
+
+  /** A subscriber that hands every query to `ormTypeormMetrics`, by its first keyword. */
+  private _measuring(): EntitySubscriberInterface {
+    const connection = this.name;
+    return {
+      afterQuery: (event) => {
+        const keyword = /^\s*(\w+)/.exec(event.query)?.[1]?.toLowerCase() ?? '';
+        const statement = STATEMENTS.includes(keyword) ? keyword : 'other';
+        ormTypeormMetrics.executed(
+          connection,
+          statement,
+          event.success ? 'ok' : 'error',
+          (event.executionTime ?? 0) / 1000,
+        );
+      },
+    };
   }
 
   /**

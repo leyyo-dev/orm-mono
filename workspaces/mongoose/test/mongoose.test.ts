@@ -15,10 +15,11 @@ import {
   mongooses,
   OrmMongoose,
   OrmMongooseHost,
+  ormMongooseMetrics,
   Prop,
   Ref,
 } from '@leyyo/orm-mongoose';
-import { InPair, Search } from '@leyyo/orm';
+import { InPair, Search, type OrmMetricFactory } from '@leyyo/orm';
 import { Max, MaxLength, Min } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
 
@@ -79,7 +80,27 @@ afterEach(() => {
   mongooses.$testReset();
   documents.$testReset();
   searches.$testReset();
+  ormMongooseMetrics.$testReset();
 });
+
+/** A metric factory that records what was counted. */
+const recorder = (): { factory: OrmMetricFactory; counted: string[] } => {
+  const counted: string[] = [];
+  return {
+    counted,
+    factory: {
+      createCounter: (c) => ({
+        inc: (labels) =>
+          counted.push(
+            `${c.name} ${Object.entries(labels)
+              .map(([k, v]) => `${k}=${v}`)
+              .join(',')}`,
+          ),
+      }),
+      createHistogram: () => ({ observe: () => undefined }),
+    },
+  };
+};
 
 describe('[2.1] schema', () => {
   it('[2.1.1] builds the paths of the fields with the limits of their validators', () => {
@@ -267,5 +288,30 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
     } finally {
       await host.close();
     }
+  });
+
+  it('[2.3.5] measures the operations of the models, failed ones too', async () => {
+    const { factory, counted } = recorder();
+    ormMongooseMetrics.attach(factory);
+    const item = OrmMongoose.create().configure(options).models(Memo).attach();
+    const host = new OrmMongooseHost();
+    await host.resolve();
+    try {
+      const memos = item.model(Memo);
+      const memo = await memos.create({ title: 'Measured', level: 'low' });
+      await memos.findById(memo._id);
+      await expect(memos.create({ title: 'Bad', level: 'nope' })).rejects.toBeDefined();
+      await memos.deleteMany({});
+    } finally {
+      await host.close();
+    }
+    const prefix = 'mongoose_operations_total connection=main,model=Memo';
+    expect(counted).toEqual(
+      expect.arrayContaining([
+        `${prefix},operation=save,result=ok`,
+        `${prefix},operation=findOne,result=ok`,
+        `${prefix},operation=deleteMany,result=ok`,
+      ]),
+    );
   });
 });

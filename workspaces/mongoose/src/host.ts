@@ -1,4 +1,5 @@
 import { Injectable, OnBootstrap, OnShutdown, packageGuard } from '@leyyo/core';
+import { ormMongooseMetrics } from './metrics.ts';
 import { mongooses } from './mongoose.ts';
 
 // Names of the health checks registered so far; a check is registered once per process.
@@ -8,7 +9,7 @@ const checked = new Set<string>();
  * Makes the store of every Mongoose instance at bootstrap and closes the ones they own at
  * shutdown. When the application has imported `@leyyo/app-infra`, every instance that owns its
  * store gets a non-critical health check, `orm-mongoose-<name>`; a shared store has the check of
- * its driver already. Joins the application when the package is imported; never call it yourself.
+ * its driver already, and `ormMongooseMetrics` measures the operations. Joins the application when the package is imported; never call it yourself.
  */
 @Injectable()
 export class OrmMongooseHost {
@@ -35,6 +36,7 @@ export class OrmMongooseHost {
       return;
     }
     const infra = await import('@leyyo/app-infra');
+    ormMongooseMetrics.attach(infra.metrics);
     for (const item of mongooses.list()) {
       const name = `orm-mongoose-${item.name}`;
       if (item.isOwned && !checked.has(name)) {

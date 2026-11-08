@@ -1,4 +1,5 @@
 import { Injectable, OnBootstrap, OnShutdown, packageGuard } from '@leyyo/core';
+import { ormTypeormMetrics } from './metrics.ts';
 import { typeorms } from './typeorm.ts';
 
 // Names of the health checks registered so far; a check is registered once per process.
@@ -7,7 +8,8 @@ const checked = new Set<string>();
 /**
  * Opens the data source of every TypeORM instance at bootstrap and closes them at shutdown. When
  * the application has imported `@leyyo/app-infra`, every instance gets a non-critical health
- * check, `orm-typeorm-<name>` (TypeORM's pool is its own). Joins the application when the package
+ * check, `orm-typeorm-<name>` (TypeORM's pool is its own), and `ormTypeormMetrics` measures the
+ * queries. Joins the application when the package
  * is imported; never call it yourself.
  */
 @Injectable()
@@ -35,6 +37,7 @@ export class OrmTypeormHost {
       return;
     }
     const infra = await import('@leyyo/app-infra');
+    ormTypeormMetrics.attach(infra.metrics);
     for (const item of typeorms.list()) {
       const name = `orm-typeorm-${item.name}`;
       if (!checked.has(name)) {

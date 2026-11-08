@@ -10,14 +10,10 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 ## `@leyyo/orm-mongoose`
 
-- **Metrics:** count and time the operations (a plugin of `pre` / `post` query and document
-  hooks on every schema), `mongoose_operations_total` and `mongoose_operation_duration_seconds`.
 - **Indexes in embedded classes:** `@Index` on a field of an embedded DTO class is not read yet.
 
 ## `@leyyo/orm-typeorm`
 
-- **Metrics:** count and time the queries (a TypeORM logger or a subscriber),
-  `typeorm_queries_total` and `typeorm_query_duration_seconds`.
 - **Other databases:** MySQL, MSSQL, Oracle and SQLite, mapped from the options of their leyyo SQL
   drivers; the column types of `@Field` per database.
 
@@ -35,7 +31,3 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 - **Metrics** (Sequelize's `benchmark` option and `logging` give each query's time) and **other
   databases**.
-
-## Next adapters
-
-- Kysely goes into leyyo/sql-mono, next to `@leyyo/sql-knex`.

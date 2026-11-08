@@ -22,6 +22,7 @@ export {
 export { typeormSchemas, type TypeormSchemaBuilder } from './entity-schema.ts';
 export { OrmTypeormHost } from './host.ts';
 export { InjectTypeorm } from './inject.ts';
+export { ormTypeormMetrics, type OrmTypeormMetrics, type OrmTypeormResult } from './metrics.ts';
 export {
   OrmTypeorm,
   OrmTypeormSetup,

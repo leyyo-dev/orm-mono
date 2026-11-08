@@ -133,11 +133,18 @@ await db.reindex(Note); // writes every row into the index again
 Inserted, saved and removed entities are written into the index by a subscriber of the data source; the query builder's `update` and `delete` carry no entity. Writes of many rows at once are not seen; `reindex` covers them. Portions (copies of
 related rows kept current on write) are not offered: they belong to leyyo/entity-mono.
 
-## Lifecycle and health
+## Lifecycle, health and metrics
 
 `OrmTypeormHost` joins the application on import: it opens every data source at bootstrap and
 destroys them at shutdown. With `@leyyo/app-infra` imported, every instance gets a non-critical
-health check, `orm-typeorm-<name>` (`SELECT 1`). Metrics are not measured yet (`docs/todo.md`).
+health check, `orm-typeorm-<name>` (`SELECT 1`). Every query is measured through TypeORM's
+`afterQuery` event, by its first keyword (`select`, `insert`, `update`, `delete`, ...; never the
+query):
+
+| Metric                           | Type      | Labels                              |
+| -------------------------------- | --------- | ----------------------------------- |
+| `typeorm_queries_total`          | counter   | `connection`, `statement`, `result` |
+| `typeorm_query_duration_seconds` | histogram | `connection`, `statement`           |
 
 ## Errors
 

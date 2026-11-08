@@ -8,12 +8,13 @@ import {
   OneToMany,
   OrmTypeorm,
   OrmTypeormHost,
+  ormTypeormMetrics,
   PrimaryKey,
   TypeormEntity,
   typeormSchemas,
   typeorms,
 } from '@leyyo/orm-typeorm';
-import { InPair, Search } from '@leyyo/orm';
+import { InPair, Search, type OrmMetricFactory } from '@leyyo/orm';
 import { Max, MaxLength, Min } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
 import { SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
@@ -77,7 +78,27 @@ const OPTIONS: SqlPostgresOptions = { host: 'localhost', database: 'x', user: 'x
 afterEach(() => {
   typeorms.$testReset();
   searches.$testReset();
+  ormTypeormMetrics.$testReset();
 });
+
+/** A metric factory that records what was counted. */
+const recorder = (): { factory: OrmMetricFactory; counted: string[] } => {
+  const counted: string[] = [];
+  return {
+    counted,
+    factory: {
+      createCounter: (c) => ({
+        inc: (labels) =>
+          counted.push(
+            `${c.name} ${Object.entries(labels)
+              .map(([k, v]) => `${k}=${v}`)
+              .join(',')}`,
+          ),
+      }),
+      createHistogram: () => ({ observe: () => undefined }),
+    },
+  };
+};
 
 describe('[2.1] entity schema', () => {
   it('[2.1.1] builds the columns of the fields with the limits of their validators', () => {
@@ -264,5 +285,28 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     } finally {
       await host.close();
     }
+  });
+
+  it('[2.3.3] measures the queries by their first keyword, failed ones too', async () => {
+    const { factory, counted } = recorder();
+    ormTypeormMetrics.attach(factory);
+    const item = OrmTypeorm.create()
+      .configure('postgres', options)
+      .entities(OrmTypeormMemo)
+      .attach();
+    const host = new OrmTypeormHost();
+    await host.resolve();
+    try {
+      await item.native.query('SELECT 1');
+      await expect(item.native.query('SELECT * FROM no_such_table')).rejects.toBeDefined();
+    } finally {
+      await host.close();
+    }
+    expect(counted).toEqual(
+      expect.arrayContaining([
+        'typeorm_queries_total connection=main,statement=select,result=ok',
+        'typeorm_queries_total connection=main,statement=select,result=error',
+      ]),
+    );
   });
 });

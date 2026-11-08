@@ -15,6 +15,7 @@ import {
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import mongoose, { type Connection, type Model, type Schema } from 'mongoose';
+import { ormMongooseMetrics } from './metrics.ts';
 import { mongooseSchemas } from './schema.ts';
 
 /** A model written by hand: its name and its schema, for models without a DTO class. */
@@ -41,6 +42,25 @@ interface OrmMongooseDriver {
     configure(value: object | string): { readonly $leyyo: { build(): DocumentBase } };
   };
 }
+
+/** The operations measured: query, document and aggregate middleware of Mongoose. */
+const MEASURED = [
+  'find',
+  'findOne',
+  'findOneAndUpdate',
+  'findOneAndReplace',
+  'findOneAndDelete',
+  'updateOne',
+  'updateMany',
+  'replaceOne',
+  'deleteOne',
+  'deleteMany',
+  'countDocuments',
+  'estimatedDocumentCount',
+  'distinct',
+  'save',
+  'aggregate',
+];
 
 /** The Mongoose instances of the process: `mongooses.get('reports')`. */
 export const mongooses: OrmPool<OrmMongoose> = createOrmPool<OrmMongoose>('mongoose');
@@ -218,6 +238,7 @@ export class OrmMongoose {
         const name = typeof model === 'function' ? mongooseSchemas.nameOf(model) : model.name;
         const schema =
           typeof model === 'function' ? mongooseSchemas.of(model).clone() : model.schema;
+        this._measure(schema, name);
         if (typeof model === 'function') {
           this._indexHooks(schema, this.listing(model));
         }
@@ -352,6 +373,50 @@ export class OrmMongoose {
       if (typeof model === 'function') {
         await this.listing(model).attachSearch(engine);
       }
+    }
+  }
+
+  /**
+   * Hands every operation of a model to `ormMongooseMetrics`: middleware before and after each
+   * query, document and aggregate operation, and after a failed one.
+   */
+  private _measure(schema: Schema, model: string): void {
+    const connection = this.name;
+    const starts = new WeakMap<object, number>();
+    for (const operation of MEASURED) {
+      const done = (target: object, result: 'ok' | 'error'): void => {
+        const startedAt = starts.get(target);
+        starts.delete(target);
+        ormMongooseMetrics.executed(
+          connection,
+          model,
+          operation,
+          result,
+          startedAt === undefined ? 0 : (performance.now() - startedAt) / 1000,
+        );
+      };
+      const on = schema as unknown as {
+        pre(op: string, fn: (this: object) => void): void;
+        post(
+          op: string,
+          fn:
+            | ((this: object) => void)
+            | ((this: object, e: unknown, res: unknown, next: (e?: unknown) => void) => void),
+        ): void;
+      };
+      on.pre(operation, function (this: object) {
+        starts.set(this, performance.now());
+      });
+      on.post(operation, function (this: object) {
+        done(this, 'ok');
+      });
+      on.post(
+        operation,
+        function (this: object, e: unknown, _res: unknown, next: (e?: unknown) => void) {
+          done(this, 'error');
+          next(e);
+        },
+      );
     }
   }
 
