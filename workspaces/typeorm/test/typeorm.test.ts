@@ -13,7 +13,7 @@ import {
   typeormSchemas,
   typeorms,
 } from '@leyyo/orm-typeorm';
-import { InPair, InSearch } from '@leyyo/orm';
+import { InPair, Search } from '@leyyo/orm';
 import { Max, MaxLength, Min } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
 import { SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
@@ -49,8 +49,8 @@ class OrmTypeormNote {
 @TypeormEntity('orm_typeorm_memo')
 class OrmTypeormMemo {
   @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @InPair() @InSearch() title!: string;
-  @Field("'low' | 'high'") @InSearch() level!: 'low' | 'high';
+  @Field('text') @InPair() @Search('high') title!: string;
+  @Field("'low' | 'high'") @Search('middle') level!: 'low' | 'high';
 }
 
 @TypeormEntity()

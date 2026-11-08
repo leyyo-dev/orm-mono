@@ -18,7 +18,7 @@ import {
   Prop,
   Ref,
 } from '@leyyo/orm-mongoose';
-import { InPair, InSearch } from '@leyyo/orm';
+import { InPair, Search } from '@leyyo/orm';
 import { Max, MaxLength, Min } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
 
@@ -55,8 +55,8 @@ class Note {
 @MongooseModel('orm_mongoose_memos')
 class Memo {
   @Field('text') id!: string;
-  @Field('text') @InPair() @InSearch() title!: string;
-  @Field("'low' | 'high'") @InSearch() level!: 'low' | 'high';
+  @Field('text') @InPair() @Search('high') title!: string;
+  @Field("'low' | 'high'") @Search('middle') level!: 'low' | 'high';
 }
 
 class Plain {

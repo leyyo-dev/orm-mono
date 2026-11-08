@@ -116,7 +116,7 @@ export class OrmMongooseSetup extends OrmSetup<OrmMongoose> {
   }
 
   /**
-   * The engine of `@leyyo/search` the models with `@InSearch` fields are indexed in: its name in
+   * The engine of `@leyyo/search` the models with `@Search` fields are indexed in: its name in
    * `searches` or the engine. Saved and deleted documents are written into it by hooks of the
    * schemas; `pairs` and `search` read it.
    * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.

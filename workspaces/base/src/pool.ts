@@ -1,4 +1,4 @@
-import { DeveloperError } from '@leyyo/core';
+import { DeveloperError, testResets } from '@leyyo/core';
 
 /** The name of an instance created without one (`prv.7.5`). */
 export const ORM_DEFAULT_NAME = 'main';
@@ -66,6 +66,10 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
 
   constructor(kind: string) {
     this.kind = kind;
+    // Back to the start in a test: testResets.$testRun() of @leyyo/core.
+    testResets.register(`leyyo.orm.${kind}`, () => {
+      this.$testReset();
+    });
     this._view = {
       track: (setup) => {
         this._track(setup);

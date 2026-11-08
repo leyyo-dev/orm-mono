@@ -1,5 +1,5 @@
 import { builtin, registry, type AnyClass, type DecoratorDef } from '@leyyo/core';
-import type { PairKey } from '@leyyo/entity-types';
+import type { PairKey, SearchLevel } from '@leyyo/entity-types';
 import type { SearchFieldType } from '@leyyo/search';
 
 const CATEGORY = 'orm';
@@ -14,9 +14,20 @@ const inPairDef = builtin('leyyo.orm.InPair', () =>
   }),
 );
 
-const inSearchDef = builtin('leyyo.orm.InSearch', () =>
-  registry.define<{ readonly type?: SearchFieldType }>({
-    fqn: 'leyyo.orm.InSearch',
+/** What `@Search` was given. */
+export interface OrmSearchOptions {
+  /** The type of the field in the index; taken from the field when missing. */
+  readonly type?: SearchFieldType;
+}
+
+/** What `@Search` keeps on a field. */
+export interface OrmSearchField extends OrmSearchOptions {
+  readonly level: SearchLevel;
+}
+
+const searchDef = builtin('leyyo.orm.Search', () =>
+  registry.define<OrmSearchField>({
+    fqn: 'leyyo.orm.Search',
     targets: ['field'],
     category: CATEGORY,
   }),
@@ -37,12 +48,14 @@ const searchIndexDef = builtin('leyyo.orm.SearchIndex', () =>
 export const InPair = inPairDef.factory((key: PairKey = 'name') => inPairDef.decorate({ key }));
 
 /**
- * The field goes into the model's search index: `@InSearch()` takes the type from the field
- * (`text` for texts, `keyword` for a union of literals, `number`, `boolean`, `date`), or
- * `@InSearch('keyword')` names it.
+ * The field goes into the model's search index at a level, as in leyyo/entity-mono:
+ * `@Search('high')` (names, codes), `@Search('middle')`. The pair search looks at the `high` and
+ * `middle` texts only; `search` sees every text of the model, and filters and sorts these fields.
+ * The type in the index comes from the field (`text` for texts, `keyword` for a union of
+ * literals, `number`, `boolean`, `date`), or `@Search('middle', { type: 'keyword' })` names it.
  */
-export const InSearch = inSearchDef.factory((type?: SearchFieldType) =>
-  inSearchDef.decorate(type === undefined ? {} : { type }),
+export const Search = searchDef.factory((level: SearchLevel, options: OrmSearchOptions = {}) =>
+  searchDef.decorate({ ...options, level }),
 );
 
 /**
@@ -65,11 +78,8 @@ function optionsOf<O>(cls: AnyClass, def: DecoratorDef<O>, member?: string): rea
 export interface OrmMeta {
   /** The pair keys of the fields: `{ name: 'title', icon: 'kind' }`. */
   pairFields(cls: AnyClass, fields: readonly string[]): Partial<Record<PairKey, string>>;
-  /** The fields with `@InSearch` and the type each names, if any. */
-  searchFields(
-    cls: AnyClass,
-    fields: readonly string[],
-  ): ReadonlyMap<string, SearchFieldType | undefined>;
+  /** The fields with `@Search`, with their level and the type each names, if any. */
+  searchFields(cls: AnyClass, fields: readonly string[]): ReadonlyMap<string, OrmSearchField>;
   /** The name `@SearchIndex` gives, if any. */
   searchIndex(cls: AnyClass): string | undefined;
 }
@@ -86,15 +96,12 @@ class OrmMetaImpl implements OrmMeta {
     return keys;
   }
 
-  searchFields(
-    cls: AnyClass,
-    fields: readonly string[],
-  ): ReadonlyMap<string, SearchFieldType | undefined> {
-    const found = new Map<string, SearchFieldType | undefined>();
+  searchFields(cls: AnyClass, fields: readonly string[]): ReadonlyMap<string, OrmSearchField> {
+    const found = new Map<string, OrmSearchField>();
     for (const field of fields) {
-      const [options] = optionsOf(cls, inSearchDef, field);
+      const [options] = optionsOf(cls, searchDef, field);
       if (options !== undefined) {
-        found.set(field, options.type);
+        found.set(field, options);
       }
     }
     return found;

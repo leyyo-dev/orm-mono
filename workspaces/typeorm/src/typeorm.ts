@@ -196,7 +196,7 @@ export class OrmTypeormSetup extends OrmSetup<OrmTypeorm> {
   }
 
   /**
-   * The engine of `@leyyo/search` the entities with `@InSearch` fields are indexed in: its name in
+   * The engine of `@leyyo/search` the entities with `@Search` fields are indexed in: its name in
    * `searches` or the engine. Inserted, saved and removed entities are written into it by a
    * subscriber; `pairs` and `search` read it.
    * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.

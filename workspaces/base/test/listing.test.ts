@@ -1,22 +1,22 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Field, type DeveloperError } from '@leyyo/core';
-import { InPair, InSearch, OrmListing, ormSearchEngines, SearchIndex } from '@leyyo/orm';
+import { InPair, OrmListing, ormSearchEngines, Search, SearchIndex } from '@leyyo/orm';
 import { SearchMemory, searches } from '@leyyo/search';
 
 @SearchIndex('notes')
 class Note {
   @Field('text') id!: string;
-  @Field('text') @InPair() @InSearch() title!: string;
-  @Field("'draft' | 'sent'") @InPair('color') @InSearch() status!: 'draft' | 'sent';
-  @Field('integer') @InSearch() score!: number;
-  @Field('List<text>') @InSearch('keyword') tags!: string[];
-  @Field('date') @InSearch() at!: Date;
+  @Field('text') @InPair() @Search('high') title!: string;
+  @Field("'draft' | 'sent'") @InPair('color') @Search('middle') status!: 'draft' | 'sent';
+  @Field('integer') @Search('middle') score!: number;
+  @Field('List<text>') @Search('middle', { type: 'keyword' }) tags!: string[];
+  @Field('date') @Search('middle') at!: Date;
   @Field('text | null') @InPair('icon') icon!: string | null;
 }
 
 class Bad {
   @Field('text') id!: string;
-  @Field('unknown') @InSearch() extra!: unknown;
+  @Field('unknown') @Search('middle') extra!: unknown;
 }
 
 class Plain {
@@ -103,7 +103,7 @@ describe('[4.1] pairs', () => {
 });
 
 describe('[4.2] search', () => {
-  it('[4.2.1] builds the spec and the documents of the @InSearch fields', () => {
+  it('[4.2.1] builds the specs and the documents of the @Search fields and the other texts', () => {
     const listing = new OrmListing(Note, rows);
     expect(listing.index).toBe('notes');
     expect(listing.spec()).toEqual({
@@ -113,8 +113,11 @@ describe('[4.2] search', () => {
         score: { type: 'number' },
         tags: { type: 'keyword', isArray: true },
         at: { type: 'date' },
+        low: { type: 'text', isArray: true },
       },
     });
+    expect(listing.suggestSpec()).toEqual({ fields: { title: { type: 'text' } } });
+    expect(listing.suggestDocument(NOTES[1])).toEqual({ id: 'n2', title: 'Banana bread' });
     expect(listing.document(NOTES[0])).toEqual({
       id: 'n1',
       title: 'Apple pie',
@@ -126,7 +129,7 @@ describe('[4.2] search', () => {
     expect(new OrmListing(Plain, rows).index).toBeUndefined();
   });
 
-  it('[4.2.2] refuses an @InSearch field no search type holds', () => {
+  it('[4.2.2] refuses a @Search field no search type holds', () => {
     let error: DeveloperError | undefined;
     try {
       new OrmListing(Bad, rows);
@@ -161,5 +164,14 @@ describe('[4.2] search', () => {
     await expect(ormSearchEngines.resolve('none')).rejects.toMatchObject({
       code: 'leyyo.search.not-found',
     });
+  });
+
+  it('[4.2.5] the pair search looks at high and middle texts, a search at every text', async () => {
+    await memoryEngine();
+    const listing = new OrmListing(Note, rows);
+    await listing.attachSearch(await ormSearchEngines.resolve('main'));
+    await listing.indexRows(NOTES);
+    expect((await listing.search({ query: 'cake' })).items.map((n) => n.id)).toEqual(['n2']);
+    expect((await listing.pairs({ query: 'cake' })).items).toEqual([]);
   });
 });

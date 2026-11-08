@@ -36,6 +36,10 @@ export interface OrmPage<T> {
 
 /** The limits of a page; values outside them are corrected, never refused (`g:pag.2.7`). */
 const LIMIT = { min: 1, max: 100, fallback: 20 } as const;
+/** The suffix of the index the pair search uses. */
+const SUGGEST = '_suggest';
+/** The field of the texts without `@Search`. */
+const LOW = 'low';
 /** Search engines answer at most this far into a result. */
 const MAX_WINDOW = 1000;
 
@@ -48,25 +52,32 @@ const snakeOf = (name: string): string =>
 
 /**
  * The listing of one model of an adapter: its pairs (`@InPair`) and its search index
- * (`@InSearch`, `@SearchIndex`) in a `@leyyo/search` engine. The adapter creates one per model
+ * (`@Search`, `@SearchIndex`) in a `@leyyo/search` engine. The adapter creates one per model
  * class with the rows it reads, keeps the index current from its write hooks (`index`, `remove`)
  * and answers `pairs` and `search` with it.
  */
 export class OrmListing<R extends object> {
   /** The model class. */
   readonly cls: AnyClass;
-  /** The name of the search index; `undefined` when no field has `@InSearch`. */
+  /**
+   * The name of the search index; `undefined` when no field has `@Search`. The pair search uses a
+   * second index, `{index}_suggest`, with the `high` and `middle` texts only.
+   */
   readonly index: string | undefined;
   private readonly _rows: OrmRows<R>;
   private readonly _idField: string;
   private readonly _pairFields: Partial<Record<PairKey, string>>;
   private readonly _searchFields: ReadonlyMap<string, SearchFieldSpec>;
+  /** The `@Search` fields of type `text`: the pair search looks at them. */
+  private readonly _suggestFields: readonly string[];
+  /** The texts of the model without `@Search`: a list search sees them as `low`. */
+  private readonly _lowFields: readonly string[];
   private _engine: SearchBase | undefined;
 
   /**
    * Reads the decorators of the class; `idField` is the field of the row that holds its id
    * (`id` by default).
-   * @throws {DeveloperError} `leyyo.orm.no-fields`, `leyyo.orm.search-type` for an `@InSearch`
+   * @throws {DeveloperError} `leyyo.orm.no-fields`, `leyyo.orm.search-type` for a `@Search`
    * field whose type no search field can hold.
    */
   constructor(cls: AnyClass, rows: OrmRows<R>, idField = 'id') {
@@ -78,12 +89,21 @@ export class OrmListing<R extends object> {
     this._pairFields = ormMeta.pairFields(cls, names);
     const searched = ormMeta.searchFields(cls, names);
     const specs = new Map<string, SearchFieldSpec>();
+    const low: string[] = [];
     for (const field of fields) {
-      if (searched.has(field.name)) {
-        specs.set(field.name, this._searchSpec(field, searched.get(field.name)));
+      const marked = searched.get(field.name);
+      if (marked !== undefined) {
+        specs.set(field.name, this._searchSpec(field, marked.type));
+      } else if (
+        field.name !== idField &&
+        (field.kind === 'string' || (field.kind === 'array' && field.item?.kind === 'string'))
+      ) {
+        low.push(field.name);
       }
     }
     this._searchFields = specs;
+    this._suggestFields = [...specs].filter(([, f]) => f.type === 'text').map(([n]) => n);
+    this._lowFields = low;
     this.index = specs.size === 0 ? undefined : (ormMeta.searchIndex(cls) ?? snakeOf(cls.name));
   }
 
@@ -132,8 +152,13 @@ export class OrmListing<R extends object> {
         pagination: { limit, offset, total: page.total },
       };
     }
-    const found = await this.search({ query, limit, offset });
-    return { items: found.items.map((r) => this.pair(r)), pagination: found.pagination };
+    const { engine, index } = this._searchOf();
+    const result = await engine.search(`${index}${SUGGEST}`, { query, limit, offset });
+    const items = await this._inOrder(result.items.map((d) => d.id));
+    return {
+      items: items.map((r) => this.pair(r)),
+      pagination: { limit, offset, total: result.total },
+    };
   }
 
   /**
@@ -148,12 +173,35 @@ export class OrmListing<R extends object> {
     return { items, pagination: { limit, offset, total: result.total } };
   }
 
-  /** The spec of the search index: a field per `@InSearch`. */
+  /**
+   * The spec of the search index: a field per `@Search`, and `low` with the other texts of the
+   * model.
+   */
   spec(): SearchIndexSpec {
-    return { fields: Object.fromEntries(this._searchFields) };
+    return {
+      fields: {
+        ...Object.fromEntries(this._searchFields),
+        ...(this._lowFields.length === 0 ? {} : { [LOW]: { type: 'text', isArray: true } }),
+      },
+    };
   }
 
-  /** The search document of a row: its id and its `@InSearch` fields (dates as ISO 8601). */
+  /** The spec of the suggest index: the `@Search` fields of type `text`. */
+  suggestSpec(): SearchIndexSpec {
+    return {
+      fields: Object.fromEntries(
+        this._suggestFields.flatMap((n) => {
+          const spec = this._searchFields.get(n);
+          return spec === undefined ? [] : [[n, spec]];
+        }),
+      ),
+    };
+  }
+
+  /**
+   * The search document of a row: its id, its `@Search` fields (dates as ISO 8601) and `low`, the
+   * other texts.
+   */
   document(row: R): SearchDocument {
     const values = row as Record<string, unknown>;
     const document: Record<string, SearchValue> = { id: String(values[this._idField]) };
@@ -163,7 +211,27 @@ export class OrmListing<R extends object> {
         document[name] = value;
       }
     }
+    const low = this._lowFields.flatMap((n) => {
+      const value = values[n];
+      return typeof value === 'string'
+        ? [value]
+        : Array.isArray(value)
+          ? value.filter((v): v is string => typeof v === 'string')
+          : [];
+    });
+    if (low.length > 0) {
+      document[LOW] = low;
+    }
     return document as SearchDocument;
+  }
+
+  /** The suggest document of a row: its id and its `@Search` texts. */
+  suggestDocument(row: R): SearchDocument {
+    const full = this.document(row) as Record<string, SearchValue>;
+    return Object.fromEntries([
+      ['id', full['id']],
+      ...this._suggestFields.flatMap((n) => (full[n] === undefined ? [] : [[n, full[n]]])),
+    ]) as SearchDocument;
   }
 
   /**
@@ -175,23 +243,33 @@ export class OrmListing<R extends object> {
       return;
     }
     await engine.ensureIndex(this.index, this.spec());
+    await engine.ensureIndex(`${this.index}${SUGGEST}`, this.suggestSpec());
     this._engine = engine;
   }
 
   /** Writes rows into the index; the adapter calls it after they were written. */
   async indexRows(rows: readonly R[]): Promise<void> {
     if (this.index !== undefined && this._engine !== undefined && rows.length > 0) {
-      await this._engine.upsert(
-        this.index,
-        rows.map((r) => this.document(r)),
-      );
+      await Promise.all([
+        this._engine.upsert(
+          this.index,
+          rows.map((r) => this.document(r)),
+        ),
+        this._engine.upsert(
+          `${this.index}${SUGGEST}`,
+          rows.map((r) => this.suggestDocument(r)),
+        ),
+      ]);
     }
   }
 
   /** Removes ids from the index; the adapter calls it after the rows were deleted. */
   async removeIds(ids: readonly string[]): Promise<void> {
     if (this.index !== undefined && this._engine !== undefined && ids.length > 0) {
-      await this._engine.delete(this.index, ids);
+      await Promise.all([
+        this._engine.delete(this.index, ids),
+        this._engine.delete(`${this.index}${SUGGEST}`, ids),
+      ]);
     }
   }
 
@@ -217,7 +295,7 @@ export class OrmListing<R extends object> {
     if (this.index === undefined || this._engine === undefined) {
       throw new DeveloperError(
         'leyyo.orm.no-search',
-        `${this.cls.name} has no search index; mark its fields with @InSearch and give the adapter .search(...)`,
+        `${this.cls.name} has no search index; mark its fields with @Search and give the adapter .search(...)`,
         { model: this.cls.name },
       );
     }
@@ -265,7 +343,7 @@ export class OrmListing<R extends object> {
     if (type === undefined || (isArray && !['text', 'keyword', 'number'].includes(type))) {
       throw new DeveloperError(
         'leyyo.orm.search-type',
-        `${this.cls.name}.${field.name} has a type no search field holds; name one with @InSearch(type)`,
+        `${this.cls.name}.${field.name} has a type no search field holds; name one with @Search(level, { type })`,
         { model: this.cls.name, field: field.name, kind: field.kind },
       );
     }

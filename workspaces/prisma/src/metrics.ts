@@ -1,4 +1,5 @@
 import type { OrmMetricCounter, OrmMetricFactory, OrmMetricHistogram } from '@leyyo/orm';
+import { testResets } from '@leyyo/core';
 
 /** How an operation ended. */
 export type OrmPrismaResult = 'ok' | 'error';
@@ -64,3 +65,8 @@ class OrmPrismaMetricsImpl implements OrmPrismaMetrics {
 
 /** The metrics of the Prisma instances of the process. */
 export const ormPrismaMetrics: OrmPrismaMetrics = new OrmPrismaMetricsImpl();
+
+// Back to the start in a test: testResets.$testRun() of @leyyo/core.
+testResets.register('leyyo.orm-prisma.metrics', () => {
+  ormPrismaMetrics.$testReset();
+});

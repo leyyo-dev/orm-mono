@@ -109,7 +109,7 @@ export class NoteService {
 ## Pairs and search
 
 The fields of a model fill its pair with `@InPair(key)` (`name` by default; `icon`, `color`,
-`bgColor`, `url`) and go into its search index with `@InSearch(type?)`; `@SearchIndex(name)` names
+`bgColor`, `url`) and go into its search index with `@Search('high' | 'middle', { type? })`, as in leyyo/entity-mono: the pair search looks at the `high` and `middle` texts only (a second index, `{index}_suggest`), `search` sees every text of the model (the others as `low`) and filters and sorts the marked fields; `@SearchIndex(name)` names
 the index (snake_case; the class name in snake_case without it). These decorators come from
 `@leyyo/orm`. `.search(engine?)` gives the engine of `@leyyo/search` (`main` by default, or the
 engine itself); without it nothing is indexed and a pair query is refused (`leyyo.orm.no-search`).
@@ -118,8 +118,8 @@ engine itself); without it nothing is indexed and a pair query is refused (`leyy
 @TypeormEntity('notes')
 class Note {
   @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @InPair() @InSearch() title!: string;
-  @Field("'draft' | 'sent'") @InSearch() status!: 'draft' | 'sent';
+  @Field('text') @InPair() @Search('high') title!: string;
+  @Field("'draft' | 'sent'") @Search('middle') status!: 'draft' | 'sent';
 }
 
 OrmTypeorm.create().configure('postgres').entities(Note).search().attach();
@@ -149,5 +149,5 @@ health check, `orm-typeorm-<name>` (`SELECT 1`). Metrics are not measured yet (`
 | `leyyo.orm.typeorm.unknown-type`   | `.configure(...)` with a type that is not supported               |
 | `leyyo.orm.typeorm.missing-driver` | the type's SQL driver package is not installed                    |
 | `leyyo.orm.no-search`              | a pair query or `search` without a search index or `.search(...)` |
-| `leyyo.orm.search-type`            | an `@InSearch` field whose type no search field holds             |
+| `leyyo.orm.search-type`            | a `@Search` field whose type no search field holds                |
 | `leyyo.orm.not-resolved`           | `native` or `repository(...)` read before bootstrap               |

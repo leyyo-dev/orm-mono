@@ -23,6 +23,14 @@ export {
   type OrmValueModel,
 } from './model.ts';
 export { ormShare, type OrmShare, type OrmShareable, type OrmShareContext } from './share.ts';
-export { InPair, InSearch, ormMeta, SearchIndex, type OrmMeta } from './decorators.ts';
+export {
+  InPair,
+  ormMeta,
+  Search,
+  SearchIndex,
+  type OrmMeta,
+  type OrmSearchField,
+  type OrmSearchOptions,
+} from './decorators.ts';
 export { OrmListing, type OrmPage, type OrmPairRequest, type OrmRows } from './listing.ts';
 export { ormSearchEngines, type OrmSearchEngines, type OrmSearchRef } from './search.ts';

@@ -111,7 +111,7 @@ store, `isOwned` whether the instance opened it.
 ## Pairs and search
 
 The fields of a model fill its pair with `@InPair(key)` (`name` by default; `icon`, `color`,
-`bgColor`, `url`) and go into its search index with `@InSearch(type?)`; `@SearchIndex(name)` names
+`bgColor`, `url`) and go into its search index with `@Search('high' | 'middle', { type? })`, as in leyyo/entity-mono: the pair search looks at the `high` and `middle` texts only (a second index, `{index}_suggest`), `search` sees every text of the model (the others as `low`) and filters and sorts the marked fields; `@SearchIndex(name)` names
 the index (snake_case; the class name in snake_case without it). These decorators come from
 `@leyyo/orm`. `.search(engine?)` gives the engine of `@leyyo/search` (`main` by default, or the
 engine itself); without it nothing is indexed and a pair query is refused (`leyyo.orm.no-search`).
@@ -120,8 +120,8 @@ engine itself); without it nothing is indexed and a pair query is refused (`leyy
 @MongooseModel('notes')
 class Note {
   @Field('text') id!: string;
-  @Field('text') @InPair() @InSearch() title!: string;
-  @Field("'draft' | 'sent'") @InSearch() status!: 'draft' | 'sent';
+  @Field('text') @InPair() @Search('high') title!: string;
+  @Field("'draft' | 'sent'") @Search('middle') status!: 'draft' | 'sent';
 }
 
 OrmMongoose.create().configure().models(Note).search().attach();
@@ -154,5 +154,5 @@ Metrics are not measured yet (`docs/todo.md`).
 | `leyyo.orm.ambiguous-share`         | several attached stores have the instance's parameters            |
 | `leyyo.orm.no-fields`               | a model class without `@Field`                                    |
 | `leyyo.orm.no-search`               | a pair query or `search` without a search index or `.search(...)` |
-| `leyyo.orm.search-type`             | an `@InSearch` field whose type no search field holds             |
+| `leyyo.orm.search-type`             | a `@Search` field whose type no search field holds                |
 | `leyyo.orm.not-resolved`            | `native`, `store` or `model(...)` read before bootstrap           |
