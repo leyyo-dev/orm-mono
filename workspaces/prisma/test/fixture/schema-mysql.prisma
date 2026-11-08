@@ -1,0 +1,16 @@
+// The schema of the mysql tests; the client is generated into ./client-mysql (npx prisma generate).
+generator client {
+  provider = "prisma-client"
+  output   = "./client-mysql"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model OrmPrismaNote {
+  id    Int    @id @default(autoincrement())
+  title String
+
+  @@map("orm_prisma_note")
+}

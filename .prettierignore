@@ -3,4 +3,4 @@ coverage/
 **/src/assets/
 package-lock.json
 .idea/
-workspaces/prisma/test/fixture/client/
+workspaces/prisma/test/fixture/client*/

@@ -14,26 +14,40 @@ import {
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase } from '@leyyo/sql';
+import type { SqlFileOptions, SqlServerOptions } from '@leyyo/sql';
+import type { SqlMssqlOptions } from '@leyyo/sql-mssql';
+import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
+import type { SqlSqliteOptions } from '@leyyo/sql-sqlite';
+import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
+import { PrismaMariaDb } from '@prisma/adapter-mariadb';
+import { PrismaMssql } from '@prisma/adapter-mssql';
 import { ormPrismaMetrics } from './metrics.ts';
 import { PrismaPg } from '@prisma/adapter-pg';
 
 /** The database types a Prisma instance runs on, with the options of their SQL driver. */
 export interface OrmPrismaTypes {
   postgres: SqlPostgresOptions;
+  mysql: SqlMysqlOptions;
+  mssql: SqlMssqlOptions;
+  sqlite: SqlSqliteOptions;
 }
+
+/** A driver adapter of Prisma, one per database type. */
+export type OrmPrismaAdapter = PrismaPg | PrismaMariaDb | PrismaMssql | PrismaBetterSqlite3;
 
 /** A database type of `OrmPrismaTypes`. */
 export type OrmPrismaType = Extract<keyof OrmPrismaTypes, string>;
 
 /** What the adapter gives the client class of the application: the driver adapter of Prisma. */
 export interface OrmPrismaClientOptions {
-  readonly adapter: PrismaPg;
+  readonly adapter: OrmPrismaAdapter;
 }
 
 /** What the adapter calls on a client: Prisma's own methods. */
 export interface OrmPrismaClientLike {
   $disconnect(): Promise<void>;
+  $queryRawUnsafe(query: string): Promise<unknown>;
   /** Prisma's client extensions; the adapter adds a query hook that measures the operations. */
   readonly $extends: unknown;
 }
@@ -59,14 +73,21 @@ interface OrmPrismaDriver {
   };
 }
 
-/** A database type: its SQL driver package and how to make Prisma's adapter of a connection. */
-interface OrmPrismaTypeEntry {
+/**
+ * A database type: its SQL driver package and how Prisma's adapter is made. `adapterOf` runs on the
+ * pool of a connection of the leyyo driver (shared or opened by the instance); `adapterFrom` opens a
+ * pool of its own from the driver's settings, when Prisma's adapter takes no outside pool of the
+ * leyyo driver's library.
+ */
+type OrmPrismaTypeEntry = {
   readonly packageName: string;
   /** The FQN of the driver's config, read when `.configure(type)` has no options. */
   readonly config: string;
   readonly load: () => Promise<OrmPrismaDriver>;
-  readonly adapterOf: (database: SqlBase) => PrismaPg;
-}
+} & (
+  | { readonly adapterOf: (database: SqlBase) => OrmPrismaAdapter; readonly adapterFrom?: never }
+  | { readonly adapterFrom: (settings: object) => OrmPrismaAdapter; readonly adapterOf?: never }
+);
 
 const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
   postgres: {
@@ -76,6 +97,60 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
     // The pool stays the connection's: PrismaPg never ends a pool it was given.
     adapterOf: (database) =>
       new PrismaPg(database.native as ConstructorParameters<typeof PrismaPg>[0]),
+  },
+  mysql: {
+    packageName: '@leyyo/sql-mysql',
+    config: 'leyyo.sql.mysql.SqlMysqlConfig',
+    load: async () => (await import('@leyyo/sql-mysql')).SqlMysql,
+    // Prisma's MySQL adapter runs on `mariadb`, not on the `mysql2` pool of the leyyo driver.
+    adapterFrom: (settings) => {
+      const o = settings as SqlServerOptions;
+      return new PrismaMariaDb({
+        host: o.host,
+        ...(o.port === undefined ? {} : { port: o.port }),
+        user: o.user,
+        ...(o.password === undefined ? {} : { password: o.password }),
+        database: o.database,
+        ...(o.pool?.max === undefined ? {} : { connectionLimit: o.pool.max }),
+        ...(o.connectTimeoutMs === undefined ? {} : { connectTimeout: o.connectTimeoutMs }),
+      });
+    },
+  },
+  mssql: {
+    packageName: '@leyyo/sql-mssql',
+    config: 'leyyo.sql.mssql.SqlMssqlConfig',
+    load: async () => (await import('@leyyo/sql-mssql')).SqlMssql,
+    // Prisma's SQL Server adapter makes its own `mssql` pool from a config.
+    adapterFrom: (settings) => {
+      const o = settings as SqlServerOptions;
+      return new PrismaMssql({
+        server: o.host,
+        ...(o.port === undefined ? {} : { port: o.port }),
+        user: o.user,
+        ...(o.password === undefined ? {} : { password: o.password }),
+        database: o.database,
+        options: { encrypt: o.ssl ?? false, trustServerCertificate: o.ssl !== true },
+        pool: {
+          ...(o.pool?.max === undefined ? {} : { max: o.pool.max }),
+          ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
+        },
+        ...(o.connectTimeoutMs === undefined ? {} : { connectionTimeout: o.connectTimeoutMs }),
+        ...(o.statementTimeoutMs === undefined ? {} : { requestTimeout: o.statementTimeoutMs }),
+      });
+    },
+  },
+  sqlite: {
+    packageName: '@leyyo/sql-sqlite',
+    config: 'leyyo.sql.sqlite.SqlSqliteConfig',
+    load: async () => (await import('@leyyo/sql-sqlite')).SqlSqlite,
+    // Prisma's SQLite adapter runs on better-sqlite3, not on the `node:sqlite` of the leyyo driver.
+    adapterFrom: (settings) => {
+      const o = settings as SqlFileOptions;
+      return new PrismaBetterSqlite3({
+        url: o.file,
+        ...(o.isReadOnly === true ? { readonly: true } : {}),
+      });
+    },
   },
 };
 
@@ -261,6 +336,7 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
   private readonly _clientClass: OrmPrismaClientClass<C>;
   private readonly _options: OrmPrismaNative;
   private _database: SqlBase | undefined;
+  private _settings: object | undefined;
   private _isOwned = false;
   private _native: C | undefined;
   private _raw: C | undefined;
@@ -289,11 +365,20 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
   }
 
   /**
-   * The SQL connection of the instance: its own, or the attached one it shares.
-   * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap.
+   * The SQL connection of the instance: its own, or the attached one it shares; only on the types
+   * whose Prisma adapter runs on the leyyo driver's pool (`postgres`).
+   * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap,
+   * `leyyo.orm.prisma.own-pool` on a type whose Prisma adapter opens its own pool.
    */
   get database(): SqlBase {
     if (this._database === undefined) {
+      if (this._settings !== undefined) {
+        throw new DeveloperError(
+          'leyyo.orm.prisma.own-pool',
+          'Prisma opens a pool of its own on this type; there is no leyyo SQL connection',
+          { name: this.name, type: this.type },
+        );
+      }
       throw new DeveloperError(
         'leyyo.orm.not-resolved',
         'The connection of an instance is known once the application starts',
@@ -301,6 +386,18 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
       );
     }
     return this._database;
+  }
+
+  /**
+   * The health check of the instance: a ping of its SQL connection, or `SELECT 1` through Prisma
+   * on a type whose adapter opens its own pool.
+   */
+  async ping(): Promise<void> {
+    if (this._database !== undefined) {
+      await this._database.ping();
+      return;
+    }
+    await this.native.$queryRawUnsafe('SELECT 1');
   }
 
   /** Whether the instance opened its connection itself, instead of sharing an attached one. */
@@ -315,7 +412,11 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
    */
   get native(): C {
     if (this._native === undefined) {
-      const adapter = this._given.entry.adapterOf(this.database);
+      const { entry } = this._given;
+      const adapter =
+        entry.adapterOf === undefined
+          ? entry.adapterFrom(this._settingsOf())
+          : entry.adapterOf(this.database);
       const client = new this._clientClass({ ...this._options, adapter });
       this._raw = client;
       this._native = this._measured(client);
@@ -373,7 +474,7 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
    * driver's config and of its connect.
    */
   async resolve(): Promise<void> {
-    if (this._database !== undefined) {
+    if (this._database !== undefined || this._settings !== undefined) {
       return;
     }
     const { type, entry, options } = this._given;
@@ -396,6 +497,13 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
       .create(this.name)
       .configure(options ?? entry.config)
       .$leyyo.build();
+    if (entry.adapterFrom !== undefined) {
+      // Built only to read its settings; Prisma's adapter opens the pool.
+      this._settings = own.$leyyo.options();
+      this._isOwned = true;
+      await this._attachSearch();
+      return;
+    }
     const shared = ormShare.find(own, sqls.list(), { kind: 'prisma', name: this.name });
     if (shared !== undefined) {
       this._database = shared;
@@ -522,6 +630,21 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
         await listing.removeIds([String(id)]);
       }
     }
+  }
+
+  /**
+   * The settings of a type whose Prisma adapter opens its own pool.
+   * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap.
+   */
+  private _settingsOf(): object {
+    if (this._settings === undefined) {
+      throw new DeveloperError(
+        'leyyo.orm.not-resolved',
+        'The connection of an instance is known once the application starts',
+        { kind: 'prisma', name: this.name },
+      );
+    }
+    return this._settings;
   }
 
   /** The delegate of a model on the client without the query hook, so reads are not indexed. */

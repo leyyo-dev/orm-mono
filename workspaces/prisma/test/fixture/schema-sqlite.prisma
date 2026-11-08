@@ -1,0 +1,16 @@
+// The schema of the sqlite tests; the client is generated into ./client-sqlite (npx prisma generate).
+generator client {
+  provider = "prisma-client"
+  output   = "./client-sqlite"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model OrmPrismaNote {
+  id    Int    @id @default(autoincrement())
+  title String
+
+  @@map("orm_prisma_note")
+}

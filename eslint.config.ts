@@ -13,7 +13,7 @@ export default defineConfig(
       '**/src/assets/',
       '**/node_modules/',
       // The Prisma client the tests generate (npx prisma generate).
-      'workspaces/prisma/test/fixture/client/',
+      'workspaces/prisma/test/fixture/client*/',
     ],
   },
   js.configs.recommended,

@@ -43,7 +43,7 @@ export class OrmPrismaHost {
     for (const item of prismas.list()) {
       const name = `orm-prisma-${item.name}`;
       if (item.isOwned && !checked.has(name)) {
-        infra.health.register({ name, critical: false, check: () => item.database.ping() });
+        infra.health.register({ name, critical: false, check: () => item.ping() });
         checked.add(name);
       }
     }

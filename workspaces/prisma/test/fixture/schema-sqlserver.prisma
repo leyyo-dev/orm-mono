@@ -1,0 +1,16 @@
+// The schema of the sqlserver tests; the client is generated into ./client-sqlserver (npx prisma generate).
+generator client {
+  provider = "prisma-client"
+  output   = "./client-sqlserver"
+}
+
+datasource db {
+  provider = "sqlserver"
+}
+
+model OrmPrismaNote {
+  id    Int    @id @default(autoincrement())
+  title String
+
+  @@map("orm_prisma_note")
+}

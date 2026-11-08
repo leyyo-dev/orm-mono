@@ -80,7 +80,10 @@ describe('[2.1] setup', () => {
   it('[2.1.3] refuses an unknown type, a repeated method and the adapter in .native(...)', () => {
     const unknown = errorOf(() => OrmPrisma.create().configure('oracle' as 'postgres', OPTIONS));
     expect(unknown.code).toBe('leyyo.orm.prisma.unknown-type');
-    expect(unknown.params).toMatchObject({ type: 'oracle', known: ['postgres'] });
+    expect(unknown.params).toMatchObject({
+      type: 'oracle',
+      known: ['postgres', 'mysql', 'mssql', 'sqlite'],
+    });
     const setup = OrmPrisma.create('again').configure('postgres', OPTIONS);
     expect(errorOf(() => setup.configure('postgres', OPTIONS)).code).toBe(
       'leyyo.orm.repeated-option',

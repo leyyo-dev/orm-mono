@@ -7,6 +7,7 @@ export {
   OrmPrisma,
   OrmPrismaSetup,
   prismas,
+  type OrmPrismaAdapter,
   type OrmPrismaClientClass,
   type OrmPrismaClientLike,
   type OrmPrismaClientOptions,

@@ -27,10 +27,25 @@ the type (`@leyyo/sql-postgres`), with its config and checks; when the applicati
 connection of that driver with the same parameters, Prisma shares its pool instead of opening one
 (`dsr.5.5`). The client runs on the pool through Prisma's driver adapter (`@prisma/adapter-pg`).
 
+## Database types
+
+| Type       | Prisma adapter                   | Connection                                                                       |
+| ---------- | -------------------------------- | -------------------------------------------------------------------------------- |
+| `postgres` | `@prisma/adapter-pg`             | the pool of `@leyyo/sql-postgres`, shared with an attached connection            |
+| `mysql`    | `@prisma/adapter-mariadb`        | a pool of its own (`mariadb`), from the settings of `@leyyo/sql-mysql`           |
+| `mssql`    | `@prisma/adapter-mssql`          | a pool of its own (`mssql`), from the settings of `@leyyo/sql-mssql`             |
+| `sqlite`   | `@prisma/adapter-better-sqlite3` | a database of its own (better-sqlite3), from the settings of `@leyyo/sql-sqlite` |
+
+Only `postgres` runs on the leyyo driver's pool: the other adapters take no outside pool of the
+leyyo driver's library, so the driver only gives its settings (its config or the options) and
+Prisma opens the pool; `database` refuses on them (`leyyo.orm.prisma.own-pool`). The schema's
+`provider` matches the type (`postgresql`, `mysql`, `sqlserver`, `sqlite`). Oracle has no Prisma
+adapter.
+
 ## Setup
 
 ```bash
-npm install @leyyo/core @leyyo/orm @leyyo/orm-prisma @leyyo/sql @leyyo/sql-postgres
+npm install @leyyo/core @leyyo/orm @leyyo/orm-prisma @leyyo/sql @leyyo/sql-postgres # or sql-mysql, sql-mssql, sql-sqlite
 npm install --save-dev prisma@7.10.1
 ```
 
@@ -63,11 +78,11 @@ OrmPrisma.create('reports')
   .attach();
 ```
 
-| Method                       | Required | What it takes                                                      |
-| ---------------------------- | -------- | ------------------------------------------------------------------ |
-| `.configure(type, options?)` | yes      | the type (`postgres`) and the options of its SQL driver, or none   |
-| `.client(PrismaClient)`      | yes      | the client class Prisma generated for the application              |
-| `.native(options)`           | no       | the client's own options (`log`, `errorFormat`, ...), no `adapter` |
+| Method                       | Required | What it takes                                                                                |
+| ---------------------------- | -------- | -------------------------------------------------------------------------------------------- |
+| `.configure(type, options?)` | yes      | the type (`postgres`, `mysql`, `mssql`, `sqlite`) and the options of its SQL driver, or none |
+| `.client(PrismaClient)`      | yes      | the client class Prisma generated for the application                                        |
+| `.native(options)`           | no       | the client's own options (`log`, `errorFormat`, ...), no `adapter`                           |
 
 ## Use
 
@@ -147,6 +162,7 @@ hook of Prisma (`$extends`); `connection` is the instance's name, `model` the mo
 | `leyyo.orm.prisma.unknown-type`    | `.configure(...)` with a type that is not supported              |
 | `leyyo.orm.prisma.reserved-option` | `.native(...)` with `adapter`                                    |
 | `leyyo.orm.prisma.missing-driver`  | the type's SQL driver package is not installed                   |
+| `leyyo.orm.prisma.own-pool`        | `database` on a type whose Prisma adapter opens its own pool     |
 | `leyyo.orm.ambiguous-share`        | several attached connections have the instance's parameters      |
 | `leyyo.orm.prisma.unknown-listing` | `listing(...)`, `pairs(...)` of a model without `.listings(...)` |
 | `leyyo.orm.no-search`              | a pair query or `search` without search fields or `.search(...)` |
