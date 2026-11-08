@@ -1,0 +1,262 @@
+import { attachGuard, DeveloperError, type AnyClass } from '@leyyo/core';
+import { documents, type DocumentBase } from '@leyyo/document';
+import type { DocumentMongodb, DocumentMongodbOptions } from '@leyyo/document-mongodb';
+import { createOrmPool, OrmSetup, ormShare, type OrmPool } from '@leyyo/orm';
+import mongoose, { type Connection, type Model, type Schema } from 'mongoose';
+import { mongooseSchemas } from './schema.ts';
+
+/** A model written by hand: its name and its schema, for models without a DTO class. */
+export interface OrmMongooseSchemaModel {
+  readonly name: string;
+  readonly schema: Schema;
+}
+
+/** A model of `.models(...)`: a class with `@MongooseModel`, or a schema written by hand. */
+export type OrmMongooseModelSource = AnyClass | OrmMongooseSchemaModel;
+
+/**
+ * What `.schema(...)` takes: called with the schema of every model before it is compiled, for
+ * Mongoose's own hooks, plugins and virtuals (`schema.pre('save', ...)`, `schema.plugin(...)`).
+ */
+export type OrmMongooseSchemaHook = (schema: Schema, model: OrmMongooseModelSource) => void;
+
+/** The FQN of the config of `@leyyo/document-mongodb`, read when `.configure()` has no options. */
+const MONGODB_CONFIG = 'leyyo.document.mongodb.DocumentMongodbConfig';
+
+/** What `@leyyo/document-mongodb` gives the adapter: its class, loaded at bootstrap. */
+interface OrmMongooseDriver {
+  create(name: string): {
+    configure(value: object | string): { readonly $leyyo: { build(): DocumentBase } };
+  };
+}
+
+/** The Mongoose instances of the process: `mongooses.get('reports')`. */
+export const mongooses: OrmPool<OrmMongoose> = createOrmPool<OrmMongoose>('mongoose');
+
+/** What the setup gives the instance. */
+interface OrmMongooseGiven {
+  readonly options: DocumentMongodbOptions | undefined;
+  readonly models: readonly OrmMongooseModelSource[];
+  readonly hook: OrmMongooseSchemaHook | undefined;
+}
+
+/**
+ * The setup of a Mongoose instance: `.configure(options?)` and `.models(...)` (required),
+ * `.schema(...)` (optional), `.attach()`. Each method is called at most once; a setup is attached
+ * once, and one never attached stops the start.
+ */
+export class OrmMongooseSetup extends OrmSetup<OrmMongoose> {
+  private _options: DocumentMongodbOptions | null | undefined;
+  private _models: readonly OrmMongooseModelSource[] | undefined;
+  private _hook: OrmMongooseSchemaHook | undefined;
+
+  /** Takes the name given to `create`. */
+  constructor(name: string | undefined) {
+    super(mongooses, name);
+  }
+
+  /**
+   * The options of the MongoDB store (`url`, `database`, ...). Without them the config of
+   * `@leyyo/document-mongodb` is read at bootstrap (`DOCUMENT_MONGODB_*`, an instance named
+   * `reports` `DOCUMENT_MONGODB_REPORTS_*`).
+   * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
+   */
+  configure(options?: DocumentMongodbOptions): this {
+    this.assertOpen();
+    this.assertOnce(this._options, 'configure');
+    this._options = options ?? null;
+    return this;
+  }
+
+  /**
+   * The models of the instance: classes with `@MongooseModel`, or `{ name, schema }` written by
+   * hand.
+   * @throws {DeveloperError} `leyyo.orm.mongoose.no-models` for an empty list,
+   * `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
+   */
+  models(...models: OrmMongooseModelSource[]): this {
+    this.assertOpen();
+    this.assertOnce(this._models, 'models');
+    if (models.length === 0) {
+      throw new DeveloperError('leyyo.orm.mongoose.no-models', '.models(...) needs a model', {
+        name: this.name,
+      });
+    }
+    this._models = models;
+    return this;
+  }
+
+  /**
+   * A function called with the schema of every model before it is compiled, for Mongoose's own
+   * hooks, plugins and virtuals.
+   * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
+   */
+  schema(hook: OrmMongooseSchemaHook): this {
+    this.assertOpen();
+    this.assertOnce(this._hook, 'schema');
+    this._hook = hook;
+    return this;
+  }
+
+  /**
+   * Creates the instance and adds it to the pool; its store is opened or shared at bootstrap. The
+   * schemas of the classes are built here, so a wrong class fails at once.
+   * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
+   * `leyyo.core.pool.attach-from-package`, `leyyo.orm.missing-options`, `leyyo.orm.attached`,
+   * `leyyo.orm.invalid-name`, `leyyo.orm.duplicate-name`, and the errors of the schema builder.
+   */
+  attach(): OrmMongoose {
+    this.assertOpen();
+    attachGuard.check({ kind: 'mongoose', name: this.name, owner: '@leyyo/orm-mongoose' });
+    const options = this.assertGiven(this._options, 'configure');
+    const models = this.assertGiven(this._models, 'models');
+    for (const model of models) {
+      if (typeof model === 'function') {
+        mongooseSchemas.of(model);
+      }
+    }
+    const given: OrmMongooseGiven = {
+      options: options ?? undefined,
+      models,
+      hook: this._hook,
+    };
+    return this.finish(() => new OrmMongoose(this.name, given));
+  }
+}
+
+/**
+ * Mongoose on a MongoDB store of `@leyyo/document-mongodb`:
+ * `OrmMongoose.create().configure().models(User, Order).attach()`. At bootstrap it opens a store
+ * of its own, or shares an attached store with the same parameters; the Mongoose connection runs
+ * on the store's client (`setClient`), and its models are compiled on first use.
+ */
+export class OrmMongoose {
+  /** The name of the instance, unique among the Mongoose instances of the process. */
+  readonly name: string;
+  private readonly _given: OrmMongooseGiven;
+  private _store: DocumentMongodb | undefined;
+  private _isOwned = false;
+  private _connection: Connection | undefined;
+
+  /** The setup of a Mongoose instance. */
+  static create(name?: string): OrmMongooseSetup {
+    return new OrmMongooseSetup(name);
+  }
+
+  /** Created by `OrmMongooseSetup.attach()`; never call it yourself. */
+  constructor(name: string, given: OrmMongooseGiven) {
+    this.name = name;
+    this._given = given;
+  }
+
+  /**
+   * The MongoDB store of the instance: its own, or the attached one it shares.
+   * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap.
+   */
+  get store(): DocumentMongodb {
+    if (this._store === undefined) {
+      throw new DeveloperError(
+        'leyyo.orm.not-resolved',
+        'The connection of an instance is known once the application starts',
+        { kind: 'mongoose', name: this.name },
+      );
+    }
+    return this._store;
+  }
+
+  /** Whether the instance opened its store itself, instead of sharing an attached one. */
+  get isOwned(): boolean {
+    return this._isOwned;
+  }
+
+  /**
+   * The Mongoose connection on the store's client, with the models compiled, created on first
+   * use.
+   * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap,
+   * `leyyo.document.not-open` while the store is closed.
+   */
+  get native(): Connection {
+    if (this._connection === undefined) {
+      const { client, db } = this.store.connected;
+      const connection = mongoose
+        .createConnection()
+        .setClient(client)
+        .useDb(db.databaseName, { useCache: true });
+      for (const model of this._given.models) {
+        const name = typeof model === 'function' ? mongooseSchemas.nameOf(model) : model.name;
+        const schema =
+          typeof model === 'function' ? mongooseSchemas.of(model).clone() : model.schema;
+        this._given.hook?.(schema, model);
+        connection.model(name, schema);
+      }
+      this._connection = connection;
+    }
+    return this._connection;
+  }
+
+  /**
+   * The model of a class given to `.models(...)`, or of a name.
+   * @throws {DeveloperError} `leyyo.orm.mongoose.unknown-model`, and the errors of `native`.
+   */
+  model<T>(model: (abstract new (...args: never[]) => T) | string): Model<T> {
+    const name = typeof model === 'string' ? model : mongooseSchemas.nameOf(model);
+    const connection = this.native;
+    if (!connection.modelNames().includes(name)) {
+      throw new DeveloperError(
+        'leyyo.orm.mongoose.unknown-model',
+        `${name} is not a model of this Mongoose instance`,
+        { name: this.name, model: name, known: connection.modelNames() },
+      );
+    }
+    return connection.model<T>(name);
+  }
+
+  /**
+   * Loads `@leyyo/document-mongodb` and makes the store: an attached store with the same
+   * parameters is shared, otherwise the instance opens one of its own. `OrmMongooseHost` calls it
+   * at bootstrap, after the config is loaded.
+   * @throws {DeveloperError} `leyyo.orm.mongoose.missing-driver`, `leyyo.orm.ambiguous-share`, the
+   * errors of the store's config and of its connect.
+   */
+  async resolve(): Promise<void> {
+    if (this._store !== undefined) {
+      return;
+    }
+    let driver: OrmMongooseDriver;
+    try {
+      driver = (await import('@leyyo/document-mongodb')).DocumentMongodb;
+    } catch (e) {
+      throw new DeveloperError(
+        'leyyo.orm.mongoose.missing-driver',
+        'Mongoose needs @leyyo/document-mongodb; install it',
+        { name: this.name, reason: e instanceof Error ? e.message : String(e) },
+      );
+    }
+    const own = driver
+      .create(this.name)
+      .configure(this._given.options ?? MONGODB_CONFIG)
+      .$leyyo.build() as DocumentMongodb;
+    const shared = ormShare.find<DocumentBase>(own, documents.list(), {
+      kind: 'mongoose',
+      name: this.name,
+    });
+    if (shared !== undefined) {
+      this._store = shared as DocumentMongodb;
+      return;
+    }
+    await own.connect();
+    this._store = own;
+    this._isOwned = true;
+  }
+
+  /**
+   * Closes the store the instance owns, and with it the client of the connection; a shared store
+   * is closed by its own lifecycle, so the connection is only dropped.
+   */
+  async close(): Promise<void> {
+    this._connection = undefined;
+    if (this._isOwned) {
+      await this._store?.close();
+    }
+  }
+}

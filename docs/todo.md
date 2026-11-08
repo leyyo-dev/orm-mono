@@ -8,14 +8,16 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
   and SQLite (`@prisma/adapter-better-sqlite3`); check for each whether the adapter takes the pool
   of the leyyo SQL driver, else it opens its own.
 
+## `@leyyo/orm-mongoose`
+
+- **Metrics:** count and time the operations (a plugin of `pre` / `post` query and document
+  hooks on every schema), `mongoose_operations_total` and `mongoose_operation_duration_seconds`.
+- **Indexes in embedded classes:** `@Index` on a field of an embedded DTO class is not read yet.
+
 ## Next adapters
 
-1. `@leyyo/orm-mongoose`: the Mongoose `Schema` built from `@Field` (the reader goes into
-   `@leyyo/orm`), `loadClass`, a `.schema(...)` callback for hooks and plugins, hand-written
-   schemas accepted; shares the `MongoClient` of `@leyyo/document-mongodb` through `setClient`
-   when the `mongodb` versions are compatible.
-2. `@leyyo/orm-typeorm`: `EntitySchema` built from `@Field`, never the legacy decorators;
+1. `@leyyo/orm-typeorm`: `EntitySchema` built from `@Field`, never the legacy decorators;
    subscribers for listeners; its own pool (TypeORM takes no outside pool).
-3. `@leyyo/orm-mikroorm`: one package, the drivers optional peers; `EntitySchema` from `@Field`;
+2. `@leyyo/orm-mikroorm`: one package, the drivers optional peers; `EntitySchema` from `@Field`;
    shares the `pg` Pool through a Kysely `PostgresDialect`, wrapped so `orm.close()` does not end
    it.

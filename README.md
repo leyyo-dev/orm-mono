@@ -23,10 +23,11 @@ it moves to Leyyo: Prisma first, then Mongoose, TypeORM (through `EntitySchema`)
 stay thin; Leyyo's own data layer is leyyo/sql-mono, leyyo/document-mono and leyyo/entity-mono.
 The design and its decisions are in leyyo/common-mono's `docs/orm-adapters.md`.
 
-| Workspace | Folder              | Package             | What it is                                              |
-| --------- | ------------------- | ------------------- | ------------------------------------------------------- |
-| base      | `workspaces/base`   | `@leyyo/orm`        | the named pool and the setup base the adapters share    |
-| prisma    | `workspaces/prisma` | `@leyyo/orm-prisma` | Prisma on a connection of `@leyyo/sql-postgres`, shared |
+| Workspace | Folder                | Package               | What it is                                                              |
+| --------- | --------------------- | --------------------- | ----------------------------------------------------------------------- |
+| base      | `workspaces/base`     | `@leyyo/orm`          | the named pool and the setup base the adapters share                    |
+| prisma    | `workspaces/prisma`   | `@leyyo/orm-prisma`   | Prisma on a connection of `@leyyo/sql-postgres`, shared                 |
+| mongoose  | `workspaces/mongoose` | `@leyyo/orm-mongoose` | Mongoose on a store of `@leyyo/document-mongodb`, schemas from `@Field` |
 
 All workspaces share one version. The later adapters and steps are in [`docs/todo.md`](docs/todo.md).
 
@@ -42,4 +43,5 @@ All workspaces share one version. The later adapters and steps are in [`docs/tod
 | `leyyo publish`            | pushes, tests, builds and publishes every workspace the registry lacks |
 
 The tests of a server run when its keys are set and are skipped otherwise: PostgreSQL with the
-`SQL_POSTGRES_*` keys of the `my-postgres` container of the Docker catalog.
+`SQL_POSTGRES_*` keys of the `my-postgres` container of the Docker catalog, MongoDB with the
+`DOCUMENT_MONGODB_*` keys of `my-mongo`.
