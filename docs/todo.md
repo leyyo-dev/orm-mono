@@ -4,9 +4,9 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 ## `@leyyo/orm-mikroorm`
 
-- **SQL Server metrics** (its pool is MikroORM's own) and **Oracle** (MikroORM's Oracle
+- [1][low] **SQL Server metrics** (its pool is MikroORM's own) and **Oracle** (MikroORM's Oracle
   connection sets the session schema itself).
 
 ## `@leyyo/orm-drizzle`
 
-- **SQL Server and Oracle** when Drizzle has drivers for them.
+- [2][np] **SQL Server and Oracle** when Drizzle has drivers for them.
