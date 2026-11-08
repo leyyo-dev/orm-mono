@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-sequelize",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "Sequelize models defined from @Field (define(), no decorators), on the config of a Leyyo SQL driver",
   "keywords": [
     "leyyo",
@@ -57,19 +57,19 @@
   },
   "peerDependencies": {
     "@leyyo/app-infra": "^0.1.10",
-    "@leyyo/core": "^4.1.92",
+    "@leyyo/core": "^4.1.93",
     "@leyyo/orm": "^0.1.3",
-    "@leyyo/sql": "^4.1.20",
-    "@leyyo/sql-postgres": "^4.1.20",
+    "@leyyo/sql": "^4.1.21",
+    "@leyyo/sql-postgres": "^4.1.21",
     "@leyyo/search": "^4.1.5"
   },
   "devDependencies": {
     "@leyyo/app-infra": "^0.1.10",
-    "@leyyo/core": "^4.1.92",
+    "@leyyo/core": "^4.1.93",
     "@leyyo/orm": "*",
     "@leyyo/rule-validator": "^4.1.25",
-    "@leyyo/sql": "^4.1.20",
-    "@leyyo/sql-postgres": "^4.1.20",
+    "@leyyo/sql": "^4.1.21",
+    "@leyyo/sql-postgres": "^4.1.21",
     "@leyyo/search": "^4.1.5"
   },
   "peerDependenciesMeta": {
@@ -84,7 +84,7 @@
     }
   },
   "dependencies": {
-    "@leyyo/entity-types": "^4.1.51",
+    "@leyyo/entity-types": "^4.1.53",
     "pg-hstore": "^2.3.4",
     "sequelize": "~6.37.8"
   }
