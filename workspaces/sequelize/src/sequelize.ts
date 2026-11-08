@@ -11,14 +11,23 @@ import {
   type OrmSearchRef,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
-import type { SqlBase, SqlServerOptions } from '@leyyo/sql';
+import type { SqlBase, SqlFileOptions, SqlServerOptions } from '@leyyo/sql';
+import type { SqlMssqlOptions } from '@leyyo/sql-mssql';
+import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
+import type { SqlOracleOptions } from '@leyyo/sql-oracle';
+import type { SqlSqliteOptions } from '@leyyo/sql-sqlite';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 import { Op, Sequelize, type Model, type ModelStatic, type Options } from 'sequelize';
+import { ormSequelizeMetrics } from './metrics.ts';
 import { sequelizeModels, type SequelizeDefinition } from './model.ts';
 
 /** The database types a Sequelize instance runs on, with the options of their SQL driver. */
 export interface OrmSequelizeTypes {
   postgres: SqlPostgresOptions;
+  mysql: SqlMysqlOptions;
+  mssql: SqlMssqlOptions;
+  oracle: SqlOracleOptions;
+  sqlite: SqlSqliteOptions;
 }
 
 /** A database type of `OrmSequelizeTypes`. */
@@ -55,7 +64,30 @@ interface OrmSequelizeTypeEntry {
   /** The FQN of the driver's config, read when `.configure(type)` has no options. */
   readonly config: string;
   readonly load: () => Promise<OrmSequelizeDriver>;
-  readonly optionsOf: (options: SqlServerOptions) => Options;
+  readonly optionsOf: (settings: object) => Options;
+  /** The statement of the health check. */
+  readonly pingSql: string;
+  /**
+   * The database library Sequelize is given (`dialectModule`), when it could not load it itself:
+   * the copy the leyyo driver installed and re-exports.
+   */
+  readonly libraryOf?: () => Promise<unknown>;
+}
+
+/** The connection fields of a server database, from a leyyo driver's options. */
+function server(o: SqlServerOptions): Options {
+  return {
+    host: o.host,
+    ...(o.port === undefined ? {} : { port: o.port }),
+    username: o.user,
+    ...(o.password === undefined ? {} : { password: o.password }),
+    database: o.database,
+    pool: {
+      ...(o.pool?.max === undefined ? {} : { max: o.pool.max }),
+      ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
+      ...(o.pool?.idleTimeoutMs === undefined ? {} : { idle: o.pool.idleTimeoutMs }),
+    },
+  };
 }
 
 const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
@@ -63,26 +95,73 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
     packageName: '@leyyo/sql-postgres',
     config: 'leyyo.sql.postgres.SqlPostgresConfig',
     load: async () => (await import('@leyyo/sql-postgres')).SqlPostgres,
-    optionsOf: (o) => ({
-      dialect: 'postgres',
-      host: o.host,
-      ...(o.port === undefined ? {} : { port: o.port }),
-      username: o.user,
-      ...(o.password === undefined ? {} : { password: o.password }),
-      database: o.database,
-      pool: {
-        ...(o.pool?.max === undefined ? {} : { max: o.pool.max }),
-        ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
-        ...(o.pool?.idleTimeoutMs === undefined ? {} : { idle: o.pool.idleTimeoutMs }),
-      },
-      dialectOptions: {
-        ...(o.ssl === undefined ? {} : { ssl: o.ssl }),
-        ...(o.statementTimeoutMs === undefined ? {} : { statement_timeout: o.statementTimeoutMs }),
-        ...(o.connectTimeoutMs === undefined
-          ? {}
-          : { connectionTimeoutMillis: o.connectTimeoutMs }),
-      },
-    }),
+    pingSql: 'SELECT 1',
+    optionsOf: (settings) => {
+      const o = settings as SqlServerOptions;
+      return {
+        dialect: 'postgres',
+        host: o.host,
+        ...(o.port === undefined ? {} : { port: o.port }),
+        username: o.user,
+        ...(o.password === undefined ? {} : { password: o.password }),
+        database: o.database,
+        pool: {
+          ...(o.pool?.max === undefined ? {} : { max: o.pool.max }),
+          ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
+          ...(o.pool?.idleTimeoutMs === undefined ? {} : { idle: o.pool.idleTimeoutMs }),
+        },
+        dialectOptions: {
+          ...(o.ssl === undefined ? {} : { ssl: o.ssl }),
+          ...(o.statementTimeoutMs === undefined
+            ? {}
+            : { statement_timeout: o.statementTimeoutMs }),
+          ...(o.connectTimeoutMs === undefined
+            ? {}
+            : { connectionTimeoutMillis: o.connectTimeoutMs }),
+        },
+      };
+    },
+  },
+  mysql: {
+    packageName: '@leyyo/sql-mysql',
+    config: 'leyyo.sql.mysql.SqlMysqlConfig',
+    load: async () => (await import('@leyyo/sql-mysql')).SqlMysql,
+    pingSql: 'SELECT 1',
+    optionsOf: (settings) => ({ dialect: 'mysql', ...server(settings as SqlServerOptions) }),
+  },
+  mssql: {
+    packageName: '@leyyo/sql-mssql',
+    config: 'leyyo.sql.mssql.SqlMssqlConfig',
+    load: async () => (await import('@leyyo/sql-mssql')).SqlMssql,
+    pingSql: 'SELECT 1',
+    // Sequelize's SQL Server dialect runs on tedious, which this package installs.
+    optionsOf: (settings) => {
+      const o = settings as SqlServerOptions;
+      return {
+        dialect: 'mssql',
+        ...server(o),
+        dialectOptions: {
+          options: { encrypt: o.ssl ?? false, trustServerCertificate: o.ssl !== true },
+        },
+      };
+    },
+  },
+  oracle: {
+    packageName: '@leyyo/sql-oracle',
+    config: 'leyyo.sql.oracle.SqlOracleConfig',
+    load: async () => (await import('@leyyo/sql-oracle')).SqlOracle,
+    pingSql: 'SELECT 1 FROM DUAL',
+    libraryOf: async () => (await import('@leyyo/sql-oracle')).oracledb,
+    // The leyyo driver's `database` is Oracle's service name.
+    optionsOf: (settings) => ({ dialect: 'oracle', ...server(settings as SqlServerOptions) }),
+  },
+  sqlite: {
+    packageName: '@leyyo/sql-sqlite',
+    config: 'leyyo.sql.sqlite.SqlSqliteConfig',
+    load: async () => (await import('@leyyo/sql-sqlite')).SqlSqlite,
+    pingSql: 'SELECT 1',
+    // Sequelize's SQLite dialect runs on sqlite3, which this package installs, not on `node:sqlite`.
+    optionsOf: (settings) => ({ dialect: 'sqlite', storage: (settings as SqlFileOptions).file }),
   },
 };
 
@@ -99,6 +178,22 @@ interface OrmSequelizeGiven {
 
 /** A row of a model, as the listing reads it. */
 type SequelizeRow = Model & Record<string, unknown>;
+
+/** The first keywords of the queries measured by name; any other is `other`. */
+const STATEMENTS = [
+  'select',
+  'insert',
+  'update',
+  'delete',
+  'with',
+  'create',
+  'alter',
+  'drop',
+  'start',
+  'begin',
+  'commit',
+  'rollback',
+];
 
 /** The Sequelize instances of the process: `sequelizes.get('reports')`. */
 export const sequelizes: OrmPool<OrmSequelize> = createOrmPool<OrmSequelize>('sequelize');
@@ -285,7 +380,7 @@ export class OrmSequelize {
 
   /** The health check of the connection: `SELECT 1`. */
   async ping(): Promise<void> {
-    await this.native.query('SELECT 1');
+    await this.native.query(this._given.entry.pingSql);
   }
 
   /**
@@ -320,12 +415,15 @@ export class OrmSequelize {
       .create(this.name)
       .configure(options ?? entry.config)
       .$leyyo.build()
-      .$leyyo.options() as SqlServerOptions;
+      .$leyyo.options();
+    const library = await entry.libraryOf?.();
     const sequelize = new Sequelize({
       logging: false,
       ...this._given.native,
       ...entry.optionsOf(settings),
+      ...(library === undefined ? {} : { dialectModule: library as object }),
     });
+    this._measure(sequelize);
     for (const cls of this._given.models) {
       const definition = sequelizeModels.definition(cls);
       const {
@@ -341,6 +439,46 @@ export class OrmSequelize {
     await sequelize.authenticate();
     this._native = sequelize;
     await this._attachSearch();
+  }
+
+  /**
+   * Hands every query to `ormSequelizeMetrics`, by its first keyword: `query` of the instance, the
+   * way of every model operation, is timed, failed queries too.
+   */
+  private _measure(sequelize: Sequelize): void {
+    const connection = this.name;
+    const query = sequelize.query.bind(sequelize) as (...args: unknown[]) => Promise<unknown>;
+    const measured = async (...args: unknown[]): Promise<unknown> => {
+      const [sql] = args;
+      const text =
+        typeof sql === 'string' ? sql : ((sql as { query?: string } | undefined)?.query ?? '');
+      const keyword = /^\s*(\w+)/.exec(text)?.[1]?.toLowerCase() ?? '';
+      const statement = STATEMENTS.includes(keyword) ? keyword : 'other';
+      const startedAt = performance.now();
+      try {
+        const result = await query(...args);
+        ormSequelizeMetrics.executed(
+          connection,
+          statement,
+          'ok',
+          (performance.now() - startedAt) / 1000,
+        );
+        return result;
+      } catch (e) {
+        ormSequelizeMetrics.executed(
+          connection,
+          statement,
+          'error',
+          (performance.now() - startedAt) / 1000,
+        );
+        throw e;
+      }
+    };
+    Object.defineProperty(sequelize, 'query', {
+      value: measured,
+      configurable: true,
+      writable: true,
+    });
   }
 
   /** Closes the connection. */

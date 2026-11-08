@@ -24,13 +24,23 @@
 
 Sequelize with models defined from the `@Field`s of a DTO class through `define()`; no
 `sequelize-typescript` and no Sequelize decorators. The connection's settings are the ones of the
-type's SQL driver (`@leyyo/sql-postgres`: its config or the options given); Sequelize opens a pool
-of its own, since it takes no outside pool.
+type's SQL driver (its config or the options given); Sequelize opens a pool of its own, since it
+takes no outside pool.
+
+| Type       | SQL driver            | Sequelize runs on                                                                  |
+| ---------- | --------------------- | ---------------------------------------------------------------------------------- |
+| `postgres` | `@leyyo/sql-postgres` | `pg`                                                                               |
+| `mysql`    | `@leyyo/sql-mysql`    | `mysql2`                                                                           |
+| `mssql`    | `@leyyo/sql-mssql`    | `tedious` (this package installs it)                                               |
+| `oracle`   | `@leyyo/sql-oracle`   | the `oracledb` that `@leyyo/sql-oracle` re-exports; `database` is the service name |
+| `sqlite`   | `@leyyo/sql-sqlite`   | `sqlite3` (this package installs it), on the driver's `file`                       |
+
+Only the SQL driver of the type used is installed; the others are optional peers.
 
 ## Setup
 
 ```bash
-npm install @leyyo/core @leyyo/orm @leyyo/orm-sequelize @leyyo/sql @leyyo/sql-postgres
+npm install @leyyo/core @leyyo/orm @leyyo/orm-sequelize @leyyo/sql @leyyo/sql-postgres # or another type's driver
 ```
 
 Sequelize (and `pg-hstore`, which it loads for PostgreSQL) comes with this package; import it from
@@ -53,13 +63,13 @@ export class Item {
 OrmSequelize.create().configure('postgres').models(Item, Shelf).search().attach();
 ```
 
-| Method                       | Required | What it takes                                                    |
-| ---------------------------- | -------- | ---------------------------------------------------------------- |
-| `.configure(type, options?)` | yes      | the type (`postgres`) and the options of its SQL driver, or none |
-| `.models(...)`               | yes      | classes with `@SequelizeModel`                                   |
-| `.define(hook)`              | no       | `(definition, cls) => definition`: changes what `define()` gets  |
-| `.native(options)`           | no       | Sequelize's own options (`logging`, `define`, ...)               |
-| `.search(engine?)`           | no       | the engine of `@leyyo/search` for pairs and search               |
+| Method                       | Required | What it takes                                                                                          |
+| ---------------------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `.configure(type, options?)` | yes      | the type (`postgres`, `mysql`, `mssql`, `oracle`, `sqlite`) and the options of its SQL driver, or none |
+| `.models(...)`               | yes      | classes with `@SequelizeModel`                                                                         |
+| `.define(hook)`              | no       | `(definition, cls) => definition`: changes what `define()` gets                                        |
+| `.native(options)`           | no       | Sequelize's own options (`logging`, `define`, ...)                                                     |
+| `.search(engine?)`           | no       | the engine of `@leyyo/search` for pairs and search                                                     |
 
 ## From `@Field` to the attributes
 
@@ -101,7 +111,16 @@ condition (without `individualHooks`) give no rows and are not seen, `reindex` c
 
 `OrmSequelizeHost` defines the models, opens every connection at bootstrap and closes them at
 shutdown. With `@leyyo/app-infra` imported, every instance gets a non-critical health check,
-`orm-sequelize-<name>` (`SELECT 1`). Metrics are not measured yet.
+`orm-sequelize-<name>` (`SELECT 1`, on Oracle `SELECT 1 FROM DUAL`), and `ormSequelizeMetrics`
+measures every query, model operations included:
+
+| Metric                             | Type      | Labels                              |
+| ---------------------------------- | --------- | ----------------------------------- |
+| `sequelize_queries_total`          | counter   | `connection`, `statement`, `result` |
+| `sequelize_query_duration_seconds` | histogram | `connection`, `statement`, `result` |
+
+`statement` is the query's first keyword (`select`, `insert`, ...; `other` for the rest), `result`
+is `ok` or `error`.
 
 ## Errors
 

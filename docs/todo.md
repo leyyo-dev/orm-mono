@@ -10,8 +10,3 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 ## `@leyyo/orm-drizzle`
 
 - **SQL Server and Oracle** when Drizzle has drivers for them.
-
-## `@leyyo/orm-sequelize`
-
-- **Metrics** (Sequelize's `benchmark` option and `logging` give each query's time) and **other
-  databases**.

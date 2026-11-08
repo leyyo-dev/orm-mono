@@ -21,6 +21,11 @@ export {
 } from './decorators.ts';
 export { OrmSequelizeHost } from './host.ts';
 export { InjectSequelize } from './inject.ts';
+export {
+  ormSequelizeMetrics,
+  type OrmSequelizeMetrics,
+  type OrmSequelizeResult,
+} from './metrics.ts';
 export { sequelizeModels, type SequelizeDefinition, type SequelizeModelBuilder } from './model.ts';
 export {
   OrmSequelize,

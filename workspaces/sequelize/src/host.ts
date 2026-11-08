@@ -1,4 +1,5 @@
 import { Injectable, OnBootstrap, OnShutdown, packageGuard } from '@leyyo/core';
+import { ormSequelizeMetrics } from './metrics.ts';
 import { sequelizes } from './sequelize.ts';
 
 // Names of the health checks registered so far; a check is registered once per process.
@@ -7,7 +8,8 @@ const checked = new Set<string>();
 /**
  * Opens the connection of every Sequelize instance at bootstrap and closes them at shutdown. When
  * the application has imported `@leyyo/app-infra`, every instance gets a non-critical health
- * check, `orm-sequelize-<name>` (Sequelize's pool is its own). Joins the application when the package
+ * check, `orm-sequelize-<name>` (Sequelize's pool is its own), and `ormSequelizeMetrics` measures
+ * the queries. Joins the application when the package
  * is imported; never call it yourself.
  */
 @Injectable()
@@ -35,6 +37,7 @@ export class OrmSequelizeHost {
       return;
     }
     const infra = await import('@leyyo/app-infra');
+    ormSequelizeMetrics.attach(infra.metrics);
     for (const item of sequelizes.list()) {
       const name = `orm-sequelize-${item.name}`;
       if (!checked.has(name)) {
