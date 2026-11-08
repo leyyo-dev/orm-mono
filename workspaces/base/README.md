@@ -23,5 +23,13 @@ an adapter (`@leyyo/orm-prisma`, ...), which builds on it.
   (`leyyo.orm.missing-options`), a setup is attached once (`leyyo.orm.attached`), and a setup
   never attached stops the start (`leyyo.orm.not-attached`).
 
-Later it also holds the reader of the `@Field` metadata of `@leyyo/core` that the Mongoose,
-TypeORM and MikroORM adapters build their schemas from.
+- `ormShare.find(own, attached, { kind, name })`: the attached connection of a leyyo data source
+  (`sqls`, `documents`) with the same driver and parameters as a connection the adapter built,
+  which the adapter shares instead of opening its own (`dsr.5.5`); `leyyo.orm.ambiguous-share` when
+  several match.
+- `ormModel.fields(Class)`: the `@Field`s of a DTO class as models the Mongoose, TypeORM and
+  MikroORM adapters build their schemas from: the kind (`string`, `integer`, `date`, `array`,
+  `map`, `embedded`, ...), whether it is required or nullable, the values of a literal union, the
+  item of a collection or map, the class of an embedded DTO and the limits of its validators
+  (`minLength`, `maxLength`, `minimum`, `maximum`, `pattern`, read from their JSON Schema parts).
+- The metric types an adapter's metrics take from `@leyyo/app-infra` (`OrmMetricFactory`).

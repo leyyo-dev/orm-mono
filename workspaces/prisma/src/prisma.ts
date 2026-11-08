@@ -1,6 +1,5 @@
-import { isDeepStrictEqual } from 'node:util';
-import { attachGuard, DeveloperError, logger } from '@leyyo/core';
-import { createOrmPool, OrmSetup, type OrmPool } from '@leyyo/orm';
+import { attachGuard, DeveloperError } from '@leyyo/core';
+import { createOrmPool, OrmSetup, ormShare, type OrmPool } from '@leyyo/orm';
 import { sqls, type SqlBase } from '@leyyo/sql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 import { ormPrismaMetrics } from './metrics.ts';
@@ -308,29 +307,9 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
       .create(this.name)
       .configure(options ?? entry.config)
       .$leyyo.build();
-    const wanted = own.$leyyo.options();
-    const matches = sqls
-      .list()
-      .filter(
-        (d) =>
-          d.constructor === own.constructor &&
-          isDeepStrictEqual(d.$leyyo.options(), wanted) &&
-          d.$leyyo.library === undefined,
-      );
-    if (matches.length > 1) {
-      throw new DeveloperError(
-        'leyyo.orm.ambiguous-share',
-        'Several SQL connections have the parameters of this instance',
-        { kind: 'prisma', name: this.name, connections: matches.map((d) => d.name) },
-      );
-    }
-    const shared = matches[0];
+    const shared = ormShare.find(own, sqls.list(), { kind: 'prisma', name: this.name });
     if (shared !== undefined) {
       this._database = shared;
-      logger.named(this).info('A Prisma instance shares a SQL connection', {
-        prisma: this.name,
-        connection: shared.name,
-      });
       return;
     }
     await own.connect();

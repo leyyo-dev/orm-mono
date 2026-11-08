@@ -14,3 +14,12 @@ export type {
   OrmMetricFactory,
   OrmMetricHistogram,
 } from './metrics.ts';
+export {
+  ormModel,
+  type OrmFieldKind,
+  type OrmFieldLimits,
+  type OrmFieldModel,
+  type OrmModelReader,
+  type OrmValueModel,
+} from './model.ts';
+export { ormShare, type OrmShare, type OrmShareable, type OrmShareContext } from './share.ts';
