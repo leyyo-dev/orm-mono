@@ -2,11 +2,6 @@
 
 The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2026-11-08).
 
-## `@leyyo/orm-typeorm`
-
-- **Other databases:** MySQL, MSSQL, Oracle and SQLite, mapped from the options of their leyyo SQL
-  drivers; the column types of `@Field` per database.
-
 ## `@leyyo/orm-mikroorm`
 
 - **Metrics** and **other databases** (MySQL, SQLite: a Kysely dialect over the leyyo driver's pool).

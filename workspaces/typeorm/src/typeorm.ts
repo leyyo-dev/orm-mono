@@ -11,7 +11,11 @@ import {
   type OrmSearchRef,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
-import type { SqlBase, SqlServerOptions } from '@leyyo/sql';
+import type { SqlBase, SqlFileOptions, SqlServerOptions } from '@leyyo/sql';
+import type { SqlMssqlOptions } from '@leyyo/sql-mssql';
+import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
+import type { SqlOracleOptions } from '@leyyo/sql-oracle';
+import type { SqlSqliteOptions } from '@leyyo/sql-sqlite';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 import {
   DataSource,
@@ -32,6 +36,10 @@ import { ormTypeormMetrics } from './metrics.ts';
 /** The database types a TypeORM instance runs on, with the options of their SQL driver. */
 export interface OrmTypeormTypes {
   postgres: SqlPostgresOptions;
+  mysql: SqlMysqlOptions;
+  mssql: SqlMssqlOptions;
+  oracle: SqlOracleOptions;
+  sqlite: SqlSqliteOptions;
 }
 
 /** A database type of `OrmTypeormTypes`. */
@@ -68,7 +76,14 @@ interface OrmTypeormTypeEntry {
   /** The FQN of the driver's config, read when `.configure(type)` has no options. */
   readonly config: string;
   readonly load: () => Promise<OrmTypeormDriver>;
-  readonly optionsOf: (options: SqlServerOptions) => Record<string, unknown>;
+  readonly optionsOf: (settings: object) => Record<string, unknown>;
+  /** The statement of the health check. */
+  readonly pingSql: string;
+  /**
+   * The database library TypeORM is given (its `driver` option), when TypeORM could not load it
+   * itself: the copy the leyyo driver installed and re-exports.
+   */
+  readonly libraryOf?: () => Promise<unknown>;
 }
 
 /** What the adapter needs of a SQL driver: to read its options without opening it. */
@@ -83,24 +98,93 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
     packageName: '@leyyo/sql-postgres',
     config: 'leyyo.sql.postgres.SqlPostgresConfig',
     load: async () => (await import('@leyyo/sql-postgres')).SqlPostgres,
-    optionsOf: (o) => ({
-      type: 'postgres',
-      host: o.host,
-      ...(o.port === undefined ? {} : { port: o.port }),
-      username: o.user,
-      ...(o.password === undefined ? {} : { password: o.password }),
-      database: o.database,
-      ...(o.ssl === undefined ? {} : { ssl: o.ssl }),
-      ...(o.connectTimeoutMs === undefined ? {} : { connectTimeoutMS: o.connectTimeoutMs }),
-      ...(o.pool?.max === undefined ? {} : { poolSize: o.pool.max }),
-      extra: {
-        ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
-        ...(o.pool?.idleTimeoutMs === undefined ? {} : { idleTimeoutMillis: o.pool.idleTimeoutMs }),
-        ...(o.statementTimeoutMs === undefined ? {} : { statement_timeout: o.statementTimeoutMs }),
-      },
-    }),
+    pingSql: 'SELECT 1',
+    optionsOf: (settings) => {
+      const o = settings as SqlServerOptions;
+      return {
+        type: 'postgres',
+        host: o.host,
+        ...(o.port === undefined ? {} : { port: o.port }),
+        username: o.user,
+        ...(o.password === undefined ? {} : { password: o.password }),
+        database: o.database,
+        ...(o.ssl === undefined ? {} : { ssl: o.ssl }),
+        ...(o.connectTimeoutMs === undefined ? {} : { connectTimeoutMS: o.connectTimeoutMs }),
+        ...(o.pool?.max === undefined ? {} : { poolSize: o.pool.max }),
+        extra: {
+          ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
+          ...(o.pool?.idleTimeoutMs === undefined
+            ? {}
+            : { idleTimeoutMillis: o.pool.idleTimeoutMs }),
+          ...(o.statementTimeoutMs === undefined
+            ? {}
+            : { statement_timeout: o.statementTimeoutMs }),
+        },
+      };
+    },
+  },
+  mysql: {
+    packageName: '@leyyo/sql-mysql',
+    config: 'leyyo.sql.mysql.SqlMysqlConfig',
+    load: async () => (await import('@leyyo/sql-mysql')).SqlMysql,
+    pingSql: 'SELECT 1',
+    optionsOf: (settings) => ({ type: 'mysql', ...server(settings as SqlServerOptions) }),
+  },
+  mssql: {
+    packageName: '@leyyo/sql-mssql',
+    config: 'leyyo.sql.mssql.SqlMssqlConfig',
+    load: async () => (await import('@leyyo/sql-mssql')).SqlMssql,
+    pingSql: 'SELECT 1',
+    optionsOf: (settings) => {
+      const o = settings as SqlServerOptions;
+      return {
+        type: 'mssql',
+        ...server(o),
+        options: { encrypt: o.ssl ?? false, trustServerCertificate: o.ssl !== true },
+      };
+    },
+  },
+  oracle: {
+    packageName: '@leyyo/sql-oracle',
+    config: 'leyyo.sql.oracle.SqlOracleConfig',
+    load: async () => (await import('@leyyo/sql-oracle')).SqlOracle,
+    pingSql: 'SELECT 1 FROM DUAL',
+    libraryOf: async () => (await import('@leyyo/sql-oracle')).oracledb,
+    optionsOf: (settings) => {
+      const { database, ...rest } = server(settings as SqlServerOptions);
+      // The leyyo driver's `database` is Oracle's service name.
+      return { type: 'oracle', ...rest, serviceName: database };
+    },
+  },
+  sqlite: {
+    packageName: '@leyyo/sql-sqlite',
+    config: 'leyyo.sql.sqlite.SqlSqliteConfig',
+    load: async () => (await import('@leyyo/sql-sqlite')).SqlSqlite,
+    pingSql: 'SELECT 1',
+    // TypeORM's SQLite driver is better-sqlite3, not the `node:sqlite` of the leyyo driver.
+    optionsOf: (settings) => {
+      const o = settings as SqlFileOptions;
+      return {
+        type: 'better-sqlite3',
+        database: o.file,
+        ...(o.isReadOnly === true ? { readonly: true } : {}),
+      };
+    },
   },
 };
+
+/** The connection fields every server database of TypeORM takes, from a leyyo driver's options. */
+function server(o: SqlServerOptions): Record<string, unknown> {
+  return {
+    host: o.host,
+    ...(o.port === undefined ? {} : { port: o.port }),
+    username: o.user,
+    ...(o.password === undefined ? {} : { password: o.password }),
+    database: o.database,
+    ...(o.pool?.max === undefined ? {} : { poolSize: o.pool.max }),
+    ...(o.connectTimeoutMs === undefined ? {} : { connectTimeout: o.connectTimeoutMs }),
+  };
+}
 
 /** What the setup gives the instance. */
 interface OrmTypeormGiven {
@@ -310,7 +394,7 @@ export class OrmTypeorm {
 
   /** The health check of the data source: `SELECT 1`. */
   async ping(): Promise<void> {
-    await this.native.query('SELECT 1');
+    await this.native.query(this._given.entry.pingSql);
   }
 
   /**
@@ -344,10 +428,12 @@ export class OrmTypeorm {
       .create(this.name)
       .configure(options ?? entry.config)
       .$leyyo.build()
-      .$leyyo.options() as SqlServerOptions;
+      .$leyyo.options();
+    const library = await entry.libraryOf?.();
     const source = new DataSource({
       ...this._given.native,
       ...entry.optionsOf(settings),
+      ...(library === undefined ? {} : { driver: library }),
       entities: this._entities(),
     } as DataSourceOptions);
     await source.initialize();
@@ -509,8 +595,8 @@ export class OrmTypeorm {
         return entity;
       }
       return hook === undefined
-        ? typeormSchemas.of(entity)
-        : new EntitySchema(hook(typeormSchemas.options(entity), entity));
+        ? typeormSchemas.of(entity, this.type)
+        : new EntitySchema(hook(typeormSchemas.options(entity, this.type), entity));
     });
   }
 }

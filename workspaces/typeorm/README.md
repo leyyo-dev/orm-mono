@@ -62,17 +62,28 @@ OrmTypeorm.create().configure('postgres').entities(Note, User).attach();
 | `.schema(hook)`              | no       | `(options, cls) => options`: changes an entity schema before it is made |
 | `.native(options)`           | no       | TypeORM's own options: `synchronize`, `logging`, `subscribers`, ...     |
 
-## From `@Field` to the columns (PostgreSQL)
+## Database types
 
-| `@Field` and validators                   | Column                                  |
-| ----------------------------------------- | --------------------------------------- |
-| `text`, `string`                          | `text`; with `@MaxLength`, `varchar(n)` |
-| a union of literals (`'draft' \| 'sent'`) | `varchar` with `enum`                   |
-| `integer`, `number`                       | `integer`, `double precision`           |
-| `bigint`                                  | `bigint`, read back as a `bigint`       |
-| `boolean`, `date`                         | `boolean`, `timestamptz`                |
-| `List<T>`, `T[]` of scalars               | a PostgreSQL array                      |
-| a DTO class, a map, `object`, `unknown`   | `jsonb`                                 |
+`.configure(type)` takes `postgres`, `mysql`, `mssql`, `oracle` or `sqlite`. The connection's
+settings come from the leyyo driver of the type (`@leyyo/sql-mysql`, ...); TypeORM loads the
+library the driver installed (`pg`, `mysql2`, `mssql`, `oracledb`). On SQLite TypeORM runs on
+better-sqlite3, which this package installs, not on the `node:sqlite` of `@leyyo/sql-sqlite`. On
+Oracle the driver's `database` is the service name.
+
+## From `@Field` to the columns
+
+| `@Field`                                | PostgreSQL         | MySQL         | SQL Server      | Oracle                     | SQLite        |
+| --------------------------------------- | ------------------ | ------------- | --------------- | -------------------------- | ------------- |
+| `text`                                  | `text`             | `text`        | `nvarchar(MAX)` | `nvarchar2(2000)`          | `text`        |
+| `text` with `@MaxLength`                | `varchar(n)`       | `varchar(n)`  | `nvarchar(n)`   | `nvarchar2(n)`             | `varchar(n)`  |
+| a union of literals                     | `varchar` + `enum` | `enum`        | `simple-enum`   | `nvarchar2` (longest)      | `simple-enum` |
+| `integer`                               | `integer`          | `int`         | `int`           | `number(10)`               | `integer`     |
+| `number`                                | `double precision` | `double`      | `float`         | `double precision`         | `real`        |
+| `bigint` (read as bigint)               | `bigint`           | `bigint`      | `bigint`        | `number(19)`               | `bigint`      |
+| `boolean`                               | `boolean`          | `boolean`     | `bit`           | `number(1)`                | `boolean`     |
+| `date`                                  | `timestamptz`      | `datetime(3)` | `datetime2`     | `timestamp with time zone` | `datetime`    |
+| `List<T>` of scalars                    | an array           | `json`        | `simple-json`   | `simple-json`              | `simple-json` |
+| a DTO class, a map, `object`, `unknown` | `jsonb`            | `json`        | `simple-json`   | `simple-json`              | `simple-json` |
 
 A field without `undefined` or `null` in its type is not nullable. The table is the class name in
 snake_case unless `@TypeormEntity` names it.

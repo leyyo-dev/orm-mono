@@ -14,10 +14,96 @@ import { typeormMeta, type TypeormRelation } from './decorators.ts';
 /** A `bigint` column comes from PostgreSQL as text; it goes back to a `bigint`. */
 const BIGINT: ValueTransformer = {
   to: (value: unknown) => value,
-  from: (value: unknown) => (typeof value === 'string' ? BigInt(value) : value),
+  from: (value: unknown) =>
+    typeof value === 'string' || typeof value === 'number' ? BigInt(value) : value,
 };
 
-/** Scalar kinds a PostgreSQL array column can hold, with their column type. */
+/** A boolean kept in a number column (Oracle): 1 or 0. */
+const NUMBER_BOOLEAN: ValueTransformer = {
+  to: (value: unknown) => (typeof value === 'boolean' ? (value ? 1 : 0) : value),
+  from: (value: unknown) => (typeof value === 'number' ? value === 1 : value),
+};
+
+/** The databases whose column types the builder writes. */
+export type TypeormDialect = 'postgres' | 'mysql' | 'mssql' | 'oracle' | 'sqlite';
+
+/** The column of each kind of value on a database. */
+interface DialectColumns {
+  readonly text: Partial<EntitySchemaColumnOptions>;
+  readonly varchar: (length: number) => Partial<EntitySchemaColumnOptions>;
+  readonly enum: (values: readonly unknown[]) => Partial<EntitySchemaColumnOptions>;
+  readonly integer: Partial<EntitySchemaColumnOptions>;
+  readonly number: Partial<EntitySchemaColumnOptions>;
+  readonly bigint: Partial<EntitySchemaColumnOptions>;
+  readonly boolean: Partial<EntitySchemaColumnOptions>;
+  readonly date: Partial<EntitySchemaColumnOptions>;
+  readonly json: Partial<EntitySchemaColumnOptions>;
+}
+
+const DIALECTS: Readonly<Record<TypeormDialect, DialectColumns>> = {
+  postgres: {
+    text: { type: 'text' },
+    varchar: (length) => ({ type: 'varchar', length }),
+    enum: (values) => ({ type: 'varchar', enum: [...values] }),
+    integer: { type: 'integer' },
+    number: { type: 'double precision' },
+    bigint: { type: 'bigint', transformer: BIGINT },
+    boolean: { type: 'boolean' },
+    date: { type: 'timestamptz' },
+    json: { type: 'jsonb' },
+  },
+  mysql: {
+    text: { type: 'text' },
+    varchar: (length) => ({ type: 'varchar', length }),
+    enum: (values) => ({ type: 'enum', enum: [...values] }),
+    integer: { type: 'int' },
+    number: { type: 'double' },
+    bigint: { type: 'bigint', transformer: BIGINT },
+    boolean: { type: 'boolean' },
+    date: { type: 'datetime', precision: 3 },
+    json: { type: 'json' },
+  },
+  mssql: {
+    text: { type: 'nvarchar', length: 'MAX' },
+    varchar: (length) => ({ type: 'nvarchar', length }),
+    enum: (values) => ({ type: 'simple-enum', enum: [...values] }),
+    integer: { type: 'int' },
+    number: { type: 'float' },
+    bigint: { type: 'bigint', transformer: BIGINT },
+    boolean: { type: 'bit' },
+    date: { type: 'datetime2' },
+    json: { type: 'simple-json' },
+  },
+  oracle: {
+    // A CLOB cannot be compared or indexed; an unbounded text is a long NVARCHAR2.
+    text: { type: 'nvarchar2', length: 2000 },
+    varchar: (length) => ({ type: 'nvarchar2', length }),
+    // TypeORM has no enum on Oracle: a text as long as the longest value.
+    enum: (values) => ({
+      type: 'nvarchar2',
+      length: Math.max(1, ...values.map((v) => String(v).length)),
+    }),
+    integer: { type: 'number', precision: 10, scale: 0 },
+    number: { type: 'double precision' },
+    bigint: { type: 'number', precision: 19, scale: 0, transformer: BIGINT },
+    boolean: { type: 'number', precision: 1, scale: 0, transformer: NUMBER_BOOLEAN },
+    date: { type: 'timestamp with time zone' },
+    json: { type: 'simple-json' },
+  },
+  sqlite: {
+    text: { type: 'text' },
+    varchar: (length) => ({ type: 'varchar', length }),
+    enum: (values) => ({ type: 'simple-enum', enum: [...values] }),
+    integer: { type: 'integer' },
+    number: { type: 'real' },
+    bigint: { type: 'bigint', transformer: BIGINT },
+    boolean: { type: 'boolean' },
+    date: { type: 'datetime' },
+    json: { type: 'simple-json' },
+  },
+};
+
+/** Scalar kinds a PostgreSQL array column can hold, with their column type (other databases: JSON). */
 const ARRAY_TYPES: Readonly<Partial<Record<OrmValueModel['kind'], ColumnType>>> = {
   string: 'text',
   integer: 'integer',
@@ -37,14 +123,18 @@ const snakeOf = (name: string): string =>
 export interface TypeormSchemaBuilder {
   /**
    * The options of the entity schema of a class, before `EntitySchema` is made of them: a column
-   * per `@Field` (PostgreSQL types; embedded classes, maps and objects as `jsonb`), the limits of
-   * the validators, the primary key, the indexes and the relations.
+   * per `@Field` in the types of the database (`postgres` by default: embedded classes, maps and
+   * objects as `jsonb`, arrays of scalars as arrays; elsewhere JSON columns), the limits of the
+   * validators, the primary key, the indexes and the relations.
    * @throws {DeveloperError} `leyyo.orm.no-fields`, `leyyo.orm.typeorm.not-an-entity`,
    * `leyyo.orm.typeorm.no-primary-key`.
    */
-  options(cls: AnyClass): EntitySchemaOptions<Record<string, unknown>>;
-  /** The entity schema of a class, made of `options(cls)`; the same class gives the same object. */
-  of(cls: AnyClass): EntitySchema;
+  options(cls: AnyClass, dialect?: TypeormDialect): EntitySchemaOptions<Record<string, unknown>>;
+  /**
+   * The entity schema of a class on a database (`postgres` by default), made of `options`; the same
+   * class and database give the same object.
+   */
+  of(cls: AnyClass, dialect?: TypeormDialect): EntitySchema;
   /** The name of the entity of a class: `@TypeormEntity`'s `name`, else the class name. */
   nameOf(cls: AnyClass): string;
   /**
@@ -55,13 +145,20 @@ export interface TypeormSchemaBuilder {
 }
 
 class TypeormSchemaBuilderImpl implements TypeormSchemaBuilder {
-  private readonly _schemas = new Map<AnyClass, EntitySchema>();
+  private readonly _schemas = new Map<string, EntitySchema>();
+  private readonly _ids = new Map<AnyClass, number>();
 
-  of(cls: AnyClass): EntitySchema {
-    let schema = this._schemas.get(cls);
+  of(cls: AnyClass, dialect: TypeormDialect = 'postgres'): EntitySchema {
+    let id = this._ids.get(cls);
+    if (id === undefined) {
+      id = this._ids.size;
+      this._ids.set(cls, id);
+    }
+    const key = `${dialect}:${String(id)}`;
+    let schema = this._schemas.get(key);
     if (schema === undefined) {
-      schema = new EntitySchema(this.options(cls));
-      this._schemas.set(cls, schema);
+      schema = new EntitySchema(this.options(cls, dialect));
+      this._schemas.set(key, schema);
     }
     return schema;
   }
@@ -84,7 +181,10 @@ class TypeormSchemaBuilderImpl implements TypeormSchemaBuilder {
     return field.name;
   }
 
-  options(cls: AnyClass): EntitySchemaOptions<Record<string, unknown>> {
+  options(
+    cls: AnyClass,
+    dialect: TypeormDialect = 'postgres',
+  ): EntitySchemaOptions<Record<string, unknown>> {
     const meta = typeormMeta.entity(cls);
     if (meta === undefined) {
       throw new DeveloperError(
@@ -102,7 +202,7 @@ class TypeormSchemaBuilderImpl implements TypeormSchemaBuilder {
         relations[field.name] = this._relation(relation, field);
         continue;
       }
-      columns[field.name] = this._column(cls, field);
+      columns[field.name] = this._column(cls, field, dialect);
       for (const index of typeormMeta.indexes(cls, field.name)) {
         indices.push({
           columns: [field.name],
@@ -138,10 +238,14 @@ class TypeormSchemaBuilderImpl implements TypeormSchemaBuilder {
     };
   }
 
-  private _column(cls: AnyClass, field: OrmFieldModel): EntitySchemaColumnOptions {
+  private _column(
+    cls: AnyClass,
+    field: OrmFieldModel,
+    dialect: TypeormDialect,
+  ): EntitySchemaColumnOptions {
     const primary = typeormMeta.primaryKey(cls, field.name);
     return {
-      ...this._type(field),
+      ...this._type(field, dialect),
       ...(field.isRequired ? {} : { nullable: true }),
       ...(primary === undefined
         ? {}
@@ -153,36 +257,37 @@ class TypeormSchemaBuilderImpl implements TypeormSchemaBuilder {
     } as EntitySchemaColumnOptions;
   }
 
-  /** The column type of a value on PostgreSQL. */
-  private _type(value: OrmValueModel): Partial<EntitySchemaColumnOptions> {
+  /** The column type of a value on a database. */
+  private _type(value: OrmValueModel, dialect: TypeormDialect): Partial<EntitySchemaColumnOptions> {
+    const columns = DIALECTS[dialect];
     const values = value.values?.filter((v) => v !== null);
     switch (value.kind) {
       case 'string':
         if (values !== undefined) {
-          return { type: 'varchar', enum: [...values] };
+          return columns.enum(values);
         }
-        return value.maxLength === undefined
-          ? { type: 'text' }
-          : { type: 'varchar', length: value.maxLength };
+        return value.maxLength === undefined ? columns.text : columns.varchar(value.maxLength);
       case 'integer':
-        return { type: 'integer' };
+        return columns.integer;
       case 'number':
-        return { type: 'double precision' };
+        return columns.number;
       case 'bigint':
-        return { type: 'bigint', transformer: BIGINT };
+        return columns.bigint;
       case 'boolean':
-        return { type: 'boolean' };
+        return columns.boolean;
       case 'date':
-        return { type: 'timestamptz' };
+        return columns.date;
       case 'array': {
         const item = value.item === undefined ? undefined : ARRAY_TYPES[value.item.kind];
-        return item === undefined ? { type: 'jsonb' } : { type: item, array: true };
+        return dialect === 'postgres' && item !== undefined
+          ? { type: item, array: true }
+          : columns.json;
       }
       case 'map':
       case 'embedded':
       case 'object':
       case 'unknown':
-        return { type: 'jsonb' };
+        return columns.json;
     }
   }
 

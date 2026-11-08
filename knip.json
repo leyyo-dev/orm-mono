@@ -1,5 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignore": ["workspaces/prisma/test/fixture/**"],
-  "ignoreDependencies": ["pg-hstore"]
+  "ignoreDependencies": ["better-sqlite3", "pg-hstore"]
 }

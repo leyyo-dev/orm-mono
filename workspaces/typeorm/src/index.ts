@@ -19,7 +19,7 @@ export {
   type TypeormRelationKind,
   type TypeormRelationOptions,
 } from './decorators.ts';
-export { typeormSchemas, type TypeormSchemaBuilder } from './entity-schema.ts';
+export { typeormSchemas, type TypeormDialect, type TypeormSchemaBuilder } from './entity-schema.ts';
 export { OrmTypeormHost } from './host.ts';
 export { InjectTypeorm } from './inject.ts';
 export { ormTypeormMetrics, type OrmTypeormMetrics, type OrmTypeormResult } from './metrics.ts';
