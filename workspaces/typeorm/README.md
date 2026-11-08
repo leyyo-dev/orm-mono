@@ -106,6 +106,33 @@ export class NoteService {
 
 `repository(Class | name)` is TypeORM's repository; `native` the data source, open after bootstrap.
 
+## Pairs and search
+
+The fields of a model fill its pair with `@InPair(key)` (`name` by default; `icon`, `color`,
+`bgColor`, `url`) and go into its search index with `@InSearch(type?)`; `@SearchIndex(name)` names
+the index (snake_case; the class name in snake_case without it). These decorators come from
+`@leyyo/orm`. `.search(engine?)` gives the engine of `@leyyo/search` (`main` by default, or the
+engine itself); without it nothing is indexed and a pair query is refused (`leyyo.orm.no-search`).
+
+```ts
+@TypeormEntity('notes')
+class Note {
+  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('text') @InPair() @InSearch() title!: string;
+  @Field("'draft' | 'sent'") @InSearch() status!: 'draft' | 'sent';
+}
+
+OrmTypeorm.create().configure('postgres').entities(Note).search().attach();
+
+await db.pairs(Note, { query: 'apple', offset: 0, limit: 20 }); // { items: Pair[], pagination }
+await db.pairsOf(Note, ['n1', 'n2']); // Pair[], in their order
+await db.search(Note, { query: 'apple', where: [{ name: 'status', op: 'eq', values: ['sent'] }] });
+await db.reindex(Note); // writes every row into the index again
+```
+
+Inserted, saved and removed entities are written into the index by a subscriber of the data source; the query builder's `update` and `delete` carry no entity. Writes of many rows at once are not seen; `reindex` covers them. Portions (copies of
+related rows kept current on write) are not offered: they belong to leyyo/entity-mono.
+
 ## Lifecycle and health
 
 `OrmTypeormHost` joins the application on import: it opens every data source at bootstrap and
@@ -114,11 +141,13 @@ health check, `orm-typeorm-<name>` (`SELECT 1`). Metrics are not measured yet (`
 
 ## Errors
 
-| Key                                | When                                                 |
-| ---------------------------------- | ---------------------------------------------------- |
-| `leyyo.orm.typeorm.not-an-entity`  | a class of `.entities(...)` without `@TypeormEntity` |
-| `leyyo.orm.typeorm.no-primary-key` | an entity class without `@PrimaryKey`                |
-| `leyyo.orm.typeorm.no-entities`    | `.entities()` without an entity                      |
-| `leyyo.orm.typeorm.unknown-type`   | `.configure(...)` with a type that is not supported  |
-| `leyyo.orm.typeorm.missing-driver` | the type's SQL driver package is not installed       |
-| `leyyo.orm.not-resolved`           | `native` or `repository(...)` read before bootstrap  |
+| Key                                | When                                                              |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| `leyyo.orm.typeorm.not-an-entity`  | a class of `.entities(...)` without `@TypeormEntity`              |
+| `leyyo.orm.typeorm.no-primary-key` | an entity class without `@PrimaryKey`                             |
+| `leyyo.orm.typeorm.no-entities`    | `.entities()` without an entity                                   |
+| `leyyo.orm.typeorm.unknown-type`   | `.configure(...)` with a type that is not supported               |
+| `leyyo.orm.typeorm.missing-driver` | the type's SQL driver package is not installed                    |
+| `leyyo.orm.no-search`              | a pair query or `search` without a search index or `.search(...)` |
+| `leyyo.orm.search-type`            | an `@InSearch` field whose type no search field holds             |
+| `leyyo.orm.not-resolved`           | `native` or `repository(...)` read before bootstrap               |

@@ -108,6 +108,33 @@ export class NoteService {
 `model(Class | name)` is the compiled model; `native` the Mongoose connection; `store` the MongoDB
 store, `isOwned` whether the instance opened it.
 
+## Pairs and search
+
+The fields of a model fill its pair with `@InPair(key)` (`name` by default; `icon`, `color`,
+`bgColor`, `url`) and go into its search index with `@InSearch(type?)`; `@SearchIndex(name)` names
+the index (snake_case; the class name in snake_case without it). These decorators come from
+`@leyyo/orm`. `.search(engine?)` gives the engine of `@leyyo/search` (`main` by default, or the
+engine itself); without it nothing is indexed and a pair query is refused (`leyyo.orm.no-search`).
+
+```ts
+@MongooseModel('notes')
+class Note {
+  @Field('text') id!: string;
+  @Field('text') @InPair() @InSearch() title!: string;
+  @Field("'draft' | 'sent'") @InSearch() status!: 'draft' | 'sent';
+}
+
+OrmMongoose.create().configure().models(Note).search().attach();
+
+await db.pairs(Note, { query: 'apple', offset: 0, limit: 20 }); // { items: Pair[], pagination }
+await db.pairsOf(Note, ['n1', 'n2']); // Pair[], in their order
+await db.search(Note, { query: 'apple', where: [{ name: 'status', op: 'eq', values: ['sent'] }] });
+await db.reindex(Note); // writes every row into the index again
+```
+
+Saved, updated (`findOneAndUpdate`, `findOneAndReplace`) and deleted (`deleteOne` of a document, `findOneAndDelete`) documents are written into the index by hooks of the schema. Writes of many rows at once are not seen; `reindex` covers them. Portions (copies of
+related rows kept current on write) are not offered: they belong to leyyo/entity-mono.
+
 ## Lifecycle and health
 
 `OrmMongooseHost` joins the application on import: at bootstrap it opens or shares every
@@ -118,12 +145,14 @@ Metrics are not measured yet (`docs/todo.md`).
 
 ## Errors
 
-| Key                                 | When                                                    |
-| ----------------------------------- | ------------------------------------------------------- |
-| `leyyo.orm.mongoose.not-a-model`    | a class of `.models(...)` without `@MongooseModel`      |
-| `leyyo.orm.mongoose.no-models`      | `.models()` without a model                             |
-| `leyyo.orm.mongoose.unknown-model`  | `model(...)` of a model the instance does not have      |
-| `leyyo.orm.mongoose.missing-driver` | `@leyyo/document-mongodb` is not installed              |
-| `leyyo.orm.ambiguous-share`         | several attached stores have the instance's parameters  |
-| `leyyo.orm.no-fields`               | a model class without `@Field`                          |
-| `leyyo.orm.not-resolved`            | `native`, `store` or `model(...)` read before bootstrap |
+| Key                                 | When                                                              |
+| ----------------------------------- | ----------------------------------------------------------------- |
+| `leyyo.orm.mongoose.not-a-model`    | a class of `.models(...)` without `@MongooseModel`                |
+| `leyyo.orm.mongoose.no-models`      | `.models()` without a model                                       |
+| `leyyo.orm.mongoose.unknown-model`  | `model(...)` of a model the instance does not have                |
+| `leyyo.orm.mongoose.missing-driver` | `@leyyo/document-mongodb` is not installed                        |
+| `leyyo.orm.ambiguous-share`         | several attached stores have the instance's parameters            |
+| `leyyo.orm.no-fields`               | a model class without `@Field`                                    |
+| `leyyo.orm.no-search`               | a pair query or `search` without a search index or `.search(...)` |
+| `leyyo.orm.search-type`             | an `@InSearch` field whose type no search field holds             |
+| `leyyo.orm.not-resolved`            | `native`, `store` or `model(...)` read before bootstrap           |

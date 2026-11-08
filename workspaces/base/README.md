@@ -32,4 +32,10 @@ an adapter (`@leyyo/orm-prisma`, ...), which builds on it.
   `map`, `embedded`, ...), whether it is required or nullable, the values of a literal union, the
   item of a collection or map, the class of an embedded DTO and the limits of its validators
   (`minLength`, `maxLength`, `minimum`, `maximum`, `pattern`, read from their JSON Schema parts).
+- `@InPair(key)`, `@InSearch(type?)`, `@SearchIndex(name)` and `OrmListing`: the pairs of a
+  model (`{ id, name, icon, color, bgColor, url }` of `@leyyo/entity-types`) and its search index
+  in an engine of `@leyyo/search`: the index spec and documents, `pairs` (a page in the shape of
+  the list endpoints; a query goes to the index), `pairsOf`, `search`, `reindex`. An adapter makes
+  one per model with its rows and keeps the index current from its write hooks.
+  `ormSearchEngines.resolve(ref)` finds an engine by name or takes it as it is.
 - The metric types an adapter's metrics take from `@leyyo/app-infra` (`OrmMetricFactory`).

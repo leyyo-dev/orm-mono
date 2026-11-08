@@ -47,6 +47,11 @@ export interface TypeormSchemaBuilder {
   of(cls: AnyClass): EntitySchema;
   /** The name of the entity of a class: `@TypeormEntity`'s `name`, else the class name. */
   nameOf(cls: AnyClass): string;
+  /**
+   * The field of the primary key of an entity class.
+   * @throws {DeveloperError} `leyyo.orm.typeorm.no-primary-key`.
+   */
+  primaryOf(cls: AnyClass): string;
 }
 
 class TypeormSchemaBuilderImpl implements TypeormSchemaBuilder {
@@ -63,6 +68,20 @@ class TypeormSchemaBuilderImpl implements TypeormSchemaBuilder {
 
   nameOf(cls: AnyClass): string {
     return typeormMeta.entity(cls)?.name ?? cls.name;
+  }
+
+  primaryOf(cls: AnyClass): string {
+    const field = ormModel
+      .fields(cls)
+      .find((f) => typeormMeta.primaryKey(cls, f.name) !== undefined);
+    if (field === undefined) {
+      throw new DeveloperError(
+        'leyyo.orm.typeorm.no-primary-key',
+        `${cls.name} needs a field with @PrimaryKey`,
+        { owner: cls.name },
+      );
+    }
+    return field.name;
   }
 
   options(cls: AnyClass): EntitySchemaOptions<Record<string, unknown>> {

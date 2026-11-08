@@ -1,7 +1,19 @@
 import { attachGuard, DeveloperError, type AnyClass } from '@leyyo/core';
 import { documents, type DocumentBase } from '@leyyo/document';
 import type { DocumentMongodb, DocumentMongodbOptions } from '@leyyo/document-mongodb';
-import { createOrmPool, OrmSetup, ormShare, type OrmPool } from '@leyyo/orm';
+import type { Pair } from '@leyyo/entity-types';
+import {
+  createOrmPool,
+  OrmListing,
+  ormSearchEngines,
+  OrmSetup,
+  ormShare,
+  type OrmPage,
+  type OrmPairRequest,
+  type OrmPool,
+  type OrmSearchRef,
+} from '@leyyo/orm';
+import type { SearchRequest } from '@leyyo/search';
 import mongoose, { type Connection, type Model, type Schema } from 'mongoose';
 import { mongooseSchemas } from './schema.ts';
 
@@ -38,7 +50,11 @@ interface OrmMongooseGiven {
   readonly options: DocumentMongodbOptions | undefined;
   readonly models: readonly OrmMongooseModelSource[];
   readonly hook: OrmMongooseSchemaHook | undefined;
+  readonly search: OrmSearchRef | undefined;
 }
+
+/** A hydrated document as the listing reads it: `id` is Mongoose's text of `_id`. */
+type MongooseRow = Record<string, unknown> & { readonly id: string };
 
 /**
  * The setup of a Mongoose instance: `.configure(options?)` and `.models(...)` (required),
@@ -49,6 +65,7 @@ export class OrmMongooseSetup extends OrmSetup<OrmMongoose> {
   private _options: DocumentMongodbOptions | null | undefined;
   private _models: readonly OrmMongooseModelSource[] | undefined;
   private _hook: OrmMongooseSchemaHook | undefined;
+  private _search: OrmSearchRef | undefined;
 
   /** Takes the name given to `create`. */
   constructor(name: string | undefined) {
@@ -99,6 +116,19 @@ export class OrmMongooseSetup extends OrmSetup<OrmMongoose> {
   }
 
   /**
+   * The engine of `@leyyo/search` the models with `@InSearch` fields are indexed in: its name in
+   * `searches` or the engine. Saved and deleted documents are written into it by hooks of the
+   * schemas; `pairs` and `search` read it.
+   * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
+   */
+  search(engine: OrmSearchRef = 'main'): this {
+    this.assertOpen();
+    this.assertOnce(this._search, 'search');
+    this._search = engine;
+    return this;
+  }
+
+  /**
    * Creates the instance and adds it to the pool; its store is opened or shared at bootstrap. The
    * schemas of the classes are built here, so a wrong class fails at once.
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
@@ -119,6 +149,7 @@ export class OrmMongooseSetup extends OrmSetup<OrmMongoose> {
       options: options ?? undefined,
       models,
       hook: this._hook,
+      search: this._search,
     };
     return this.finish(() => new OrmMongoose(this.name, given));
   }
@@ -137,6 +168,7 @@ export class OrmMongoose {
   private _store: DocumentMongodb | undefined;
   private _isOwned = false;
   private _connection: Connection | undefined;
+  private readonly _listings = new Map<AnyClass, OrmListing<MongooseRow>>();
 
   /** The setup of a Mongoose instance. */
   static create(name?: string): OrmMongooseSetup {
@@ -186,6 +218,9 @@ export class OrmMongoose {
         const name = typeof model === 'function' ? mongooseSchemas.nameOf(model) : model.name;
         const schema =
           typeof model === 'function' ? mongooseSchemas.of(model).clone() : model.schema;
+        if (typeof model === 'function') {
+          this._indexHooks(schema, this.listing(model));
+        }
         this._given.hook?.(schema, model);
         connection.model(name, schema);
       }
@@ -242,11 +277,108 @@ export class OrmMongoose {
     });
     if (shared !== undefined) {
       this._store = shared as DocumentMongodb;
+      await this._attachSearch();
       return;
     }
     await own.connect();
     this._store = own;
     this._isOwned = true;
+    await this._attachSearch();
+  }
+
+  /**
+   * The listing of a model class given to `.models(...)`: its pairs and its search index.
+   * @throws {DeveloperError} `leyyo.orm.mongoose.unknown-model`, and the errors of `OrmListing`.
+   */
+  listing(cls: AnyClass): OrmListing<MongooseRow> {
+    let listing = this._listings.get(cls);
+    if (listing === undefined) {
+      if (!this._given.models.includes(cls)) {
+        throw new DeveloperError(
+          'leyyo.orm.mongoose.unknown-model',
+          `${cls.name} is not a model of this Mongoose instance`,
+          { name: this.name, model: cls.name },
+        );
+      }
+      const model = (): Model<MongooseRow> => this.model<MongooseRow>(mongooseSchemas.nameOf(cls));
+      listing = new OrmListing<MongooseRow>(cls, {
+        byIds: async (ids) => model().find({ _id: { $in: ids } }),
+        page: async (offset, limit) => {
+          const [rows, total] = await Promise.all([
+            model().find().sort({ _id: 1 }).skip(offset).limit(limit),
+            model().countDocuments(),
+          ]);
+          return { rows, total };
+        },
+      });
+      this._listings.set(cls, listing);
+    }
+    return listing;
+  }
+
+  /** A page of pairs of a model (`g:pag.5.1`); a query searches its index. */
+  pairs(cls: AnyClass, request?: OrmPairRequest): Promise<OrmPage<Pair>> {
+    return this.listing(cls).pairs(request);
+  }
+
+  /** The pairs of the ids of a model, in their order. */
+  pairsOf(cls: AnyClass, ids: readonly string[]): Promise<Pair[]> {
+    return this.listing(cls).pairsOf(ids);
+  }
+
+  /** The documents of a model that match a search of its index. */
+  search<T>(
+    cls: abstract new (...args: never[]) => T,
+    request: SearchRequest,
+  ): Promise<OrmPage<mongoose.HydratedDocument<T>>> {
+    return this.listing(cls).search(request) as unknown as Promise<
+      OrmPage<mongoose.HydratedDocument<T>>
+    >;
+  }
+
+  /** Writes every document of a model into its index again; returns how many. */
+  reindex(cls: AnyClass): Promise<number> {
+    return this.listing(cls).reindex();
+  }
+
+  /** Uses the engine of `.search(...)` for the models with a search index. */
+  private async _attachSearch(): Promise<void> {
+    const ref = this._given.search;
+    if (ref === undefined) {
+      return;
+    }
+    const engine = await ormSearchEngines.resolve(ref);
+    for (const model of this._given.models) {
+      if (typeof model === 'function') {
+        await this.listing(model).attachSearch(engine);
+      }
+    }
+  }
+
+  /**
+   * Keeps the index of a model current: saved and updated documents are written, deleted ones
+   * removed. Writes of many documents (`updateMany`, `deleteMany`) are not seen; `reindex` covers
+   * them.
+   */
+  private _indexHooks(schema: Schema, listing: OrmListing<MongooseRow>): void {
+    if (listing.index === undefined) {
+      return;
+    }
+    const written = async (doc: unknown): Promise<void> => {
+      if (doc !== null && typeof doc === 'object') {
+        await listing.indexRows([doc as MongooseRow]);
+      }
+    };
+    const removed = async (doc: unknown): Promise<void> => {
+      if (doc !== null && typeof doc === 'object') {
+        await listing.removeIds([(doc as MongooseRow).id]);
+      }
+    };
+    schema.post('save', written);
+    schema.post('findOneAndUpdate', written);
+    schema.post('findOneAndReplace', written);
+    schema.post('findOneAndDelete', removed);
+    schema.post('deleteOne', { document: true, query: false }, removed);
   }
 
   /**

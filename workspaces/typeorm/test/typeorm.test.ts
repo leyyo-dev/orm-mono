@@ -13,7 +13,9 @@ import {
   typeormSchemas,
   typeorms,
 } from '@leyyo/orm-typeorm';
+import { InPair, InSearch } from '@leyyo/orm';
 import { Max, MaxLength, Min } from '@leyyo/rule-validator';
+import { SearchMemory, searches } from '@leyyo/search';
 import { SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
 
 class Address {
@@ -44,6 +46,13 @@ class OrmTypeormNote {
   author!: OrmTypeormAuthor;
 }
 
+@TypeormEntity('orm_typeorm_memo')
+class OrmTypeormMemo {
+  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('text') @InPair() @InSearch() title!: string;
+  @Field("'low' | 'high'") @InSearch() level!: 'low' | 'high';
+}
+
 @TypeormEntity()
 class NoKey {
   @Field('text') name!: string;
@@ -67,6 +76,7 @@ const OPTIONS: SqlPostgresOptions = { host: 'localhost', database: 'x', user: 'x
 
 afterEach(() => {
   typeorms.$testReset();
+  searches.$testReset();
 });
 
 describe('[2.1] entity schema', () => {
@@ -217,5 +227,42 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
       await host.close();
     }
     expect(errorOf(() => item.native).code).toBe('leyyo.orm.not-resolved');
+  });
+
+  it('[2.3.2] keeps the search index of an entity current and answers pairs from it', async () => {
+    const engine = SearchMemory.create().configure({}).attach();
+    await engine.connect();
+    const item = OrmTypeorm.create()
+      .configure('postgres', options)
+      .entities(OrmTypeormMemo)
+      .native({ synchronize: true })
+      .search()
+      .attach();
+    const host = new OrmTypeormHost();
+    await host.resolve();
+    try {
+      const memos = item.repository(OrmTypeormMemo);
+      await memos.clear();
+      const first = await memos.save(memos.create({ title: 'Buy apples', level: 'low' }));
+      const second = await memos.save(memos.create({ title: 'Fix the car', level: 'high' }));
+      const found = await item.pairs(OrmTypeormMemo, { query: 'apples' });
+      expect(found.items).toEqual([{ id: String(first.id), name: 'Buy apples' }]);
+      const high = await item.search(OrmTypeormMemo, {
+        where: [{ name: 'level', op: 'eq', values: ['high'] }],
+      });
+      expect(high.items.map((m) => m.title)).toEqual(['Fix the car']);
+      second.title = 'Fix the bike';
+      await memos.save(second);
+      expect((await item.pairs(OrmTypeormMemo, { query: 'bike' })).items.map((p) => p.id)).toEqual([
+        String(second.id),
+      ]);
+      await memos.remove(second);
+      expect((await item.pairs(OrmTypeormMemo, { query: 'bike' })).items).toEqual([]);
+      expect((await item.pairs(OrmTypeormMemo)).items.map((p) => p.name)).toEqual(['Buy apples']);
+      expect(await item.reindex(OrmTypeormMemo)).toBe(1);
+      await memos.clear();
+    } finally {
+      await host.close();
+    }
   });
 });

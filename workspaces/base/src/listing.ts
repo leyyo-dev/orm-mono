@@ -1,0 +1,323 @@
+import { DeveloperError, type AnyClass } from '@leyyo/core';
+import { PairKeyItems, type Pair, type PairKey } from '@leyyo/entity-types';
+import type {
+  SearchBase,
+  SearchDocument,
+  SearchFieldSpec,
+  SearchFieldType,
+  SearchIndexSpec,
+  SearchRequest,
+  SearchValue,
+} from '@leyyo/search';
+import { ormMeta } from './decorators.ts';
+import { ormModel, type OrmFieldModel, type OrmValueModel } from './model.ts';
+
+/** What an adapter reads for the listing of a model. */
+export interface OrmRows<R> {
+  /** The rows of the ids; missing ones are left out, the order does not matter. */
+  byIds(ids: readonly string[]): Promise<R[]>;
+  /** A page of the rows in the order of their ids, and the number of all rows. */
+  page(offset: number, limit: number): Promise<{ readonly rows: R[]; readonly total: number }>;
+}
+
+/** What a page of pairs asks: the search text and the page (`g:pag.5.1`). */
+export interface OrmPairRequest {
+  /** The search text; needs the model's search index. */
+  readonly query?: string | undefined;
+  readonly offset?: number | undefined;
+  readonly limit?: number | undefined;
+}
+
+/** A page of a list in the shape of the list endpoints (`g:pag.3.1`). */
+export interface OrmPage<T> {
+  readonly items: T[];
+  readonly pagination: { readonly limit: number; readonly offset: number; readonly total: number };
+}
+
+/** The limits of a page; values outside them are corrected, never refused (`g:pag.2.7`). */
+const LIMIT = { min: 1, max: 100, fallback: 20 } as const;
+/** Search engines answer at most this far into a result. */
+const MAX_WINDOW = 1000;
+
+/** A class name in snake_case, as search indexes are named: `OrderLine` → `order_line`. */
+const snakeOf = (name: string): string =>
+  name
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1_$2')
+    .toLowerCase();
+
+/**
+ * The listing of one model of an adapter: its pairs (`@InPair`) and its search index
+ * (`@InSearch`, `@SearchIndex`) in a `@leyyo/search` engine. The adapter creates one per model
+ * class with the rows it reads, keeps the index current from its write hooks (`index`, `remove`)
+ * and answers `pairs` and `search` with it.
+ */
+export class OrmListing<R extends object> {
+  /** The model class. */
+  readonly cls: AnyClass;
+  /** The name of the search index; `undefined` when no field has `@InSearch`. */
+  readonly index: string | undefined;
+  private readonly _rows: OrmRows<R>;
+  private readonly _idField: string;
+  private readonly _pairFields: Partial<Record<PairKey, string>>;
+  private readonly _searchFields: ReadonlyMap<string, SearchFieldSpec>;
+  private _engine: SearchBase | undefined;
+
+  /**
+   * Reads the decorators of the class; `idField` is the field of the row that holds its id
+   * (`id` by default).
+   * @throws {DeveloperError} `leyyo.orm.no-fields`, `leyyo.orm.search-type` for an `@InSearch`
+   * field whose type no search field can hold.
+   */
+  constructor(cls: AnyClass, rows: OrmRows<R>, idField = 'id') {
+    this.cls = cls;
+    this._rows = rows;
+    this._idField = idField;
+    const fields = ormModel.fields(cls);
+    const names = fields.map((f) => f.name);
+    this._pairFields = ormMeta.pairFields(cls, names);
+    const searched = ormMeta.searchFields(cls, names);
+    const specs = new Map<string, SearchFieldSpec>();
+    for (const field of fields) {
+      if (searched.has(field.name)) {
+        specs.set(field.name, this._searchSpec(field, searched.get(field.name)));
+      }
+    }
+    this._searchFields = specs;
+    this.index = specs.size === 0 ? undefined : (ormMeta.searchIndex(cls) ?? snakeOf(cls.name));
+  }
+
+  /** The engine the index lives in, once `attachSearch` was called. */
+  get engine(): SearchBase | undefined {
+    return this._engine;
+  }
+
+  /** The pair of a row: `{ id, name, icon, color, bgColor, url }`; the name falls back to the id. */
+  pair(row: R): Pair {
+    const values = row as Record<string, unknown>;
+    const id = String(values[this._idField]);
+    const pair: Pair = { id, name: id };
+    for (const key of PairKeyItems) {
+      const field = this._pairFields[key];
+      const value = field === undefined ? undefined : values[field];
+      if (
+        (typeof value === 'string' && value !== '') ||
+        typeof value === 'number' ||
+        typeof value === 'boolean'
+      ) {
+        pair[key] = String(value);
+      }
+    }
+    return pair;
+  }
+
+  /** The pairs of the ids, in their order; missing ones are left out. */
+  async pairsOf(ids: readonly string[]): Promise<Pair[]> {
+    return (await this._inOrder(ids)).map((r) => this.pair(r));
+  }
+
+  /**
+   * A page of pairs: the matches of `query` in the search index, or every row in the order of
+   * its id without one. `limit` and `offset` are corrected into their limits.
+   * @throws {DeveloperError} `leyyo.orm.no-search` for a query on a model without a search index
+   * or before `attachSearch`; the errors of the engine.
+   */
+  async pairs(request: OrmPairRequest = {}): Promise<OrmPage<Pair>> {
+    const { limit, offset } = this._pageOf(request);
+    const query = request.query?.trim() ?? '';
+    if (query === '') {
+      const page = await this._rows.page(offset, limit);
+      return {
+        items: page.rows.map((r) => this.pair(r)),
+        pagination: { limit, offset, total: page.total },
+      };
+    }
+    const found = await this.search({ query, limit, offset });
+    return { items: found.items.map((r) => this.pair(r)), pagination: found.pagination };
+  }
+
+  /**
+   * The rows that match a search of the index, in the engine's order.
+   * @throws {DeveloperError} `leyyo.orm.no-search`; the errors of the engine.
+   */
+  async search(request: SearchRequest): Promise<OrmPage<R>> {
+    const { engine, index } = this._searchOf();
+    const { limit, offset } = this._pageOf(request);
+    const result = await engine.search(index, { ...request, limit, offset });
+    const items = await this._inOrder(result.items.map((d) => d.id));
+    return { items, pagination: { limit, offset, total: result.total } };
+  }
+
+  /** The spec of the search index: a field per `@InSearch`. */
+  spec(): SearchIndexSpec {
+    return { fields: Object.fromEntries(this._searchFields) };
+  }
+
+  /** The search document of a row: its id and its `@InSearch` fields (dates as ISO 8601). */
+  document(row: R): SearchDocument {
+    const values = row as Record<string, unknown>;
+    const document: Record<string, SearchValue> = { id: String(values[this._idField]) };
+    for (const [name, spec] of this._searchFields) {
+      const value = this._searchValue(values[name], spec);
+      if (value !== undefined) {
+        document[name] = value;
+      }
+    }
+    return document as SearchDocument;
+  }
+
+  /**
+   * Uses an engine for the index and makes the index there; does nothing for a model without
+   * one. The adapter calls it at bootstrap.
+   */
+  async attachSearch(engine: SearchBase): Promise<void> {
+    if (this.index === undefined) {
+      return;
+    }
+    await engine.ensureIndex(this.index, this.spec());
+    this._engine = engine;
+  }
+
+  /** Writes rows into the index; the adapter calls it after they were written. */
+  async indexRows(rows: readonly R[]): Promise<void> {
+    if (this.index !== undefined && this._engine !== undefined && rows.length > 0) {
+      await this._engine.upsert(
+        this.index,
+        rows.map((r) => this.document(r)),
+      );
+    }
+  }
+
+  /** Removes ids from the index; the adapter calls it after the rows were deleted. */
+  async removeIds(ids: readonly string[]): Promise<void> {
+    if (this.index !== undefined && this._engine !== undefined && ids.length > 0) {
+      await this._engine.delete(this.index, ids);
+    }
+  }
+
+  /**
+   * Writes every row into the index again, page by page, for writes the hooks do not see (bulk
+   * updates, other writers); returns how many rows were written.
+   * @throws {DeveloperError} `leyyo.orm.no-search`.
+   */
+  async reindex(pageSize = 500): Promise<number> {
+    this._searchOf();
+    let offset = 0;
+    for (;;) {
+      const page = await this._rows.page(offset, pageSize);
+      await this.indexRows(page.rows);
+      offset += page.rows.length;
+      if (page.rows.length < pageSize) {
+        return offset;
+      }
+    }
+  }
+
+  private _searchOf(): { engine: SearchBase; index: string } {
+    if (this.index === undefined || this._engine === undefined) {
+      throw new DeveloperError(
+        'leyyo.orm.no-search',
+        `${this.cls.name} has no search index; mark its fields with @InSearch and give the adapter .search(...)`,
+        { model: this.cls.name },
+      );
+    }
+    return { engine: this._engine, index: this.index };
+  }
+
+  private _pageOf(request: {
+    readonly limit?: number | undefined;
+    readonly offset?: number | undefined;
+  }): {
+    limit: number;
+    offset: number;
+  } {
+    const asked = request.limit ?? LIMIT.fallback;
+    const limit = Number.isFinite(asked)
+      ? Math.min(LIMIT.max, Math.max(LIMIT.min, Math.trunc(asked)))
+      : LIMIT.fallback;
+    const from = request.offset ?? 0;
+    const offset = Number.isFinite(from) ? Math.max(0, Math.trunc(from)) : 0;
+    return { limit, offset: Math.min(offset, MAX_WINDOW - limit) };
+  }
+
+  /** The rows of the ids, in their order. */
+  private async _inOrder(ids: readonly string[]): Promise<R[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    const byId = new Map(
+      (await this._rows.byIds(ids)).map((r) => [
+        String((r as Record<string, unknown>)[this._idField]),
+        r,
+      ]),
+    );
+    return ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row === undefined ? [] : [row];
+    });
+  }
+
+  /** The search field of a model field: the type named, or the one its kind gives. */
+  private _searchSpec(field: OrmFieldModel, named: SearchFieldType | undefined): SearchFieldSpec {
+    const isArray = field.kind === 'array';
+    const value: OrmValueModel = isArray ? (field.item ?? { kind: 'unknown' }) : field;
+    const type = named ?? this._typeOf(value);
+    if (type === undefined || (isArray && !['text', 'keyword', 'number'].includes(type))) {
+      throw new DeveloperError(
+        'leyyo.orm.search-type',
+        `${this.cls.name}.${field.name} has a type no search field holds; name one with @InSearch(type)`,
+        { model: this.cls.name, field: field.name, kind: field.kind },
+      );
+    }
+    return isArray ? { type, isArray: true } : { type };
+  }
+
+  private _typeOf(value: OrmValueModel): SearchFieldType | undefined {
+    switch (value.kind) {
+      case 'string':
+        return value.values === undefined ? 'text' : 'keyword';
+      case 'number':
+      case 'integer':
+        return 'number';
+      case 'boolean':
+        return 'boolean';
+      case 'date':
+        return 'date';
+      case 'bigint':
+      case 'array':
+      case 'map':
+      case 'embedded':
+      case 'object':
+      case 'unknown':
+        return undefined;
+    }
+  }
+
+  private _searchValue(value: unknown, spec: SearchFieldSpec): SearchValue | undefined {
+    if (value === undefined || value === null) {
+      return undefined;
+    }
+    if (spec.isArray === true) {
+      return Array.isArray(value)
+        ? spec.type === 'number'
+          ? value.map(Number)
+          : value.map(String)
+        : undefined;
+    }
+    if (value instanceof Date) {
+      return value.toISOString();
+    }
+    switch (spec.type) {
+      case 'number':
+        return Number(value);
+      case 'boolean':
+        return Boolean(value);
+      case 'text':
+      case 'keyword':
+      case 'date':
+        return typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint'
+          ? String(value)
+          : undefined;
+    }
+  }
+}

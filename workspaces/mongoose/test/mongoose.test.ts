@@ -18,7 +18,9 @@ import {
   Prop,
   Ref,
 } from '@leyyo/orm-mongoose';
+import { InPair, InSearch } from '@leyyo/orm';
 import { Max, MaxLength, Min } from '@leyyo/rule-validator';
+import { SearchMemory, searches } from '@leyyo/search';
 
 class Address {
   @Field('text') city!: string;
@@ -50,6 +52,13 @@ class Note {
   }
 }
 
+@MongooseModel('orm_mongoose_memos')
+class Memo {
+  @Field('text') id!: string;
+  @Field('text') @InPair() @InSearch() title!: string;
+  @Field("'low' | 'high'") @InSearch() level!: 'low' | 'high';
+}
+
 class Plain {
   @Field('text') name!: string;
 }
@@ -69,6 +78,7 @@ const OPTIONS: DocumentMongodbOptions = { url: 'mongodb://localhost:1', database
 afterEach(() => {
   mongooses.$testReset();
   documents.$testReset();
+  searches.$testReset();
 });
 
 describe('[2.1] schema', () => {
@@ -221,6 +231,39 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
       ).rejects.toBeInstanceOf(mongoose.Error.ValidationError);
       expect(saved).toEqual(['x'.repeat(21)]);
       expect(errorOf(() => item.model('Missing')).code).toBe('leyyo.orm.mongoose.unknown-model');
+    } finally {
+      await host.close();
+    }
+  });
+
+  it('[2.3.4] keeps the search index of a model current and answers pairs from it', async () => {
+    const engine = SearchMemory.create().configure({}).attach();
+    await engine.connect();
+    const item = OrmMongoose.create().configure(options).models(Memo).search().attach();
+    const host = new OrmMongooseHost();
+    await host.resolve();
+    try {
+      const memos = item.model(Memo);
+      await memos.deleteMany({});
+      const first = await memos.create({ title: 'Buy apples', level: 'low' });
+      const second = await memos.create({ title: 'Fix the car', level: 'high' });
+      const found = await item.pairs(Memo, { query: 'apples' });
+      expect(found.items).toEqual([{ id: first.id, name: 'Buy apples' }]);
+      expect(found.pagination).toEqual({ limit: 20, offset: 0, total: 1 });
+      const high = await item.search(Memo, {
+        where: [{ name: 'level', op: 'eq', values: ['high'] }],
+      });
+      expect(high.items.map((d) => d.title)).toEqual(['Fix the car']);
+      await memos.findOneAndUpdate({ _id: second._id }, { title: 'Fix the bike' }, { new: true });
+      expect((await item.pairs(Memo, { query: 'bike' })).items.map((p) => p.id)).toEqual([
+        second.id,
+      ]);
+      await second.deleteOne();
+      expect((await item.pairs(Memo, { query: 'bike' })).items).toEqual([]);
+      expect((await item.pairs(Memo)).items.map((p) => p.name)).toEqual(['Buy apples']);
+      expect(await item.pairsOf(Memo, [first.id])).toEqual([{ id: first.id, name: 'Buy apples' }]);
+      expect(await item.reindex(Memo)).toBe(1);
+      await memos.deleteMany({});
     } finally {
       await host.close();
     }

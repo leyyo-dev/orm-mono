@@ -1,5 +1,16 @@
 import { attachGuard, DeveloperError, type AnyClass } from '@leyyo/core';
-import { createOrmPool, OrmSetup, type OrmPool } from '@leyyo/orm';
+import type { Pair } from '@leyyo/entity-types';
+import {
+  createOrmPool,
+  OrmListing,
+  ormSearchEngines,
+  OrmSetup,
+  type OrmPage,
+  type OrmPairRequest,
+  type OrmPool,
+  type OrmSearchRef,
+} from '@leyyo/orm';
+import type { SearchRequest } from '@leyyo/search';
 import type { SqlBase, SqlServerOptions } from '@leyyo/sql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 import {
@@ -8,7 +19,12 @@ import {
   type DataSourceOptions,
   type EntitySchemaOptions,
   type ObjectLiteral,
+  In,
+  type EntitySubscriberInterface,
+  type InsertEvent,
+  type RemoveEvent,
   type Repository,
+  type UpdateEvent,
 } from 'typeorm';
 import { typeormSchemas } from './entity-schema.ts';
 
@@ -93,6 +109,7 @@ interface OrmTypeormGiven {
   readonly entities: readonly OrmTypeormEntitySource[];
   readonly hook: OrmTypeormSchemaHook | undefined;
   readonly native: OrmTypeormNative;
+  readonly search: OrmSearchRef | undefined;
 }
 
 /** The TypeORM instances of the process: `typeorms.get('reports')`. */
@@ -109,6 +126,7 @@ export class OrmTypeormSetup extends OrmSetup<OrmTypeorm> {
   private _entities: readonly OrmTypeormEntitySource[] | undefined;
   private _hook: OrmTypeormSchemaHook | undefined;
   private _native: OrmTypeormNative | undefined;
+  private _search: OrmSearchRef | undefined;
 
   /** Takes the name given to `create`. */
   constructor(name: string | undefined) {
@@ -178,6 +196,19 @@ export class OrmTypeormSetup extends OrmSetup<OrmTypeorm> {
   }
 
   /**
+   * The engine of `@leyyo/search` the entities with `@InSearch` fields are indexed in: its name in
+   * `searches` or the engine. Inserted, saved and removed entities are written into it by a
+   * subscriber; `pairs` and `search` read it.
+   * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
+   */
+  search(engine: OrmSearchRef = 'main'): this {
+    this.assertOpen();
+    this.assertOnce(this._search, 'search');
+    this._search = engine;
+    return this;
+  }
+
+  /**
    * Creates the instance and adds it to the pool; its data source opens at bootstrap. The entity
    * schemas of the classes are built here, so a wrong class fails at once.
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
@@ -201,6 +232,7 @@ export class OrmTypeormSetup extends OrmSetup<OrmTypeorm> {
           entities,
           hook: this._hook,
           native: this._native ?? {},
+          search: this._search,
         }),
     );
   }
@@ -219,6 +251,7 @@ export class OrmTypeorm {
   readonly type: OrmTypeormType;
   private readonly _given: OrmTypeormGiven;
   private _native: DataSource | undefined;
+  private readonly _listings = new Map<AnyClass, OrmListing<ObjectLiteral>>();
 
   /** The setup of a TypeORM instance. */
   static create(name?: string): OrmTypeormSetup {
@@ -303,6 +336,126 @@ export class OrmTypeorm {
     } as DataSourceOptions);
     await source.initialize();
     this._native = source;
+    await this._attachSearch(source);
+  }
+
+  /**
+   * The listing of an entity class given to `.entities(...)`: its pairs and its search index.
+   * @throws {DeveloperError} `leyyo.orm.typeorm.unknown-entity`, and the errors of `OrmListing`.
+   */
+  listing(cls: AnyClass): OrmListing<ObjectLiteral> {
+    let listing = this._listings.get(cls);
+    if (listing === undefined) {
+      if (!this._given.entities.includes(cls)) {
+        throw new DeveloperError(
+          'leyyo.orm.typeorm.unknown-entity',
+          `${cls.name} is not an entity of this TypeORM instance`,
+          { name: this.name, entity: cls.name },
+        );
+      }
+      const key = typeormSchemas.primaryOf(cls);
+      const repository = (): Repository<ObjectLiteral> =>
+        this.repository(typeormSchemas.nameOf(cls));
+      listing = new OrmListing<ObjectLiteral>(
+        cls,
+        {
+          byIds: async (ids) => repository().findBy({ [key]: In([...ids]) }),
+          page: async (offset, limit) => {
+            const [rows, total] = await repository().findAndCount({
+              order: { [key]: 'ASC' },
+              skip: offset,
+              take: limit,
+            });
+            return { rows, total };
+          },
+        },
+        key,
+      );
+      this._listings.set(cls, listing);
+    }
+    return listing;
+  }
+
+  /** A page of pairs of an entity (`g:pag.5.1`); a query searches its index. */
+  pairs(cls: AnyClass, request?: OrmPairRequest): Promise<OrmPage<Pair>> {
+    return this.listing(cls).pairs(request);
+  }
+
+  /** The pairs of the ids of an entity, in their order. */
+  pairsOf(cls: AnyClass, ids: readonly string[]): Promise<Pair[]> {
+    return this.listing(cls).pairsOf(ids);
+  }
+
+  /** The entities that match a search of their index. */
+  search<T extends ObjectLiteral>(
+    cls: abstract new (...args: never[]) => T,
+    request: SearchRequest,
+  ): Promise<OrmPage<T>> {
+    return this.listing(cls).search(request) as Promise<OrmPage<T>>;
+  }
+
+  /** Writes every row of an entity into its index again; returns how many. */
+  reindex(cls: AnyClass): Promise<number> {
+    return this.listing(cls).reindex();
+  }
+
+  /**
+   * Uses the engine of `.search(...)` for the entities with a search index, and adds the
+   * subscriber that keeps them current.
+   */
+  private async _attachSearch(source: DataSource): Promise<void> {
+    const ref = this._given.search;
+    if (ref === undefined) {
+      return;
+    }
+    const engine = await ormSearchEngines.resolve(ref);
+    const byTarget = new Map<unknown, OrmListing<ObjectLiteral>>();
+    for (const entity of this._given.entities) {
+      if (typeof entity === 'function') {
+        const listing = this.listing(entity);
+        if (listing.index !== undefined) {
+          await listing.attachSearch(engine);
+          byTarget.set(entity, listing);
+        }
+      }
+    }
+    if (byTarget.size > 0) {
+      source.subscribers.push(this._subscriber(byTarget));
+    }
+  }
+
+  /**
+   * A subscriber that writes inserted and saved entities into their index and removes deleted
+   * ones. Writes of the query builder (`update`, `delete` by condition) carry no entity and are not
+   * seen; `reindex` covers them.
+   */
+  private _subscriber(
+    byTarget: ReadonlyMap<unknown, OrmListing<ObjectLiteral>>,
+  ): EntitySubscriberInterface<ObjectLiteral> {
+    const listingOf = (target: unknown): OrmListing<ObjectLiteral> | undefined =>
+      byTarget.get(target);
+    return {
+      afterInsert: async (event: InsertEvent<ObjectLiteral>) => {
+        await listingOf(event.metadata.target)?.indexRows([event.entity]);
+      },
+      afterUpdate: async (event: UpdateEvent<ObjectLiteral>) => {
+        const entity = event.entity;
+        if (entity !== undefined) {
+          await listingOf(event.metadata.target)?.indexRows([entity]);
+        }
+      },
+      afterRemove: async (event: RemoveEvent<ObjectLiteral>) => {
+        const listing = listingOf(event.metadata.target);
+        const id: unknown =
+          event.entityId ??
+          (event.databaseEntity as ObjectLiteral | undefined)?.[
+            typeormSchemas.primaryOf(event.metadata.target as AnyClass)
+          ];
+        if (listing !== undefined && (typeof id === 'string' || typeof id === 'number')) {
+          await listing.removeIds([String(id)]);
+        }
+      },
+    };
   }
 
   /** Closes the data source and its pool. */
