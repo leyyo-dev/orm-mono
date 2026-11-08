@@ -1,9 +1,9 @@
-import { DeveloperError } from '@leyyo/core';
+import { attachGuard, DeveloperError } from '@leyyo/core';
 import { ORM_DEFAULT_NAME, type OrmItem, type OrmPool } from './pool.ts';
 
 /**
  * The base of every adapter's setup (`OrmPrismaSetup`, ...): it holds the name, joins the pool's
- * list of setups that must be attached, and checks that each setup method is called at most once
+ * list of setups attached at the start unless `.attach()` came first, and checks that each setup method is called at most once
  * and that a setup is attached once (`prv.7.3`, `prv.7.4`).
  */
 export abstract class OrmSetup<T extends OrmItem> {
@@ -16,6 +16,8 @@ export abstract class OrmSetup<T extends OrmItem> {
   protected constructor(pool: OrmPool<T>, name: string | undefined) {
     this._pool = pool;
     this.name = name ?? ORM_DEFAULT_NAME;
+    // Where the setup is created: the adapter's `create` is skipped, its caller must be the app.
+    attachGuard.check({ kind: pool.kind, name: this.name, owner: '@leyyo/orm', skipCreator: true });
     pool.$leyyo.track(this);
   }
 
@@ -64,9 +66,8 @@ export abstract class OrmSetup<T extends OrmItem> {
 
   /**
    * Marks the setup used and adds the instance to the pool; the adapter's `attach()` ends with it.
-   * The adapter calls `attachGuard.check(...)` of `@leyyo/core` itself before, with its own package
-   * as the owner: the guard skips only the frames of the core and of that package, so a check made
-   * here would name `@leyyo/orm` as the caller.
+   * The caller was checked where the setup was created (`attachGuard`), so the pool may attach it
+   * at the start.
    * @throws {DeveloperError} `leyyo.orm.attached`, `leyyo.orm.invalid-name`,
    * `leyyo.orm.duplicate-name`.
    */

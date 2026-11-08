@@ -1,4 +1,4 @@
-import { attachGuard, DeveloperError } from '@leyyo/core';
+import { DeveloperError } from '@leyyo/core';
 import type { Pair } from '@leyyo/entity-types';
 import {
   createOrmPool,
@@ -310,7 +310,6 @@ export class OrmPrismaSetup<
    */
   attach(): OrmPrisma<C> {
     this.assertOpen();
-    attachGuard.check({ kind: 'prisma', name: this.name, owner: '@leyyo/orm-prisma' });
     const given = this.assertGiven(this._given, 'configure');
     const client = this.assertGiven(this._client, 'client');
     const native = this._native ?? {};

@@ -1,4 +1,4 @@
-import { attachGuard, DeveloperError } from '@leyyo/core';
+import { DeveloperError } from '@leyyo/core';
 import type { Pair } from '@leyyo/entity-types';
 import {
   createOrmPool,
@@ -270,7 +270,6 @@ export class OrmDrizzleSetup<
    */
   attach(): OrmDrizzle<S, T> {
     this.assertOpen();
-    attachGuard.check({ kind: 'drizzle', name: this.name, owner: '@leyyo/orm-drizzle' });
     const given = this.assertGiven(this._given, 'configure');
     const schema = this.assertGiven(this._schema, 'schema');
     return this.finish(

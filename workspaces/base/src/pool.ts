@@ -28,8 +28,8 @@ export interface OrmPoolLeyyo<T extends OrmItem> {
    */
   add(setup: object, item: T): void;
   /**
-   * Stops the start when a setup was never attached, then resolves every instance.
-   * @throws {DeveloperError} `leyyo.orm.not-attached` and the errors of `resolve`.
+   * Attaches every setup left without `.attach()`, then resolves every instance.
+   * @throws {DeveloperError} the errors of `attach()` and of `resolve`.
    */
   verify(): Promise<void>;
   /** Closes every instance; one that fails does not keep the others open. */
@@ -133,11 +133,8 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
   }
 
   private async _verify(): Promise<void> {
-    if (this._pending.size > 0) {
-      throw new DeveloperError('leyyo.orm.not-attached', 'A setup was created but never attached', {
-        kind: this.kind,
-        count: this._pending.size,
-      });
+    for (const setup of [...this._pending]) {
+      (setup as { attach(): unknown }).attach();
     }
     await Promise.all(this.list().map((i) => i.resolve()));
   }

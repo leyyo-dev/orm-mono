@@ -100,10 +100,10 @@ describe('[2.1] setup', () => {
     expect(errorOf(() => item.native).code).toBe('leyyo.orm.not-resolved');
   });
 
-  it('[2.1.5] a setup never attached stops the start', async () => {
-    OrmPrisma.create().configure('postgres', OPTIONS);
+  it('[2.1.5] a setup left without attach() and its options stops the start', async () => {
+    OrmPrisma.create('lost');
     await expect(new OrmPrismaHost().resolve()).rejects.toMatchObject({
-      code: 'leyyo.orm.not-attached',
+      code: 'leyyo.orm.missing-options',
     });
   });
 

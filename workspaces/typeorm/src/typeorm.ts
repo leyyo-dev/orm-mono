@@ -1,4 +1,4 @@
-import { attachGuard, DeveloperError, type AnyClass } from '@leyyo/core';
+import { DeveloperError, type AnyClass } from '@leyyo/core';
 import type { Pair } from '@leyyo/entity-types';
 import {
   createOrmPool,
@@ -317,7 +317,6 @@ export class OrmTypeormSetup extends OrmSetup<OrmTypeorm> {
    */
   attach(): OrmTypeorm {
     this.assertOpen();
-    attachGuard.check({ kind: 'typeorm', name: this.name, owner: '@leyyo/orm-typeorm' });
     const given = this.assertGiven(this._given, 'configure');
     const entities = this.assertGiven(this._entities, 'entities');
     for (const entity of entities) {

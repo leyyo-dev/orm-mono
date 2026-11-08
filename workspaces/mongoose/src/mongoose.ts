@@ -1,4 +1,4 @@
-import { attachGuard, DeveloperError, type AnyClass } from '@leyyo/core';
+import { DeveloperError, type AnyClass } from '@leyyo/core';
 import { documents, type DocumentBase } from '@leyyo/document';
 import type { DocumentMongodb, DocumentMongodbOptions } from '@leyyo/document-mongodb';
 import type { Pair } from '@leyyo/entity-types';
@@ -157,7 +157,6 @@ export class OrmMongooseSetup extends OrmSetup<OrmMongoose> {
    */
   attach(): OrmMongoose {
     this.assertOpen();
-    attachGuard.check({ kind: 'mongoose', name: this.name, owner: '@leyyo/orm-mongoose' });
     const options = this.assertGiven(this._options, 'configure');
     const models = this.assertGiven(this._models, 'models');
     for (const model of models) {

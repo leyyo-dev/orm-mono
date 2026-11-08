@@ -76,13 +76,11 @@ describe('[2.1] pool', () => {
     );
   });
 
-  it('[2.1.4] verify stops on a setup never attached, then resolves every instance', async () => {
+  it('[2.1.4] verify attaches a setup left without attach(), then resolves every instance', async () => {
     const pool = createOrmPool<Item>('item');
-    const setup = new ItemSetup(pool);
-    await expect(pool.$leyyo.verify()).rejects.toMatchObject({ code: 'leyyo.orm.not-attached' });
-    const item = setup.value('x').attach();
+    new ItemSetup(pool).value('x');
     await pool.$leyyo.verify();
-    expect(item.calls).toEqual(['resolve']);
+    expect(pool.list().map((i) => i.calls)).toEqual([['resolve']]);
   });
 
   it('[2.1.5] close closes every instance, also after one fails', async () => {

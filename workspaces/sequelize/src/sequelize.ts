@@ -1,4 +1,4 @@
-import { attachGuard, DeveloperError, type AnyClass } from '@leyyo/core';
+import { DeveloperError, type AnyClass } from '@leyyo/core';
 import type { Pair } from '@leyyo/entity-types';
 import {
   createOrmPool,
@@ -300,7 +300,6 @@ export class OrmSequelizeSetup extends OrmSetup<OrmSequelize> {
    */
   attach(): OrmSequelize {
     this.assertOpen();
-    attachGuard.check({ kind: 'sequelize', name: this.name, owner: '@leyyo/orm-sequelize' });
     const given = this.assertGiven(this._given, 'configure');
     const models = this.assertGiven(this._models, 'models');
     for (const model of models) {
