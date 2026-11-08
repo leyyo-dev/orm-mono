@@ -1,6 +1,13 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { config, envSource, Injectable, type DeveloperError } from '@leyyo/core';
-import { InjectPrisma, OrmPrisma, OrmPrismaHost, prismas } from '@leyyo/orm-prisma';
+import type { OrmMetricFactory } from '@leyyo/orm';
+import {
+  InjectPrisma,
+  OrmPrisma,
+  OrmPrismaHost,
+  ormPrismaMetrics,
+  prismas,
+} from '@leyyo/orm-prisma';
 import { sqls } from '@leyyo/sql';
 import { SqlPostgres, SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
 import { PrismaClient } from './fixture/client/client.ts';
@@ -25,7 +32,26 @@ const errorOf = (fn: () => unknown): DeveloperError => {
 afterEach(() => {
   prismas.$testReset();
   sqls.$testReset();
+  ormPrismaMetrics.$testReset();
 });
+
+/** A metric factory that records what was counted and observed. */
+const recorder = (): { factory: OrmMetricFactory; counted: string[]; observed: string[] } => {
+  const counted: string[] = [];
+  const observed: string[] = [];
+  const key = (name: string, labels: Readonly<Record<string, string>>): string =>
+    `${name} ${Object.entries(labels)
+      .map(([k, v]) => `${k}=${v}`)
+      .join(',')}`;
+  return {
+    counted,
+    observed,
+    factory: {
+      createCounter: (c) => ({ inc: (labels) => counted.push(key(c.name, labels)) }),
+      createHistogram: (c) => ({ observe: (labels) => observed.push(key(c.name, labels)) }),
+    },
+  };
+};
 
 describe('[2.1] setup', () => {
   it('[2.1.1] attaches an instance under its name, main by default', () => {
@@ -157,5 +183,44 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
     } finally {
       await database.close();
     }
+  });
+
+  it('[2.2.4] measures the operations of the client, raw ones as raw', async () => {
+    const { factory, counted } = recorder();
+    ormPrismaMetrics.attach(factory);
+    const item = OrmPrisma.create().configure('postgres', options).client(PrismaClient).attach();
+    const host = new OrmPrismaHost();
+    await host.resolve();
+    try {
+      expect(await roundTrip(item.native, 'measured')).toBe('measured');
+      await expect(item.native.ormPrismaNote.create({ data: {} as never })).rejects.toBeDefined();
+    } finally {
+      await host.close();
+    }
+    expect(counted).toEqual([
+      'prisma_operations_total connection=main,model=raw,operation=$executeRawUnsafe,result=ok',
+      'prisma_operations_total connection=main,model=OrmPrismaNote,operation=create,result=ok',
+      'prisma_operations_total connection=main,model=OrmPrismaNote,operation=findUnique,result=ok',
+      'prisma_operations_total connection=main,model=OrmPrismaNote,operation=delete,result=ok',
+      'prisma_operations_total connection=main,model=OrmPrismaNote,operation=create,result=error',
+    ]);
+  });
+});
+
+describe('[2.3] metrics', () => {
+  it('[2.3.1] counts and observes an operation once attached, once', () => {
+    const first = recorder();
+    const second = recorder();
+    ormPrismaMetrics.executed('main', 'note', 'findUnique', 'ok', 0.1);
+    ormPrismaMetrics.attach(first.factory);
+    ormPrismaMetrics.attach(second.factory);
+    ormPrismaMetrics.executed('main', 'note', 'findUnique', 'error', 0.1);
+    expect(first.counted).toEqual([
+      'prisma_operations_total connection=main,model=note,operation=findUnique,result=error',
+    ]);
+    expect(first.observed).toEqual([
+      'prisma_operation_duration_seconds connection=main,model=note,operation=findUnique',
+    ]);
+    expect(second.counted).toEqual([]);
   });
 });

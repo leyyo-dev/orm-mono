@@ -4,8 +4,6 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 ## `@leyyo/orm-prisma`
 
-- **Metrics:** the queries run on the pool directly, so `sqlMetrics` of `@leyyo/sql` does not see
-  them; measure them with Prisma's `$extends` query hook (`inf.8.3`).
 - **Other databases:** MySQL / MariaDB (`@prisma/adapter-mariadb`), MSSQL (`@prisma/adapter-mssql`)
   and SQLite (`@prisma/adapter-better-sqlite3`); check for each whether the adapter takes the pool
   of the leyyo SQL driver, else it opens its own.

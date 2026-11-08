@@ -8,3 +8,9 @@ export {
   type OrmPoolLeyyo,
 } from './pool.ts';
 export { OrmSetup } from './setup.ts';
+export type {
+  OrmMetricConfig,
+  OrmMetricCounter,
+  OrmMetricFactory,
+  OrmMetricHistogram,
+} from './metrics.ts';

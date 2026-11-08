@@ -3,6 +3,7 @@ import { attachGuard, DeveloperError, logger } from '@leyyo/core';
 import { createOrmPool, OrmSetup, type OrmPool } from '@leyyo/orm';
 import { sqls, type SqlBase } from '@leyyo/sql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
+import { ormPrismaMetrics } from './metrics.ts';
 import { PrismaPg } from '@prisma/adapter-pg';
 
 /** The database types a Prisma instance runs on, with the options of their SQL driver. */
@@ -21,6 +22,8 @@ export interface OrmPrismaClientOptions {
 /** What the adapter calls on a client: Prisma's own methods. */
 export interface OrmPrismaClientLike {
   $disconnect(): Promise<void>;
+  /** Prisma's client extensions; the adapter adds a query hook that measures the operations. */
+  readonly $extends: unknown;
 }
 
 /**
@@ -70,6 +73,9 @@ interface OrmPrismaGiven {
   readonly entry: OrmPrismaTypeEntry;
   readonly options: object | undefined;
 }
+
+/** The seconds since a `performance.now()` value. */
+const seconds = (startedAt: number): number => (performance.now() - startedAt) / 1000;
 
 /** The Prisma instances of the process: `prismas.get('reports')`. */
 export const prismas: OrmPool<OrmPrisma> = createOrmPool<OrmPrisma>('prisma');
@@ -228,9 +234,46 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
   get native(): C {
     if (this._native === undefined) {
       const adapter = this._given.entry.adapterOf(this.database);
-      this._native = new this._clientClass({ ...this._options, adapter });
+      const client = new this._clientClass({ ...this._options, adapter });
+      this._native = this._measured(client);
     }
     return this._native;
+  }
+
+  /**
+   * The client with a query hook that hands every operation to `ormPrismaMetrics`; the extended
+   * client keeps the models and methods of the client.
+   */
+  private _measured(client: C): C {
+    const connection = this.name;
+    const extend = client.$extends as (extension: object) => C;
+    return extend.call(client, {
+      name: 'leyyo-metrics',
+      query: {
+        async $allOperations({
+          model,
+          operation,
+          args,
+          query,
+        }: {
+          model?: string;
+          operation: string;
+          args: unknown;
+          query: (args: unknown) => Promise<unknown>;
+        }): Promise<unknown> {
+          const startedAt = performance.now();
+          const label = model ?? 'raw';
+          try {
+            const result = await query(args);
+            ormPrismaMetrics.executed(connection, label, operation, 'ok', seconds(startedAt));
+            return result;
+          } catch (e) {
+            ormPrismaMetrics.executed(connection, label, operation, 'error', seconds(startedAt));
+            throw e;
+          }
+        },
+      },
+    });
   }
 
   /**

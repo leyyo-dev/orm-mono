@@ -2,6 +2,7 @@ import './guard.ts';
 
 export { OrmPrismaHost } from './host.ts';
 export { InjectPrisma } from './inject.ts';
+export { ormPrismaMetrics, type OrmPrismaMetrics, type OrmPrismaResult } from './metrics.ts';
 export {
   OrmPrisma,
   OrmPrismaSetup,

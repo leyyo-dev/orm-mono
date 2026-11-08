@@ -95,7 +95,14 @@ after bootstrap; `database` is the SQL connection, `isOwned` tells whether the i
 connection, at shutdown it disconnects the clients and closes the connections the instances own;
 a shared connection closes with its own lifecycle. With `@leyyo/app-infra` imported, an instance
 that owns its connection gets a non-critical health check, `orm-prisma-<name>`; a shared one has
-the `sql-<name>` check of its driver. Metrics are not measured yet (`docs/todo.md`).
+the `sql-<name>` check of its driver. The operations of every client are measured through a query
+hook of Prisma (`$extends`); `connection` is the instance's name, `model` the model or `raw` for
+`$queryRaw`, `$executeRaw` and the like:
+
+| Metric                              | Type      | Labels                                       |
+| ----------------------------------- | --------- | -------------------------------------------- |
+| `prisma_operations_total`           | counter   | `connection`, `model`, `operation`, `result` |
+| `prisma_operation_duration_seconds` | histogram | `connection`, `model`, `operation`           |
 
 ## Errors
 
