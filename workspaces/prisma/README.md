@@ -89,6 +89,42 @@ export class NoteService {
 `prismas.get(name?)` reads an instance outside DI. `native` is the client, created on first use
 after bootstrap; `database` is the SQL connection, `isOwned` tells whether the instance opened it.
 
+## Pairs and search
+
+Prisma's models are not DTO classes, so their pairs and search fields are given in the setup,
+keyed by the model's property on the client; the levels mean what `@Search` means in
+leyyo/entity-mono (the pair search looks at `high` and `middle` texts only, `search` at every
+field given, `low` included):
+
+```ts
+OrmPrisma.create()
+  .configure('postgres')
+  .client(PrismaClient)
+  .listings({
+    note: {
+      pair: { name: 'title', icon: 'kind' },
+      search: { title: 'high', code: 'middle', status: { level: 'middle', type: 'keyword' } },
+      low: ['body'],
+      idType: 'number', // an Int id; `string` by default, `id` names another field
+    },
+  })
+  .search() // the engine `main` of @leyyo/search, or the engine itself
+  .attach();
+
+await db.pairs('note', { query: 'apple' }); // { items: Pair[], pagination }
+await db.pairsOf('note', ['1', '2']);
+await db.search('note', {
+  query: 'apple',
+  where: [{ name: 'status', op: 'eq', values: ['open'] }],
+});
+await db.reindex('note');
+```
+
+Created, updated, upserted and deleted rows (and the rows of `createManyAndReturn`,
+`updateManyAndReturn`) are written into the index by the client's query hook; the written row is
+read again in full first. `createMany`, `updateMany` and `deleteMany` give no rows and are not seen;
+`reindex` covers them. A field type is `text` unless given.
+
 ## Lifecycle, health and metrics
 
 `OrmPrismaHost` joins the application on import: at bootstrap it opens or shares every instance's
@@ -106,10 +142,12 @@ hook of Prisma (`$extends`); `connection` is the instance's name, `model` the mo
 
 ## Errors
 
-| Key                                | When                                                        |
-| ---------------------------------- | ----------------------------------------------------------- |
-| `leyyo.orm.prisma.unknown-type`    | `.configure(...)` with a type that is not supported         |
-| `leyyo.orm.prisma.reserved-option` | `.native(...)` with `adapter`                               |
-| `leyyo.orm.prisma.missing-driver`  | the type's SQL driver package is not installed              |
-| `leyyo.orm.ambiguous-share`        | several attached connections have the instance's parameters |
-| `leyyo.orm.not-resolved`           | `native` or `database` read before bootstrap                |
+| Key                                | When                                                             |
+| ---------------------------------- | ---------------------------------------------------------------- |
+| `leyyo.orm.prisma.unknown-type`    | `.configure(...)` with a type that is not supported              |
+| `leyyo.orm.prisma.reserved-option` | `.native(...)` with `adapter`                                    |
+| `leyyo.orm.prisma.missing-driver`  | the type's SQL driver package is not installed                   |
+| `leyyo.orm.ambiguous-share`        | several attached connections have the instance's parameters      |
+| `leyyo.orm.prisma.unknown-listing` | `listing(...)`, `pairs(...)` of a model without `.listings(...)` |
+| `leyyo.orm.no-search`              | a pair query or `search` without search fields or `.search(...)` |
+| `leyyo.orm.not-resolved`           | `native` or `database` read before bootstrap                     |

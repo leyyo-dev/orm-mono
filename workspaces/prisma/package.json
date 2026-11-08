@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-prisma",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Prisma on a SQL connection of the Leyyo SQL base, shared with an attached one when the parameters match",
   "keywords": [
     "leyyo",
@@ -60,7 +60,8 @@
     "@leyyo/orm": "^0.1.0",
     "@leyyo/sql": "^4.1.19",
     "@leyyo/sql-postgres": "^4.1.19",
-    "@leyyo/app-infra": "^0.1.9"
+    "@leyyo/app-infra": "^0.1.9",
+    "@leyyo/search": "^4.1.4"
   },
   "devDependencies": {
     "@leyyo/core": "^4.1.90",
@@ -68,7 +69,8 @@
     "@leyyo/sql": "^4.1.19",
     "@leyyo/sql-postgres": "^4.1.19",
     "prisma": "7.10.1",
-    "@leyyo/app-infra": "^0.1.9"
+    "@leyyo/app-infra": "^0.1.9",
+    "@leyyo/search": "^4.1.4"
   },
   "peerDependenciesMeta": {
     "@leyyo/sql-postgres": {
@@ -76,10 +78,14 @@
     },
     "@leyyo/app-infra": {
       "optional": true
+    },
+    "@leyyo/search": {
+      "optional": true
     }
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
-    "@prisma/client": "7.10.1"
+    "@prisma/client": "7.10.1",
+    "@leyyo/entity-types": "^4.1.50"
   }
 }

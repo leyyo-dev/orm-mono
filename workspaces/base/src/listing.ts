@@ -1,5 +1,5 @@
 import { DeveloperError, type AnyClass } from '@leyyo/core';
-import { PairKeyItems, type Pair, type PairKey } from '@leyyo/entity-types';
+import { PairKeyItems, type Pair, type PairKey, type SearchLevel } from '@leyyo/entity-types';
 import type {
   SearchBase,
   SearchDocument,
@@ -11,6 +11,33 @@ import type {
 } from '@leyyo/search';
 import { ormMeta } from './decorators.ts';
 import { ormModel, type OrmFieldModel, type OrmValueModel } from './model.ts';
+
+/** A field of a model description: its level, and its type in the index (`text` by default). */
+export type OrmListingSearchField =
+  | SearchLevel
+  | {
+      readonly level: SearchLevel;
+      readonly type?: SearchFieldType;
+      /** The field holds an array; only `text`, `keyword` and `number` fields may. */
+      readonly isArray?: boolean;
+    };
+
+/**
+ * A model described without a DTO class, for adapters whose models are not classes (Prisma): its
+ * pair, its search fields and its index.
+ */
+export interface OrmListingModel {
+  /** The name of the model, for errors and the default index name. */
+  readonly name: string;
+  /** The field of each pair key: `{ name: 'title', icon: 'kind' }`. */
+  readonly pair?: Readonly<Partial<Record<PairKey, string>>>;
+  /** The search fields by name: `{ title: 'high', status: { level: 'middle', type: 'keyword' } }`. */
+  readonly search?: Readonly<Record<string, OrmListingSearchField>>;
+  /** The texts a list search also sees, at no level (`low`). */
+  readonly low?: readonly string[];
+  /** The search index, snake_case; the name in snake_case when missing. */
+  readonly index?: string;
+}
 
 /** What an adapter reads for the listing of a model. */
 export interface OrmRows<R> {
@@ -36,6 +63,8 @@ export interface OrmPage<T> {
 
 /** The limits of a page; values outside them are corrected, never refused (`g:pag.2.7`). */
 const LIMIT = { min: 1, max: 100, fallback: 20 } as const;
+/** The types of search fields that may hold arrays. */
+const ARRAY_TYPES: readonly SearchFieldType[] = ['text', 'keyword', 'number'];
 /** The suffix of the index the pair search uses. */
 const SUGGEST = '_suggest';
 /** The field of the texts without `@Search`. */
@@ -57,8 +86,8 @@ const snakeOf = (name: string): string =>
  * and answers `pairs` and `search` with it.
  */
 export class OrmListing<R extends object> {
-  /** The model class. */
-  readonly cls: AnyClass;
+  /** The name of the model: the class name, or the description's. */
+  readonly name: string;
   /**
    * The name of the search index; `undefined` when no field has `@Search`. The pair search uses a
    * second index, `{index}_suggest`, with the `high` and `middle` texts only.
@@ -75,36 +104,57 @@ export class OrmListing<R extends object> {
   private _engine: SearchBase | undefined;
 
   /**
-   * Reads the decorators of the class; `idField` is the field of the row that holds its id
-   * (`id` by default).
-   * @throws {DeveloperError} `leyyo.orm.no-fields`, `leyyo.orm.search-type` for a `@Search`
-   * field whose type no search field can hold.
+   * Reads the decorators of a model class, or takes a model description; `idField` is the field of
+   * the row that holds its id (`id` by default).
+   * @throws {DeveloperError} `leyyo.orm.no-fields`, `leyyo.orm.search-type` for a search field
+   * whose type no search field can hold.
    */
-  constructor(cls: AnyClass, rows: OrmRows<R>, idField = 'id') {
-    this.cls = cls;
+  constructor(model: AnyClass | OrmListingModel, rows: OrmRows<R>, idField = 'id') {
     this._rows = rows;
     this._idField = idField;
-    const fields = ormModel.fields(cls);
-    const names = fields.map((f) => f.name);
-    this._pairFields = ormMeta.pairFields(cls, names);
-    const searched = ormMeta.searchFields(cls, names);
     const specs = new Map<string, SearchFieldSpec>();
-    const low: string[] = [];
-    for (const field of fields) {
-      const marked = searched.get(field.name);
-      if (marked !== undefined) {
-        specs.set(field.name, this._searchSpec(field, marked.type));
-      } else if (
-        field.name !== idField &&
-        (field.kind === 'string' || (field.kind === 'array' && field.item?.kind === 'string'))
-      ) {
-        low.push(field.name);
+    if (typeof model === 'function') {
+      this.name = model.name;
+      const fields = ormModel.fields(model);
+      const names = fields.map((f) => f.name);
+      this._pairFields = ormMeta.pairFields(model, names);
+      const searched = ormMeta.searchFields(model, names);
+      const low: string[] = [];
+      for (const field of fields) {
+        const marked = searched.get(field.name);
+        if (marked !== undefined) {
+          specs.set(field.name, this._searchSpec(field, marked.type));
+        } else if (
+          field.name !== idField &&
+          (field.kind === 'string' || (field.kind === 'array' && field.item?.kind === 'string'))
+        ) {
+          low.push(field.name);
+        }
       }
+      this._lowFields = low;
+      this.index =
+        specs.size === 0 ? undefined : (ormMeta.searchIndex(model) ?? snakeOf(model.name));
+    } else {
+      this.name = model.name;
+      this._pairFields = { ...model.pair };
+      for (const [name, field] of Object.entries(model.search ?? {})) {
+        const spec: { readonly type?: SearchFieldType; readonly isArray?: boolean } =
+          typeof field === 'string' ? {} : field;
+        const type = spec.type ?? 'text';
+        if (spec.isArray === true && !ARRAY_TYPES.includes(type)) {
+          throw new DeveloperError(
+            'leyyo.orm.search-type',
+            `${model.name}.${name}: only text, keyword and number search fields hold arrays`,
+            { model: model.name, field: name, type },
+          );
+        }
+        specs.set(name, spec.isArray === true ? { type, isArray: true } : { type });
+      }
+      this._lowFields = model.low ?? [];
+      this.index = specs.size === 0 ? undefined : (model.index ?? snakeOf(model.name));
     }
     this._searchFields = specs;
     this._suggestFields = [...specs].filter(([, f]) => f.type === 'text').map(([n]) => n);
-    this._lowFields = low;
-    this.index = specs.size === 0 ? undefined : (ormMeta.searchIndex(cls) ?? snakeOf(cls.name));
   }
 
   /** The engine the index lives in, once `attachSearch` was called. */
@@ -295,8 +345,8 @@ export class OrmListing<R extends object> {
     if (this.index === undefined || this._engine === undefined) {
       throw new DeveloperError(
         'leyyo.orm.no-search',
-        `${this.cls.name} has no search index; mark its fields with @Search and give the adapter .search(...)`,
-        { model: this.cls.name },
+        `${this.name} has no search index; mark its fields with @Search and give the adapter .search(...)`,
+        { model: this.name },
       );
     }
     return { engine: this._engine, index: this.index };
@@ -343,8 +393,8 @@ export class OrmListing<R extends object> {
     if (type === undefined || (isArray && !['text', 'keyword', 'number'].includes(type))) {
       throw new DeveloperError(
         'leyyo.orm.search-type',
-        `${this.cls.name}.${field.name} has a type no search field holds; name one with @Search(level, { type })`,
-        { model: this.cls.name, field: field.name, kind: field.kind },
+        `${this.name}.${field.name} has a type no search field holds; name one with @Search(level, { type })`,
+        { model: this.name, field: field.name, kind: field.kind },
       );
     }
     return isArray ? { type, isArray: true } : { type };

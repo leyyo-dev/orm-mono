@@ -8,6 +8,7 @@ import {
   ormPrismaMetrics,
   prismas,
 } from '@leyyo/orm-prisma';
+import { SearchMemory, searches } from '@leyyo/search';
 import { sqls } from '@leyyo/sql';
 import { SqlPostgres, SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
 import { PrismaClient } from './fixture/client/client.ts';
@@ -33,6 +34,7 @@ afterEach(() => {
   prismas.$testReset();
   sqls.$testReset();
   ormPrismaMetrics.$testReset();
+  searches.$testReset();
 });
 
 /** A metric factory that records what was counted and observed. */
@@ -204,6 +206,49 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
       'prisma_operations_total connection=main,model=OrmPrismaNote,operation=delete,result=ok',
       'prisma_operations_total connection=main,model=OrmPrismaNote,operation=create,result=error',
     ]);
+  });
+
+  it('[2.2.5] keeps the search index of a model current and answers pairs from it', async () => {
+    const engine = SearchMemory.create().configure({}).attach();
+    await engine.connect();
+    const item = OrmPrisma.create()
+      .configure('postgres', options)
+      .client(PrismaClient)
+      .listings({
+        ormPrismaNote: { pair: { name: 'title' }, search: { title: 'high' }, idType: 'number' },
+      })
+      .search()
+      .attach();
+    const host = new OrmPrismaHost();
+    await host.resolve();
+    try {
+      const notes = item.native.ormPrismaNote;
+      await item.native.$executeRawUnsafe(
+        'CREATE TABLE IF NOT EXISTS orm_prisma_note (id SERIAL PRIMARY KEY, title TEXT NOT NULL)',
+      );
+      await notes.deleteMany({});
+      const first = await notes.create({ data: { title: 'Buy apples' }, select: { id: true } });
+      const second = await notes.create({ data: { title: 'Fix the car' } });
+      const found = await item.pairs('ormPrismaNote', { query: 'apples' });
+      expect(found.items).toEqual([{ id: String(first.id), name: 'Buy apples' }]);
+      await notes.update({ where: { id: second.id }, data: { title: 'Fix the bike' } });
+      expect((await item.pairs('ormPrismaNote', { query: 'bike' })).items.map((p) => p.id)).toEqual(
+        [String(second.id)],
+      );
+      await notes.delete({ where: { id: second.id } });
+      expect((await item.pairs('ormPrismaNote', { query: 'bike' })).items).toEqual([]);
+      const made = await notes.createManyAndReturn({ data: [{ title: 'Paint the fence' }] });
+      expect((await item.search('ormPrismaNote', { query: 'fence' })).items).toEqual(made);
+      expect((await item.pairs('ormPrismaNote')).pagination.total).toBe(2);
+      expect(await item.pairsOf('ormPrismaNote', [String(first.id)])).toEqual([
+        { id: String(first.id), name: 'Buy apples' },
+      ]);
+      expect(await item.reindex('ormPrismaNote')).toBe(2);
+      expect(() => item.listing('missing')).toThrow(/missing has no listing/);
+      await notes.deleteMany({});
+    } finally {
+      await host.close();
+    }
   });
 });
 

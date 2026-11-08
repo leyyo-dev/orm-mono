@@ -32,5 +32,12 @@ export {
   type OrmSearchField,
   type OrmSearchOptions,
 } from './decorators.ts';
-export { OrmListing, type OrmPage, type OrmPairRequest, type OrmRows } from './listing.ts';
+export {
+  OrmListing,
+  type OrmListingModel,
+  type OrmListingSearchField,
+  type OrmPage,
+  type OrmPairRequest,
+  type OrmRows,
+} from './listing.ts';
 export { ormSearchEngines, type OrmSearchEngines, type OrmSearchRef } from './search.ts';

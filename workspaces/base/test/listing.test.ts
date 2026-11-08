@@ -174,4 +174,32 @@ describe('[4.2] search', () => {
     expect((await listing.search({ query: 'cake' })).items.map((n) => n.id)).toEqual(['n2']);
     expect((await listing.pairs({ query: 'cake' })).items).toEqual([]);
   });
+
+  it('[4.2.6] takes a model described without a class', () => {
+    const listing = new OrmListing(
+      {
+        name: 'OrderLine',
+        pair: { name: 'title' },
+        search: { title: 'high', tags: { level: 'middle', type: 'keyword', isArray: true } },
+        low: ['note'],
+      },
+      rows,
+    );
+    expect(listing.index).toBe('order_line');
+    expect(listing.spec()).toEqual({
+      fields: {
+        title: { type: 'text' },
+        tags: { type: 'keyword', isArray: true },
+        low: { type: 'text', isArray: true },
+      },
+    });
+    expect(listing.pair(NOTES[0])).toEqual({ id: 'n1', name: 'Apple pie' });
+    expect(
+      () =>
+        new OrmListing(
+          { name: 'Bad', search: { at: { level: 'high', type: 'date', isArray: true } } },
+          rows,
+        ),
+    ).toThrow(/only text, keyword and number/);
+  });
 });

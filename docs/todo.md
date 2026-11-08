@@ -4,10 +4,6 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 ## `@leyyo/orm-prisma`
 
-- **Pairs and search:** Prisma's models are not DTO classes, so `@InPair` and `@Search` do not
-  reach them; give them per model in the setup (`.listing('note', { pair: { name: 'title' },
-search: { title: 'text' } })`) and index from the `$extends` query hook.
-
 - **Other databases:** MySQL / MariaDB (`@prisma/adapter-mariadb`), MSSQL (`@prisma/adapter-mssql`)
   and SQLite (`@prisma/adapter-better-sqlite3`); check for each whether the adapter takes the pool
   of the leyyo SQL driver, else it opens its own.

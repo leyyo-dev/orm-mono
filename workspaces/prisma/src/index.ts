@@ -10,6 +10,7 @@ export {
   type OrmPrismaClientClass,
   type OrmPrismaClientLike,
   type OrmPrismaClientOptions,
+  type OrmPrismaListing,
   type OrmPrismaNative,
   type OrmPrismaType,
   type OrmPrismaTypes,

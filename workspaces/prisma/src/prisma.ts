@@ -1,5 +1,18 @@
 import { attachGuard, DeveloperError } from '@leyyo/core';
-import { createOrmPool, OrmSetup, ormShare, type OrmPool } from '@leyyo/orm';
+import type { Pair } from '@leyyo/entity-types';
+import {
+  createOrmPool,
+  OrmListing,
+  ormSearchEngines,
+  OrmSetup,
+  ormShare,
+  type OrmListingModel,
+  type OrmPage,
+  type OrmPairRequest,
+  type OrmPool,
+  type OrmSearchRef,
+} from '@leyyo/orm';
+import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase } from '@leyyo/sql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 import { ormPrismaMetrics } from './metrics.ts';
@@ -67,6 +80,39 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
 };
 
 /** What `.configure(...)` was given. */
+/**
+ * The listing of a Prisma model, keyed by its property on the client (`ormPrismaNote`): its pair
+ * and its search fields, since Prisma's models are not DTO classes. `id` is the field of its id
+ * (`id` by default) and `idType` the type of it (`number` for an `Int` id; `string` by default).
+ */
+export interface OrmPrismaListing extends Omit<OrmListingModel, 'name'> {
+  readonly id?: string;
+  readonly idType?: 'string' | 'number' | 'bigint';
+}
+
+/** A row of a Prisma model, as the listing reads it. */
+type PrismaRow = Record<string, unknown>;
+
+/** The part of a model's delegate on the client the listing uses. */
+interface PrismaDelegate {
+  findMany(args: object): Promise<PrismaRow[]>;
+  findUnique(args: object): Promise<PrismaRow | null>;
+  count(): Promise<number>;
+}
+
+/** What the setup gives the instance for its listings. */
+interface OrmPrismaListings {
+  readonly listings: Readonly<Record<string, OrmPrismaListing>>;
+  readonly search: OrmSearchRef | undefined;
+}
+
+/** Writes whose result is the written row (or rows) of a model. */
+const ROW_WRITES = ['create', 'update', 'upsert'];
+const ROWS_WRITES = ['createManyAndReturn', 'updateManyAndReturn'];
+
+/** `OrmPrismaNote` → `ormPrismaNote`, the property of a model on the client. */
+const keyOf = (model: string): string => model.charAt(0).toLowerCase() + model.slice(1);
+
 interface OrmPrismaGiven {
   readonly type: OrmPrismaType;
   readonly entry: OrmPrismaTypeEntry;
@@ -90,6 +136,8 @@ export class OrmPrismaSetup<
   private _given: OrmPrismaGiven | undefined;
   private _client: OrmPrismaClientClass<C> | undefined;
   private _native: OrmPrismaNative | undefined;
+  private _listings: Readonly<Record<string, OrmPrismaListing>> | undefined;
+  private _search: OrmSearchRef | undefined;
 
   /** Takes the name given to `create`. */
   constructor(name: string | undefined) {
@@ -134,6 +182,33 @@ export class OrmPrismaSetup<
   }
 
   /**
+   * The pairs and search fields of the models, keyed by their property on the client:
+   * `.listings({ ormPrismaNote: { pair: { name: 'title' }, search: { title: 'high' }, idType:
+   * 'number' } })`. Prisma's models are not DTO classes, so the decorators of `@leyyo/orm` don't
+   * reach them.
+   * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
+   */
+  listings(listings: Readonly<Record<string, OrmPrismaListing>>): this {
+    this.assertOpen();
+    this.assertOnce(this._listings, 'listings');
+    this._listings = listings;
+    return this;
+  }
+
+  /**
+   * The engine of `@leyyo/search` the models of `.listings(...)` with search fields are indexed
+   * in: its name in `searches` or the engine. Created, updated and deleted rows are written into it
+   * by the client's query hook; `pairs` and `search` read it.
+   * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
+   */
+  search(engine: OrmSearchRef = 'main'): this {
+    this.assertOpen();
+    this.assertOnce(this._search, 'search');
+    this._search = engine;
+    return this;
+  }
+
+  /**
    * The client's own options (`log`, `errorFormat`, `transactionOptions`, ...).
    * @throws {DeveloperError} `leyyo.orm.prisma.reserved-option` for `adapter`,
    * `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
@@ -164,7 +239,10 @@ export class OrmPrismaSetup<
     const given = this.assertGiven(this._given, 'configure');
     const client = this.assertGiven(this._client, 'client');
     const native = this._native ?? {};
-    return this.finish(() => new OrmPrisma(this.name, given, client, native)) as OrmPrisma<C>;
+    const listings: OrmPrismaListings = { listings: this._listings ?? {}, search: this._search };
+    return this.finish(
+      () => new OrmPrisma(this.name, given, client, native, listings),
+    ) as OrmPrisma<C>;
   }
 }
 
@@ -185,6 +263,9 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
   private _database: SqlBase | undefined;
   private _isOwned = false;
   private _native: C | undefined;
+  private _raw: C | undefined;
+  private readonly _listingsGiven: OrmPrismaListings;
+  private readonly _listings = new Map<string, OrmListing<PrismaRow>>();
 
   /** The setup of a Prisma instance. */
   static create(name?: string): OrmPrismaSetup {
@@ -197,12 +278,14 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
     given: OrmPrismaGiven,
     clientClass: OrmPrismaClientClass<C>,
     options: OrmPrismaNative,
+    listings: OrmPrismaListings = { listings: {}, search: undefined },
   ) {
     this.name = name;
     this.type = given.type;
     this._given = given;
     this._clientClass = clientClass;
     this._options = options;
+    this._listingsGiven = listings;
   }
 
   /**
@@ -234,6 +317,7 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
     if (this._native === undefined) {
       const adapter = this._given.entry.adapterOf(this.database);
       const client = new this._clientClass({ ...this._options, adapter });
+      this._raw = client;
       this._native = this._measured(client);
     }
     return this._native;
@@ -245,6 +329,8 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
    */
   private _measured(client: C): C {
     const connection = this.name;
+    const written = (model: string, operation: string, args: unknown, result: unknown) =>
+      this._written(model, operation, args, result);
     const extend = client.$extends as (extension: object) => C;
     return extend.call(client, {
       name: 'leyyo-metrics',
@@ -265,6 +351,9 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
           try {
             const result = await query(args);
             ormPrismaMetrics.executed(connection, label, operation, 'ok', seconds(startedAt));
+            if (model !== undefined) {
+              await written(model, operation, args, result);
+            }
             return result;
           } catch (e) {
             ormPrismaMetrics.executed(connection, label, operation, 'error', seconds(startedAt));
@@ -310,11 +399,146 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
     const shared = ormShare.find(own, sqls.list(), { kind: 'prisma', name: this.name });
     if (shared !== undefined) {
       this._database = shared;
+      await this._attachSearch();
       return;
     }
     await own.connect();
     this._database = own;
     this._isOwned = true;
+    await this._attachSearch();
+  }
+
+  /**
+   * The listing of a model of `.listings(...)`, by its property on the client: its pairs and its
+   * search index.
+   * @throws {DeveloperError} `leyyo.orm.prisma.unknown-listing`, and the errors of `OrmListing`.
+   */
+  listing(model: string): OrmListing<PrismaRow> {
+    let listing = this._listings.get(model);
+    if (listing === undefined) {
+      const spec = this._listingsGiven.listings[model];
+      if (spec === undefined) {
+        throw new DeveloperError(
+          'leyyo.orm.prisma.unknown-listing',
+          `${model} has no listing; give it with .listings(...)`,
+          { name: this.name, model, known: Object.keys(this._listingsGiven.listings) },
+        );
+      }
+      const idField = spec.id ?? 'id';
+      const toId = (id: string): unknown =>
+        spec.idType === 'number' ? Number(id) : spec.idType === 'bigint' ? BigInt(id) : id;
+      const delegate = (): PrismaDelegate => this._delegate(model);
+      listing = new OrmListing<PrismaRow>(
+        { ...spec, name: model },
+        {
+          byIds: (ids) => delegate().findMany({ where: { [idField]: { in: ids.map(toId) } } }),
+          page: async (offset, limit) => {
+            const [rows, total] = await Promise.all([
+              delegate().findMany({ orderBy: { [idField]: 'asc' }, skip: offset, take: limit }),
+              delegate().count(),
+            ]);
+            return { rows, total };
+          },
+        },
+        idField,
+      );
+      this._listings.set(model, listing);
+    }
+    return listing;
+  }
+
+  /** A page of pairs of a model (`g:pag.5.1`); a query searches its `high` and `middle` texts. */
+  pairs(model: string, request?: OrmPairRequest): Promise<OrmPage<Pair>> {
+    return this.listing(model).pairs(request);
+  }
+
+  /** The pairs of the ids of a model, in their order. */
+  pairsOf(model: string, ids: readonly string[]): Promise<Pair[]> {
+    return this.listing(model).pairsOf(ids);
+  }
+
+  /** The rows of a model that match a search of its index. */
+  search(model: string, request: SearchRequest): Promise<OrmPage<PrismaRow>> {
+    return this.listing(model).search(request);
+  }
+
+  /** Writes every row of a model into its index again; returns how many. */
+  reindex(model: string): Promise<number> {
+    return this.listing(model).reindex();
+  }
+
+  /** Uses the engine of `.search(...)` for the models with search fields. */
+  private async _attachSearch(): Promise<void> {
+    const ref = this._listingsGiven.search;
+    if (ref === undefined) {
+      return;
+    }
+    const engine = await ormSearchEngines.resolve(ref);
+    for (const model of Object.keys(this._listingsGiven.listings)) {
+      await this.listing(model).attachSearch(engine);
+    }
+  }
+
+  /**
+   * Keeps the index of a model current after a write of the client: a created, updated or upserted
+   * row is read again in full and written, a deleted one removed. Writes of many rows without
+   * their rows (`createMany`, `updateMany`, `deleteMany`) are not seen; `reindex` covers them.
+   */
+  private async _written(
+    model: string,
+    operation: string,
+    args: unknown,
+    result: unknown,
+  ): Promise<void> {
+    const key = keyOf(model);
+    const listing = this._listings.get(key);
+    if (listing?.engine === undefined || listing.index === undefined) {
+      return;
+    }
+    const spec = this._listingsGiven.listings[key];
+    const idField = spec?.id ?? 'id';
+    const idOf = (row: unknown): unknown =>
+      (row as PrismaRow | null)?.[idField] ??
+      (args as { where?: PrismaRow } | undefined)?.where?.[idField];
+    if (ROW_WRITES.includes(operation)) {
+      const id = idOf(result);
+      const row =
+        id === undefined
+          ? null
+          : await this._delegate(key).findUnique({ where: { [idField]: id } });
+      if (row !== null) {
+        await listing.indexRows([row]);
+      }
+    } else if (ROWS_WRITES.includes(operation) && Array.isArray(result)) {
+      const ids = result.map((r) => idOf(r)).filter((i) => i !== undefined);
+      await listing.indexRows(
+        ids.length === 0
+          ? []
+          : await this._delegate(key).findMany({ where: { [idField]: { in: ids } } }),
+      );
+    } else if (operation === 'delete') {
+      const id = idOf(result);
+      if (typeof id === 'string' || typeof id === 'number' || typeof id === 'bigint') {
+        await listing.removeIds([String(id)]);
+      }
+    }
+  }
+
+  /** The delegate of a model on the client without the query hook, so reads are not indexed. */
+  private _delegate(model: string): PrismaDelegate {
+    // The client is made on first use.
+    if (this._raw === undefined) {
+      this._native ??= this.native;
+    }
+    const delegate = (this._raw as Record<string, unknown> | undefined)?.[model];
+    if (delegate === undefined || delegate === null) {
+      throw new DeveloperError(
+        'leyyo.orm.prisma.unknown-model',
+        `${model} is not a model of the Prisma client`,
+        { name: this.name, model },
+      );
+    }
+    return delegate as PrismaDelegate;
   }
 
   /**
@@ -324,6 +548,7 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
   async close(): Promise<void> {
     const client = this._native;
     this._native = undefined;
+    this._raw = undefined;
     if (client !== undefined) {
       await client.$disconnect();
     }
