@@ -300,7 +300,7 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
       const memos = item.model(Memo);
       const memo = await memos.create({ title: 'Measured', level: 'low' });
       await memos.findById(memo._id);
-      await expect(memos.create({ title: 'Bad', level: 'nope' })).rejects.toBeDefined();
+      await expect(memos.create({ title: 'Bad', level: 'nope' as 'low' })).rejects.toBeDefined();
       await memos.deleteMany({});
     } finally {
       await host.close();
