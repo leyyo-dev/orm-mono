@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-mikroorm",
-  "version": "0.1.20",
+  "version": "0.1.21",
   "description": "MikroORM with EntitySchema built from @Field, on a pool of a Leyyo SQL driver, shared when the parameters match",
   "keywords": [
     "leyyo",

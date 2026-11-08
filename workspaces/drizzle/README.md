@@ -54,6 +54,41 @@ OrmDrizzle.create().configure('postgres').schema({ notes }).attach();
 | `.listings(listings)`        | no       | the pairs and search fields of the tables, by their name in the schema |
 | `.search(engine?)`           | no       | the engine of `@leyyo/search` for pairs and search                     |
 
+## Database types
+
+| Type       | Drizzle driver              | Connection                                                         |
+| ---------- | --------------------------- | ------------------------------------------------------------------ |
+| `postgres` | `drizzle-orm/node-postgres` | the pool of `@leyyo/sql-postgres`                                  |
+| `mysql`    | `drizzle-orm/mysql2`        | the promise pool of `@leyyo/sql-mysql`                             |
+| `sqlite`   | `drizzle-orm/sqlite-proxy`  | the `node:sqlite` database of `@leyyo/sql-sqlite`, through a proxy |
+
+Each is shared with an attached connection of the same parameters, or opened by the instance.
+`native` is typed by the type and the schema (`OrmDrizzle<typeof schema, 'mysql'>`). Drizzle has no
+SQL Server or Oracle driver yet. The columns and tables of each are re-exported: `pg`, `mysql`,
+`sqlite`.
+
+## Tables from `@Field`
+
+Drizzle's own tables stay the typed way. For one class that is both the DTO and the table,
+`drizzleTables.of(cls, type)` builds the table from its `@Field`s (untyped for Drizzle's queries):
+
+```ts
+@DrizzleTable('tasks')
+@Index({ fields: ['state', 'title'] })
+class Task {
+  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('text') @MaxLength(80) @Index({ isUnique: true }) title!: string;
+  @Field("'open' | 'done'") state!: 'open' | 'done';
+}
+
+const tasks = drizzleTables.of(Task, 'mysql');
+OrmDrizzle.create().configure('mysql').schema({ tasks }).attach();
+```
+
+Columns are named in snake_case; texts, enums, integers, doubles, bigints (as `bigint`), booleans
+and dates take the column of the database, arrays, maps, embedded classes and objects JSON. The
+tables are made with Drizzle Kit or SQL, never by the adapter.
+
 ## Use
 
 ```ts

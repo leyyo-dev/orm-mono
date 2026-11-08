@@ -9,9 +9,7 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 ## `@leyyo/orm-drizzle`
 
-- **Tables from `@Field`:** a builder of `pgTable`s from DTO classes, for those who want one class;
-  Drizzle's typed schema stays the main way.
-- **Other databases:** MySQL and SQLite through their leyyo drivers.
+- **SQL Server and Oracle** when Drizzle has drivers for them.
 
 ## `@leyyo/orm-sequelize`
 

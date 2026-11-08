@@ -15,13 +15,33 @@ import {
 import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase } from '@leyyo/sql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
-import { asc, getTableColumns, inArray, type DrizzleConfig } from 'drizzle-orm';
-import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import type { PgTable } from 'drizzle-orm/pg-core';
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
+import type { SqlSqliteOptions } from '@leyyo/sql-sqlite';
+import {
+  asc,
+  getTableColumns,
+  inArray,
+  type DrizzleConfig,
+  type SQL,
+  type Table,
+} from 'drizzle-orm';
+import { drizzle as mysqlDrizzle, type MySql2Database } from 'drizzle-orm/mysql2';
+import { drizzle as pgDrizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { drizzle as sqliteDrizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 
 /** The database types a Drizzle instance runs on, with the options of their SQL driver. */
 export interface OrmDrizzleTypes {
   postgres: SqlPostgresOptions;
+  mysql: SqlMysqlOptions;
+  sqlite: SqlSqliteOptions;
+}
+
+/** The Drizzle database of each type, typed by the schema. */
+export interface OrmDrizzleDatabases<S extends OrmDrizzleSchema> {
+  postgres: NodePgDatabase<S>;
+  mysql: MySql2Database<S>;
+  sqlite: SqliteRemoteDatabase<S>;
 }
 
 /** A database type of `OrmDrizzleTypes`. */
@@ -43,6 +63,19 @@ export interface OrmDrizzleListing extends Omit<OrmListingModel, 'name'> {
   readonly idType?: 'string' | 'number' | 'bigint';
 }
 
+/** The calls of a Drizzle database the listing makes, the same on every type. */
+interface ListingDatabase {
+  select(): {
+    from(table: Table): {
+      where(condition: SQL): Promise<DrizzleRow[]>;
+      orderBy(order: SQL): {
+        limit(limit: number): { offset(offset: number): Promise<DrizzleRow[]> };
+      };
+    };
+  };
+  $count(table: Table): Promise<number>;
+}
+
 /** A row of a table, as the listing reads it. */
 type DrizzleRow = Record<string, unknown>;
 
@@ -53,12 +86,40 @@ interface OrmDrizzleDriver {
   };
 }
 
-/** A database type: its SQL driver package. */
+/** A database type: its SQL driver package and how Drizzle runs on a connection of it. */
 interface OrmDrizzleTypeEntry {
   readonly packageName: string;
   /** The FQN of the driver's config, read when `.configure(type)` has no options. */
   readonly config: string;
   readonly load: () => Promise<OrmDrizzleDriver>;
+  /** Drizzle on the connection's own client; it never closes it. */
+  readonly databaseOf: (database: SqlBase, config: DrizzleConfig<OrmDrizzleSchema>) => unknown;
+}
+
+/**
+ * Drizzle's SQLite proxy over a `node:sqlite` database: each statement is prepared and run there,
+ * rows as arrays, as the proxy takes them.
+ */
+function sqliteProxyOf(
+  database: DatabaseSync,
+): (
+  sql: string,
+  params: unknown[],
+  method: 'run' | 'all' | 'values' | 'get',
+) => Promise<{ rows: unknown[] }> {
+  return (sql, params, method) => {
+    const statement = database.prepare(sql);
+    const args = params as SQLInputValue[];
+    if (method === 'run') {
+      statement.run(...args);
+      return Promise.resolve({ rows: [] });
+    }
+    statement.setReturnArrays(true);
+    if (method === 'get') {
+      return Promise.resolve({ rows: (statement.get(...args) as unknown[] | undefined) ?? [] });
+    }
+    return Promise.resolve({ rows: statement.all(...args) });
+  };
 }
 
 const TYPES: Readonly<Record<OrmDrizzleType, OrmDrizzleTypeEntry>> = {
@@ -66,6 +127,26 @@ const TYPES: Readonly<Record<OrmDrizzleType, OrmDrizzleTypeEntry>> = {
     packageName: '@leyyo/sql-postgres',
     config: 'leyyo.sql.postgres.SqlPostgresConfig',
     load: async () => (await import('@leyyo/sql-postgres')).SqlPostgres,
+    databaseOf: (database, config) => pgDrizzle(database.native as never, config),
+  },
+  mysql: {
+    packageName: '@leyyo/sql-mysql',
+    config: 'leyyo.sql.mysql.SqlMysqlConfig',
+    load: async () => (await import('@leyyo/sql-mysql')).SqlMysql,
+    // The promise pool of the leyyo driver; Drizzle needs the mode for its relational queries.
+    databaseOf: (database, config) =>
+      mysqlDrizzle(database.native as never, {
+        ...config,
+        mode: 'default',
+      }),
+  },
+  sqlite: {
+    packageName: '@leyyo/sql-sqlite',
+    config: 'leyyo.sql.sqlite.SqlSqliteConfig',
+    load: async () => (await import('@leyyo/sql-sqlite')).SqlSqlite,
+    // Drizzle has no `node:sqlite` driver; its SQLite proxy runs on the leyyo driver's database.
+    databaseOf: (database, config) =>
+      sqliteDrizzle(sqliteProxyOf(database.native as DatabaseSync), config),
   },
 };
 
@@ -90,6 +171,7 @@ export const drizzles: OrmPool<OrmDrizzle> = createOrmPool<OrmDrizzle>('drizzle'
  */
 export class OrmDrizzleSetup<
   S extends OrmDrizzleSchema = OrmDrizzleSchema,
+  T extends OrmDrizzleType = 'postgres',
 > extends OrmSetup<OrmDrizzle> {
   private _given:
     { type: OrmDrizzleType; entry: OrmDrizzleTypeEntry; options: object | undefined } | undefined;
@@ -110,7 +192,10 @@ export class OrmDrizzleSetup<
    * @throws {DeveloperError} `leyyo.orm.drizzle.unknown-type`, `leyyo.orm.repeated-option`,
    * `leyyo.orm.attached`.
    */
-  configure<T extends OrmDrizzleType>(type: T, options?: OrmDrizzleTypes[T]): this {
+  configure<K extends OrmDrizzleType>(
+    type: K,
+    options?: OrmDrizzleTypes[K],
+  ): OrmDrizzleSetup<S, K> {
     this.assertOpen();
     this.assertOnce(this._given, 'configure');
     const entry = (TYPES as Readonly<Record<string, OrmDrizzleTypeEntry | undefined>>)[type];
@@ -125,7 +210,7 @@ export class OrmDrizzleSetup<
       );
     }
     this._given = { type, entry, options };
-    return this;
+    return this as unknown as OrmDrizzleSetup<S, K>;
   }
 
   /**
@@ -133,10 +218,10 @@ export class OrmDrizzleSetup<
    * notesRelations })`; the instance's `native` is typed by it.
    * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
    */
-  schema<K extends OrmDrizzleSchema>(schema: K): OrmDrizzleSetup<K> {
+  schema<K extends OrmDrizzleSchema>(schema: K): OrmDrizzleSetup<K, T> {
     this.assertOpen();
     this.assertOnce(this._schema, 'schema');
-    const self = this as unknown as OrmDrizzleSetup<K>;
+    const self = this as unknown as OrmDrizzleSetup<K, T>;
     self._schema = schema;
     return self;
   }
@@ -183,7 +268,7 @@ export class OrmDrizzleSetup<
    * `leyyo.core.pool.attach-from-package`, `leyyo.orm.missing-options` without `.configure(...)`
    * or `.schema(...)`, `leyyo.orm.attached`, `leyyo.orm.invalid-name`, `leyyo.orm.duplicate-name`.
    */
-  attach(): OrmDrizzle<S> {
+  attach(): OrmDrizzle<S, T> {
     this.assertOpen();
     attachGuard.check({ kind: 'drizzle', name: this.name, owner: '@leyyo/orm-drizzle' });
     const given = this.assertGiven(this._given, 'configure');
@@ -197,7 +282,7 @@ export class OrmDrizzleSetup<
           listings: this._listings ?? {},
           search: this._search,
         }),
-    ) as OrmDrizzle<S>;
+    ) as unknown as OrmDrizzle<S, T>;
   }
 }
 
@@ -206,7 +291,10 @@ export class OrmDrizzleSetup<
  * .attach()`. At bootstrap it opens a connection of the type's SQL driver, or shares an attached
  * one with the same parameters; Drizzle runs on that connection's pool.
  */
-export class OrmDrizzle<S extends OrmDrizzleSchema = OrmDrizzleSchema> {
+export class OrmDrizzle<
+  S extends OrmDrizzleSchema = OrmDrizzleSchema,
+  T extends OrmDrizzleType = 'postgres',
+> {
   /** The name of the instance, unique among the Drizzle instances of the process. */
   readonly name: string;
   /** The database type, e.g. `postgres`. */
@@ -214,7 +302,7 @@ export class OrmDrizzle<S extends OrmDrizzleSchema = OrmDrizzleSchema> {
   private readonly _given: OrmDrizzleGiven;
   private _database: SqlBase | undefined;
   private _isOwned = false;
-  private _native: NodePgDatabase<S> | undefined;
+  private _native: OrmDrizzleDatabases<S>[T] | undefined;
   private readonly _listings = new Map<string, OrmListing<DrizzleRow>>();
 
   /** The setup of a Drizzle instance. */
@@ -250,14 +338,11 @@ export class OrmDrizzle<S extends OrmDrizzleSchema = OrmDrizzleSchema> {
    * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap, `leyyo.sql.not-open`
    * while the connection is closed.
    */
-  get native(): NodePgDatabase<S> {
-    if (this._native === undefined) {
-      const pool = this.database.native as Parameters<typeof drizzle>[0];
-      this._native = drizzle(pool as never, {
-        ...this._given.native,
-        schema: this._given.schema as S,
-      });
-    }
+  get native(): OrmDrizzleDatabases<S>[T] {
+    this._native ??= this._given.entry.databaseOf(this.database, {
+      ...this._given.native,
+      schema: this._given.schema,
+    }) as OrmDrizzleDatabases<S>[T];
     return this._native;
   }
 
@@ -352,14 +437,15 @@ export class OrmDrizzle<S extends OrmDrizzleSchema = OrmDrizzleSchema> {
         { ...spec, name: key },
         {
           byIds: (ids) =>
-            this.native
+            this._reader()
               .select()
               .from(table)
               .where(inArray(column, ids.map(toId))),
           page: async (offset, limit) => {
+            const reader = this._reader();
             const [rows, total] = await Promise.all([
-              this.native.select().from(table).orderBy(asc(column)).limit(limit).offset(offset),
-              this.native.$count(table),
+              reader.select().from(table).orderBy(asc(column)).limit(limit).offset(offset),
+              reader.$count(table),
             ]);
             return { rows: rows, total };
           },
@@ -404,8 +490,13 @@ export class OrmDrizzle<S extends OrmDrizzleSchema = OrmDrizzleSchema> {
     return this.listing(key).reindex();
   }
 
+  /** The database as the listing reads it: the same calls on every type. */
+  private _reader(): ListingDatabase {
+    return this.native as unknown as ListingDatabase;
+  }
+
   /** The table of a key of the schema. */
-  private _table(key: string): PgTable {
+  private _table(key: string): Table {
     const table = this._given.schema[key];
     if (table === undefined || table === null || typeof table !== 'object') {
       throw new DeveloperError(
@@ -417,7 +508,7 @@ export class OrmDrizzle<S extends OrmDrizzleSchema = OrmDrizzleSchema> {
         },
       );
     }
-    return table as PgTable;
+    return table as Table;
   }
 
   private _notResolved(): DeveloperError {
