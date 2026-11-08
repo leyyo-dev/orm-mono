@@ -158,9 +158,11 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
       await host.resolve();
       expect(item.isOwned).toBe(false);
       expect(item.database).toBe(database);
-      const generator = item.native.schema;
-      await generator.drop({ dropDb: false });
-      await generator.create();
+      // Only the tables of the test: other test files change the same database meanwhile.
+      const connection = item.fork().getConnection();
+      const drop = 'DROP TABLE IF EXISTS orm_mikroorm_book, orm_mikroorm_author CASCADE';
+      await connection.execute(drop);
+      await connection.execute(await item.native.schema.getCreateSchemaSQL({ wrap: false }));
       const em = item.fork();
       const author = em.create(OrmMikroormAuthor, { name: 'Ursula' });
       const book = em.create(OrmMikroormBook, {
@@ -194,7 +196,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
       await em2.remove(again).flush();
       expect((await item.pairs(OrmMikroormBook, { query: 'left' })).items).toEqual([]);
       expect(await item.reindex(OrmMikroormAuthor)).toBe(1);
-      await generator.drop({ dropDb: false });
+      await connection.execute(drop);
       await host.close();
       await expect(database.ping()).resolves.toBeUndefined();
     } finally {
