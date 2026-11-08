@@ -1,0 +1,16 @@
+// The schema of the tests; the client is generated into ./client (npx prisma generate).
+generator client {
+  provider = "prisma-client"
+  output   = "./client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model OrmPrismaNote {
+  id    Int    @id @default(autoincrement())
+  title String
+
+  @@map("orm_prisma_note")
+}

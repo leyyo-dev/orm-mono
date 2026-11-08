@@ -1,0 +1,45 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+ ░███████ ░██░████░█████████████
+░██    ░██░███    ░██   ░██   ░██
+░██    ░██░██     ░██   ░██   ░██
+░██    ░██░██     ░██   ░██   ░██
+ ░███████ ░██     ░██   ░██   ░██
+
+░█████████████  ░███████ ░████████  ░███████
+░██   ░██   ░██░██    ░██░██    ░██░██    ░██
+░██   ░██   ░██░██    ░██░██    ░██░██    ░██
+░██   ░██   ░██░██    ░██░██    ░██░██    ░██
+░██   ░██   ░██ ░███████ ░██    ░██ ░███████
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+# @leyyo/orm-mono
+
+Thin adapters for outside ORMs of the Leyyo platform for Node.js, so a project keeps its ORM when
+it moves to Leyyo: Prisma first, then Mongoose, TypeORM (through `EntitySchema`) and MikroORM. They
+stay thin; Leyyo's own data layer is leyyo/sql-mono, leyyo/document-mono and leyyo/entity-mono.
+The design and its decisions are in leyyo/common-mono's `docs/orm-adapters.md`.
+
+| Workspace | Folder              | Package             | What it is                                              |
+| --------- | ------------------- | ------------------- | ------------------------------------------------------- |
+| base      | `workspaces/base`   | `@leyyo/orm`        | the named pool and the setup base the adapters share    |
+| prisma    | `workspaces/prisma` | `@leyyo/orm-prisma` | Prisma on a connection of `@leyyo/sql-postgres`, shared |
+
+All workspaces share one version. The later adapters and steps are in [`docs/todo.md`](docs/todo.md).
+
+## Commands
+
+| Command                    | What it does                                                           |
+| -------------------------- | ---------------------------------------------------------------------- |
+| `npm run check`            | types, lint, format, unused code (knip) and tests                      |
+| `npm run fix`              | formats and fixes what lint can                                        |
+| `npm run build`            | builds every workspace into its `dist/`                                |
+| `npm test`                 | runs the tests of every workspace                                      |
+| `leyyo commit "<message>"` | commits everything, raising the version of every workspace when needed |
+| `leyyo publish`            | pushes, tests, builds and publishes every workspace the registry lacks |
+
+The tests of a server run when its keys are set and are skipped otherwise: PostgreSQL with the
+`SQL_POSTGRES_*` keys of the `my-postgres` container of the Docker catalog.

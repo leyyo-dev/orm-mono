@@ -1,0 +1,161 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { config, envSource, Injectable, type DeveloperError } from '@leyyo/core';
+import { InjectPrisma, OrmPrisma, OrmPrismaHost, prismas } from '@leyyo/orm-prisma';
+import { sqls } from '@leyyo/sql';
+import { SqlPostgres, SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
+import { PrismaClient } from './fixture/client/client.ts';
+
+const OPTIONS: SqlPostgresOptions = {
+  host: 'localhost',
+  database: 'x',
+  user: 'x',
+  password: 'x',
+};
+
+/** The error a function throws. */
+const errorOf = (fn: () => unknown): DeveloperError => {
+  try {
+    fn();
+  } catch (e) {
+    return e as DeveloperError;
+  }
+  throw new Error('no error');
+};
+
+afterEach(() => {
+  prismas.$testReset();
+  sqls.$testReset();
+});
+
+describe('[2.1] setup', () => {
+  it('[2.1.1] attaches an instance under its name, main by default', () => {
+    const main = OrmPrisma.create().configure('postgres', OPTIONS).client(PrismaClient).attach();
+    const reports = OrmPrisma.create('reports')
+      .client(PrismaClient)
+      .configure('postgres', OPTIONS)
+      .attach();
+    expect(main.name).toBe('main');
+    expect(main.type).toBe('postgres');
+    expect(prismas.get()).toBe(main);
+    expect(prismas.get('reports')).toBe(reports);
+  });
+
+  it('[2.1.2] needs .configure(...) and .client(...)', () => {
+    const noType = errorOf(() => OrmPrisma.create().client(PrismaClient).attach());
+    expect(noType.code).toBe('leyyo.orm.missing-options');
+    expect(noType.params).toMatchObject({ kind: 'prisma', method: 'configure' });
+    prismas.$testReset();
+    const noClient = errorOf(() => OrmPrisma.create().configure('postgres', OPTIONS).attach());
+    expect(noClient.params).toMatchObject({ method: 'client' });
+  });
+
+  it('[2.1.3] refuses an unknown type, a repeated method and the adapter in .native(...)', () => {
+    const unknown = errorOf(() => OrmPrisma.create().configure('oracle' as 'postgres', OPTIONS));
+    expect(unknown.code).toBe('leyyo.orm.prisma.unknown-type');
+    expect(unknown.params).toMatchObject({ type: 'oracle', known: ['postgres'] });
+    const setup = OrmPrisma.create('again').configure('postgres', OPTIONS);
+    expect(errorOf(() => setup.configure('postgres', OPTIONS)).code).toBe(
+      'leyyo.orm.repeated-option',
+    );
+    const adapter = errorOf(() =>
+      OrmPrisma.create('adapter').native({ adapter: {} } as unknown as Record<string, unknown>),
+    );
+    expect(adapter.code).toBe('leyyo.orm.prisma.reserved-option');
+  });
+
+  it('[2.1.4] the connection is known only after bootstrap', () => {
+    const item = OrmPrisma.create().configure('postgres', OPTIONS).client(PrismaClient).attach();
+    expect(errorOf(() => item.database).code).toBe('leyyo.orm.not-resolved');
+    expect(errorOf(() => item.native).code).toBe('leyyo.orm.not-resolved');
+  });
+
+  it('[2.1.5] a setup never attached stops the start', async () => {
+    OrmPrisma.create().configure('postgres', OPTIONS);
+    await expect(new OrmPrismaHost().resolve()).rejects.toMatchObject({
+      code: 'leyyo.orm.not-attached',
+    });
+  });
+
+  it('[2.1.6] @InjectPrisma reads the pool on every access', () => {
+    @Injectable()
+    class Notes {
+      @InjectPrisma('notes') accessor db!: OrmPrisma<PrismaClient>;
+    }
+    const notes = new Notes();
+    expect(errorOf(() => notes.db).code).toBe('leyyo.orm.not-found');
+    const item = OrmPrisma.create('notes')
+      .configure('postgres', OPTIONS)
+      .client(PrismaClient)
+      .attach();
+    expect(notes.db).toBe(item);
+  });
+});
+
+// Runs against a real server when SQL_POSTGRES_HOST is set, with the other SQL_POSTGRES_* keys of
+// its config; skipped otherwise.
+const isSet = process.env['SQL_POSTGRES_HOST'] !== undefined;
+
+describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
+  let options: SqlPostgresOptions;
+
+  beforeAll(() => {
+    config.load({ sources: [envSource()] });
+    options = config.get(SqlPostgresConfig);
+  });
+
+  /** Creates the table of the tests and returns a note written and read back through Prisma. */
+  const roundTrip = async (client: PrismaClient, title: string): Promise<string | undefined> => {
+    await client.$executeRawUnsafe(
+      'CREATE TABLE IF NOT EXISTS orm_prisma_note (id SERIAL PRIMARY KEY, title TEXT NOT NULL)',
+    );
+    const created = await client.ormPrismaNote.create({ data: { title } });
+    const found = await client.ormPrismaNote.findUnique({ where: { id: created.id } });
+    await client.ormPrismaNote.delete({ where: { id: created.id } });
+    return found?.title;
+  };
+
+  it('[2.2.1] opens a connection of its own and closes it', async () => {
+    const item = OrmPrisma.create().configure('postgres', options).client(PrismaClient).attach();
+    const host = new OrmPrismaHost();
+    await host.resolve();
+    expect(item.isOwned).toBe(true);
+    expect(sqls.list()).toEqual([]);
+    expect(await roundTrip(item.native, 'own')).toBe('own');
+    const database = item.database;
+    await host.close();
+    await expect(database.ping()).rejects.toBeDefined();
+  });
+
+  it('[2.2.2] shares an attached connection with the same parameters and leaves it open', async () => {
+    const database = SqlPostgres.create().configure(options).attach();
+    await database.connect();
+    try {
+      const item = OrmPrisma.create().configure('postgres', options).client(PrismaClient).attach();
+      const host = new OrmPrismaHost();
+      await host.resolve();
+      expect(item.isOwned).toBe(false);
+      expect(item.database).toBe(database);
+      expect(await roundTrip(item.native, 'shared')).toBe('shared');
+      await host.close();
+      await expect(database.ping()).resolves.toBeUndefined();
+    } finally {
+      await database.close();
+    }
+  });
+
+  it('[2.2.3] opens its own connection when the parameters differ', async () => {
+    const database = SqlPostgres.create('other')
+      .configure({ ...options, pool: { max: 3 } })
+      .attach();
+    await database.connect();
+    try {
+      const item = OrmPrisma.create().configure('postgres', options).client(PrismaClient).attach();
+      const host = new OrmPrismaHost();
+      await host.resolve();
+      expect(item.isOwned).toBe(true);
+      await host.close();
+    } finally {
+      await database.close();
+    }
+  });
+});
