@@ -28,6 +28,7 @@ The design and its decisions are in leyyo/common-mono's `docs/orm-adapters.md`.
 | base      | `workspaces/base`     | `@leyyo/orm`          | the named pool and the setup base the adapters share                    |
 | prisma    | `workspaces/prisma`   | `@leyyo/orm-prisma`   | Prisma on a connection of `@leyyo/sql-postgres`, shared                 |
 | typeorm   | `workspaces/typeorm`  | `@leyyo/orm-typeorm`  | TypeORM through `EntitySchema` built from `@Field`                      |
+| drizzle   | `workspaces/drizzle`  | `@leyyo/orm-drizzle`  | Drizzle with its own schema, on a shared pg pool                        |
 | mikroorm  | `workspaces/mikroorm` | `@leyyo/orm-mikroorm` | MikroORM through `EntitySchema`, on a shared pg pool                    |
 | mongoose  | `workspaces/mongoose` | `@leyyo/orm-mongoose` | Mongoose on a store of `@leyyo/document-mongodb`, schemas from `@Field` |
 

@@ -25,9 +25,13 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 - **Metrics** and **other databases** (MySQL, SQLite: a Kysely dialect over the leyyo driver's pool).
 
+## `@leyyo/orm-drizzle`
+
+- **Tables from `@Field`:** a builder of `pgTable`s from DTO classes, for those who want one class;
+  Drizzle's typed schema stays the main way.
+- **Other databases:** MySQL and SQLite through their leyyo drivers.
+
 ## Next adapters
 
-- `@leyyo/orm-drizzle`: Drizzle on the `pg` Pool of `@leyyo/sql-postgres` (`drizzle(pool)`), its
-  schema from `@Field` or written by hand.
 - `@leyyo/orm-sequelize`: Sequelize's `define()` built from `@Field`; never `sequelize-typescript`.
 - Kysely goes into leyyo/sql-mono, next to `@leyyo/sql-knex`.
