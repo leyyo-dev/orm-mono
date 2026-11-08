@@ -31,7 +31,11 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
   Drizzle's typed schema stays the main way.
 - **Other databases:** MySQL and SQLite through their leyyo drivers.
 
+## `@leyyo/orm-sequelize`
+
+- **Metrics** (Sequelize's `benchmark` option and `logging` give each query's time) and **other
+  databases**.
+
 ## Next adapters
 
-- `@leyyo/orm-sequelize`: Sequelize's `define()` built from `@Field`; never `sequelize-typescript`.
 - Kysely goes into leyyo/sql-mono, next to `@leyyo/sql-knex`.

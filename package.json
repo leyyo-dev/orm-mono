@@ -27,7 +27,8 @@
     "workspaces/mongoose",
     "workspaces/typeorm",
     "workspaces/mikroorm",
-    "workspaces/drizzle"
+    "workspaces/drizzle",
+    "workspaces/sequelize"
   ],
   "engines": {
     "node": ">=26"

@@ -19,18 +19,19 @@
 # @leyyo/orm-mono
 
 Thin adapters for outside ORMs of the Leyyo platform for Node.js, so a project keeps its ORM when
-it moves to Leyyo: Prisma first, then Mongoose, TypeORM (through `EntitySchema`) and MikroORM. Pairs and search (an engine of `@leyyo/search`) are offered on every adapter (Prisma's through its setup). They
+it moves to Leyyo: Prisma, Mongoose, TypeORM (through `EntitySchema`), MikroORM, Drizzle and Sequelize. Pairs and search (an engine of `@leyyo/search`) are offered on every adapter (Prisma's through its setup). They
 stay thin; Leyyo's own data layer is leyyo/sql-mono, leyyo/document-mono and leyyo/entity-mono.
 The design and its decisions are in leyyo/common-mono's `docs/orm-adapters.md`.
 
-| Workspace | Folder                | Package               | What it is                                                              |
-| --------- | --------------------- | --------------------- | ----------------------------------------------------------------------- |
-| base      | `workspaces/base`     | `@leyyo/orm`          | the named pool and the setup base the adapters share                    |
-| prisma    | `workspaces/prisma`   | `@leyyo/orm-prisma`   | Prisma on a connection of `@leyyo/sql-postgres`, shared                 |
-| typeorm   | `workspaces/typeorm`  | `@leyyo/orm-typeorm`  | TypeORM through `EntitySchema` built from `@Field`                      |
-| drizzle   | `workspaces/drizzle`  | `@leyyo/orm-drizzle`  | Drizzle with its own schema, on a shared pg pool                        |
-| mikroorm  | `workspaces/mikroorm` | `@leyyo/orm-mikroorm` | MikroORM through `EntitySchema`, on a shared pg pool                    |
-| mongoose  | `workspaces/mongoose` | `@leyyo/orm-mongoose` | Mongoose on a store of `@leyyo/document-mongodb`, schemas from `@Field` |
+| Workspace | Folder                 | Package                | What it is                                                              |
+| --------- | ---------------------- | ---------------------- | ----------------------------------------------------------------------- |
+| base      | `workspaces/base`      | `@leyyo/orm`           | the named pool and the setup base the adapters share                    |
+| prisma    | `workspaces/prisma`    | `@leyyo/orm-prisma`    | Prisma on a connection of `@leyyo/sql-postgres`, shared                 |
+| typeorm   | `workspaces/typeorm`   | `@leyyo/orm-typeorm`   | TypeORM through `EntitySchema` built from `@Field`                      |
+| drizzle   | `workspaces/drizzle`   | `@leyyo/orm-drizzle`   | Drizzle with its own schema, on a shared pg pool                        |
+| mikroorm  | `workspaces/mikroorm`  | `@leyyo/orm-mikroorm`  | MikroORM through `EntitySchema`, on a shared pg pool                    |
+| sequelize | `workspaces/sequelize` | `@leyyo/orm-sequelize` | Sequelize models defined from `@Field`                                  |
+| mongoose  | `workspaces/mongoose`  | `@leyyo/orm-mongoose`  | Mongoose on a store of `@leyyo/document-mongodb`, schemas from `@Field` |
 
 All workspaces share one version. The later adapters and steps are in [`docs/todo.md`](docs/todo.md).
 

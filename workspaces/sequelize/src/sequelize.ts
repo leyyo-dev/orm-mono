@@ -1,0 +1,448 @@
+import { attachGuard, DeveloperError, type AnyClass } from '@leyyo/core';
+import type { Pair } from '@leyyo/entity-types';
+import {
+  createOrmPool,
+  OrmListing,
+  ormSearchEngines,
+  OrmSetup,
+  type OrmPage,
+  type OrmPairRequest,
+  type OrmPool,
+  type OrmSearchRef,
+} from '@leyyo/orm';
+import type { SearchRequest } from '@leyyo/search';
+import type { SqlBase, SqlServerOptions } from '@leyyo/sql';
+import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
+import { Op, Sequelize, type Model, type ModelStatic, type Options } from 'sequelize';
+import { sequelizeModels, type SequelizeDefinition } from './model.ts';
+
+/** The database types a Sequelize instance runs on, with the options of their SQL driver. */
+export interface OrmSequelizeTypes {
+  postgres: SqlPostgresOptions;
+}
+
+/** A database type of `OrmSequelizeTypes`. */
+export type OrmSequelizeType = Extract<keyof OrmSequelizeTypes, string>;
+
+/**
+ * What `.define(...)` takes: called with what `define()` gets for every model class before it is
+ * defined, returning what to define (attributes or options `@Field` cannot say).
+ */
+export type OrmSequelizeDefineHook = (
+  definition: SequelizeDefinition,
+  cls: AnyClass,
+) => SequelizeDefinition;
+
+/**
+ * What `.native(...)` takes: Sequelize's own options (`logging`, `define`, `benchmark`, ...),
+ * without what the connection owns.
+ */
+export type OrmSequelizeNative = Omit<
+  Options,
+  'dialect' | 'host' | 'port' | 'username' | 'password' | 'database' | 'pool'
+>;
+
+/** What the adapter needs of a SQL driver: to read its options without opening it. */
+interface OrmSequelizeDriver {
+  create(name: string): {
+    configure(value: object | string): { readonly $leyyo: { build(): SqlBase } };
+  };
+}
+
+/** A database type: its SQL driver package and how its options become Sequelize's. */
+interface OrmSequelizeTypeEntry {
+  readonly packageName: string;
+  /** The FQN of the driver's config, read when `.configure(type)` has no options. */
+  readonly config: string;
+  readonly load: () => Promise<OrmSequelizeDriver>;
+  readonly optionsOf: (options: SqlServerOptions) => Options;
+}
+
+const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
+  postgres: {
+    packageName: '@leyyo/sql-postgres',
+    config: 'leyyo.sql.postgres.SqlPostgresConfig',
+    load: async () => (await import('@leyyo/sql-postgres')).SqlPostgres,
+    optionsOf: (o) => ({
+      dialect: 'postgres',
+      host: o.host,
+      ...(o.port === undefined ? {} : { port: o.port }),
+      username: o.user,
+      ...(o.password === undefined ? {} : { password: o.password }),
+      database: o.database,
+      pool: {
+        ...(o.pool?.max === undefined ? {} : { max: o.pool.max }),
+        ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
+        ...(o.pool?.idleTimeoutMs === undefined ? {} : { idle: o.pool.idleTimeoutMs }),
+      },
+      dialectOptions: {
+        ...(o.ssl === undefined ? {} : { ssl: o.ssl }),
+        ...(o.statementTimeoutMs === undefined ? {} : { statement_timeout: o.statementTimeoutMs }),
+        ...(o.connectTimeoutMs === undefined
+          ? {}
+          : { connectionTimeoutMillis: o.connectTimeoutMs }),
+      },
+    }),
+  },
+};
+
+/** What the setup gives the instance. */
+interface OrmSequelizeGiven {
+  readonly type: OrmSequelizeType;
+  readonly entry: OrmSequelizeTypeEntry;
+  readonly options: object | undefined;
+  readonly models: readonly AnyClass[];
+  readonly hook: OrmSequelizeDefineHook | undefined;
+  readonly native: OrmSequelizeNative;
+  readonly search: OrmSearchRef | undefined;
+}
+
+/** A row of a model, as the listing reads it. */
+type SequelizeRow = Model & Record<string, unknown>;
+
+/** The Sequelize instances of the process: `sequelizes.get('reports')`. */
+export const sequelizes: OrmPool<OrmSequelize> = createOrmPool<OrmSequelize>('sequelize');
+
+/**
+ * The setup of a Sequelize instance: `.configure(type, options?)` and `.models(...)` (required),
+ * `.define(...)`, `.native(...)` and `.search(...)` (optional), `.attach()`. Each method is called
+ * at most once; a setup is attached once, and one never attached stops the start.
+ */
+export class OrmSequelizeSetup extends OrmSetup<OrmSequelize> {
+  private _given:
+    | { type: OrmSequelizeType; entry: OrmSequelizeTypeEntry; options: object | undefined }
+    | undefined;
+  private _models: readonly AnyClass[] | undefined;
+  private _hook: OrmSequelizeDefineHook | undefined;
+  private _native: OrmSequelizeNative | undefined;
+  private _search: OrmSearchRef | undefined;
+
+  /** Takes the name given to `create`. */
+  constructor(name: string | undefined) {
+    super(sequelizes, name);
+  }
+
+  /**
+   * The database type and the options of its SQL driver. Without options the driver's config is
+   * read at bootstrap (`.configure('postgres')` reads `SQL_POSTGRES_*`, an instance named
+   * `reports` `SQL_POSTGRES_REPORTS_*`).
+   * @throws {DeveloperError} `leyyo.orm.sequelize.unknown-type`, `leyyo.orm.repeated-option`,
+   * `leyyo.orm.attached`.
+   */
+  configure<T extends OrmSequelizeType>(type: T, options?: OrmSequelizeTypes[T]): this {
+    this.assertOpen();
+    this.assertOnce(this._given, 'configure');
+    const entry = (TYPES as Readonly<Record<string, OrmSequelizeTypeEntry | undefined>>)[type];
+    if (entry === undefined) {
+      throw new DeveloperError(
+        'leyyo.orm.sequelize.unknown-type',
+        'No Sequelize database type of this name',
+        { type, known: Object.keys(TYPES) },
+      );
+    }
+    this._given = { type, entry, options };
+    return this;
+  }
+
+  /**
+   * The model classes of the instance, with `@SequelizeModel`.
+   * @throws {DeveloperError} `leyyo.orm.sequelize.no-models` for an empty list,
+   * `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
+   */
+  models(...models: AnyClass[]): this {
+    this.assertOpen();
+    this.assertOnce(this._models, 'models');
+    if (models.length === 0) {
+      throw new DeveloperError('leyyo.orm.sequelize.no-models', '.models(...) needs a model', {
+        name: this.name,
+      });
+    }
+    this._models = models;
+    return this;
+  }
+
+  /**
+   * A function that changes what `define()` gets for every model class.
+   * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
+   */
+  define(hook: OrmSequelizeDefineHook): this {
+    this.assertOpen();
+    this.assertOnce(this._hook, 'define');
+    this._hook = hook;
+    return this;
+  }
+
+  /**
+   * Sequelize's own options (`logging`, `define`, ...).
+   * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
+   */
+  native(options: OrmSequelizeNative): this {
+    this.assertOpen();
+    this.assertOnce(this._native, 'native');
+    this._native = options;
+    return this;
+  }
+
+  /**
+   * The engine of `@leyyo/search` the models with `@Search` fields are indexed in: its name in
+   * `searches` or the engine. Created, saved and destroyed rows are written into it by hooks of
+   * the models; `pairs` and `search` read it.
+   * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
+   */
+  search(engine: OrmSearchRef = 'main'): this {
+    this.assertOpen();
+    this.assertOnce(this._search, 'search');
+    this._search = engine;
+    return this;
+  }
+
+  /**
+   * Creates the instance and adds it to the pool; its connection opens at bootstrap. The models
+   * are checked here, so a wrong class fails at once.
+   * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
+   * `leyyo.core.pool.attach-from-package`, `leyyo.orm.missing-options`, `leyyo.orm.attached`,
+   * `leyyo.orm.invalid-name`, `leyyo.orm.duplicate-name`, and the errors of the model builder.
+   */
+  attach(): OrmSequelize {
+    this.assertOpen();
+    attachGuard.check({ kind: 'sequelize', name: this.name, owner: '@leyyo/orm-sequelize' });
+    const given = this.assertGiven(this._given, 'configure');
+    const models = this.assertGiven(this._models, 'models');
+    for (const model of models) {
+      sequelizeModels.definition(model);
+    }
+    return this.finish(
+      () =>
+        new OrmSequelize(this.name, {
+          ...given,
+          models,
+          hook: this._hook,
+          native: this._native ?? {},
+          search: this._search,
+        }),
+    );
+  }
+}
+
+/**
+ * Sequelize on a SQL database of a type: `OrmSequelize.create().configure('postgres')
+ * .models(User, Order).attach()`. The models are defined with `define()` from their `@Field`s;
+ * the connection's settings are the ones of the type's SQL driver, and Sequelize opens a pool of
+ * its own, since it takes no outside pool.
+ */
+export class OrmSequelize {
+  /** The name of the instance, unique among the Sequelize instances of the process. */
+  readonly name: string;
+  /** The database type, e.g. `postgres`. */
+  readonly type: OrmSequelizeType;
+  private readonly _given: OrmSequelizeGiven;
+  private _native: Sequelize | undefined;
+  private readonly _listings = new Map<AnyClass, OrmListing<SequelizeRow>>();
+
+  /** The setup of a Sequelize instance. */
+  static create(name?: string): OrmSequelizeSetup {
+    return new OrmSequelizeSetup(name);
+  }
+
+  /** Created by `OrmSequelizeSetup.attach()`; never call it yourself. */
+  constructor(name: string, given: OrmSequelizeGiven) {
+    this.name = name;
+    this.type = given.type;
+    this._given = given;
+  }
+
+  /**
+   * The Sequelize instance, open after bootstrap.
+   * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap.
+   */
+  get native(): Sequelize {
+    if (this._native === undefined) {
+      throw new DeveloperError(
+        'leyyo.orm.not-resolved',
+        'The connection of an instance is known once the application starts',
+        { kind: 'sequelize', name: this.name },
+      );
+    }
+    return this._native;
+  }
+
+  /**
+   * The model of a class given to `.models(...)`.
+   * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap,
+   * `leyyo.orm.sequelize.unknown-model`.
+   */
+  model<T extends object>(cls: abstract new (...args: never[]) => T): ModelStatic<Model & T> {
+    const name = sequelizeModels.nameOf(cls);
+    if (!this.native.isDefined(name)) {
+      throw new DeveloperError(
+        'leyyo.orm.sequelize.unknown-model',
+        `${name} is not a model of this Sequelize instance`,
+        { name: this.name, model: name },
+      );
+    }
+    return this.native.model(name) as ModelStatic<Model & T>;
+  }
+
+  /** The health check of the connection: `SELECT 1`. */
+  async ping(): Promise<void> {
+    await this.native.query('SELECT 1');
+  }
+
+  /**
+   * Reads the connection's settings from the type's SQL driver, defines the models and their
+   * associations and opens the connection. `OrmSequelizeHost` calls it at bootstrap, after the
+   * config is loaded.
+   * @throws {DeveloperError} `leyyo.orm.sequelize.missing-driver`, the errors of the driver's
+   * config, and Sequelize's errors of the connect.
+   */
+  async resolve(): Promise<void> {
+    if (this._native !== undefined) {
+      return;
+    }
+    const { type, entry, options } = this._given;
+    let driver: OrmSequelizeDriver;
+    try {
+      driver = await entry.load();
+    } catch (e) {
+      throw new DeveloperError(
+        'leyyo.orm.sequelize.missing-driver',
+        `The Sequelize type ${type} needs ${entry.packageName}; install it`,
+        {
+          name: this.name,
+          type,
+          packageName: entry.packageName,
+          reason: e instanceof Error ? e.message : String(e),
+        },
+      );
+    }
+    // Built only to read its settings; it is never opened.
+    const settings = driver
+      .create(this.name)
+      .configure(options ?? entry.config)
+      .$leyyo.build()
+      .$leyyo.options() as SqlServerOptions;
+    const sequelize = new Sequelize({
+      logging: false,
+      ...this._given.native,
+      ...entry.optionsOf(settings),
+    });
+    for (const cls of this._given.models) {
+      const definition = sequelizeModels.definition(cls);
+      const {
+        name,
+        attributes,
+        options: modelOptions,
+      } = this._given.hook === undefined ? definition : this._given.hook(definition, cls);
+      sequelize.define(name, attributes, modelOptions);
+    }
+    for (const cls of this._given.models) {
+      sequelizeModels.associate(sequelize, cls);
+    }
+    await sequelize.authenticate();
+    this._native = sequelize;
+    await this._attachSearch();
+  }
+
+  /** Closes the connection. */
+  async close(): Promise<void> {
+    const sequelize = this._native;
+    this._native = undefined;
+    await sequelize?.close();
+  }
+
+  /**
+   * The listing of a model class: its pairs and its search index.
+   * @throws {DeveloperError} `leyyo.orm.sequelize.unknown-model`, and the errors of `OrmListing`.
+   */
+  listing(cls: AnyClass): OrmListing<SequelizeRow> {
+    let listing = this._listings.get(cls);
+    if (listing === undefined) {
+      if (!this._given.models.includes(cls)) {
+        throw new DeveloperError(
+          'leyyo.orm.sequelize.unknown-model',
+          `${cls.name} is not a model of this Sequelize instance`,
+          { name: this.name, model: cls.name },
+        );
+      }
+      const key = sequelizeModels.primaryOf(cls);
+      const model = (): ModelStatic<SequelizeRow> =>
+        this.native.model(sequelizeModels.nameOf(cls)) as ModelStatic<SequelizeRow>;
+      listing = new OrmListing<SequelizeRow>(
+        cls,
+        {
+          byIds: (ids) => model().findAll({ where: { [key]: { [Op.in]: [...ids] } } }),
+          page: async (offset, limit) => {
+            const { rows, count } = await model().findAndCountAll({
+              order: [[key, 'ASC']],
+              offset,
+              limit,
+            });
+            return { rows, total: count };
+          },
+        },
+        key,
+      );
+      this._listings.set(cls, listing);
+    }
+    return listing;
+  }
+
+  /** A page of pairs of a model (`g:pag.5.1`); a query searches its `high` and `middle` texts. */
+  pairs(cls: AnyClass, request?: OrmPairRequest): Promise<OrmPage<Pair>> {
+    return this.listing(cls).pairs(request);
+  }
+
+  /** The pairs of the ids of a model, in their order. */
+  pairsOf(cls: AnyClass, ids: readonly string[]): Promise<Pair[]> {
+    return this.listing(cls).pairsOf(ids);
+  }
+
+  /** The rows of a model that match a search of its index. */
+  search<T extends object>(
+    cls: abstract new (...args: never[]) => T,
+    request: SearchRequest,
+  ): Promise<OrmPage<Model & T>> {
+    return this.listing(cls).search(request) as unknown as Promise<OrmPage<Model & T>>;
+  }
+
+  /** Writes every row of a model into its index again; returns how many. */
+  reindex(cls: AnyClass): Promise<number> {
+    return this.listing(cls).reindex();
+  }
+
+  /**
+   * Uses the engine of `.search(...)` for the models with a search index, and adds the hooks that
+   * keep them current: created, saved and destroyed rows, and the rows of `bulkCreate`.
+   * `update` and `destroy` by a condition (without `individualHooks`) give no rows and are not
+   * seen; `reindex` covers them.
+   */
+  private async _attachSearch(): Promise<void> {
+    const ref = this._given.search;
+    if (ref === undefined) {
+      return;
+    }
+    const engine = await ormSearchEngines.resolve(ref);
+    for (const cls of this._given.models) {
+      const listing = this.listing(cls);
+      if (listing.index === undefined) {
+        continue;
+      }
+      await listing.attachSearch(engine);
+      const model = this.native.model(sequelizeModels.nameOf(cls));
+      const key = sequelizeModels.primaryOf(cls);
+      const written = async (row: Model): Promise<void> => {
+        await listing.indexRows([row as SequelizeRow]);
+      };
+      model.addHook('afterSave', written);
+      model.addHook('afterBulkCreate', async (rows: readonly Model[]) => {
+        await listing.indexRows(rows as SequelizeRow[]);
+      });
+      model.addHook('afterDestroy', async (row: Model) => {
+        const id = row.get(key);
+        if (typeof id === 'string' || typeof id === 'number') {
+          await listing.removeIds([String(id)]);
+        }
+      });
+    }
+  }
+}

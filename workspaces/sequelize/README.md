@@ -1,0 +1,116 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+ ░███████ ░██░████░█████████████
+░██    ░██░███    ░██   ░██   ░██
+░██    ░██░██     ░██   ░██   ░██
+░██    ░██░██     ░██   ░██   ░██
+ ░███████ ░██     ░██   ░██   ░██
+
+                                                  ░██░██
+                                                  ░██
+ ░███████  ░███████  ░████████░██    ░██ ░███████ ░██░██░█████████░███████
+░██       ░██    ░██░██    ░██░██    ░██░██    ░██░██░██     ░███░██    ░██
+ ░███████ ░█████████░██    ░██░██    ░██░█████████░██░██   ░███  ░█████████
+       ░██░██       ░██   ░███░██   ░███░██       ░██░██ ░███    ░██
+ ░███████  ░███████  ░█████░██ ░█████░██ ░███████ ░██░██░█████████░███████
+                           ░██
+                           ░██
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+# @leyyo/orm-sequelize
+
+Sequelize with models defined from the `@Field`s of a DTO class through `define()`; no
+`sequelize-typescript` and no Sequelize decorators. The connection's settings are the ones of the
+type's SQL driver (`@leyyo/sql-postgres`: its config or the options given); Sequelize opens a pool
+of its own, since it takes no outside pool.
+
+## Setup
+
+```bash
+npm install @leyyo/core @leyyo/orm @leyyo/orm-sequelize @leyyo/sql @leyyo/sql-postgres
+```
+
+Sequelize (and `pg-hstore`, which it loads for PostgreSQL) comes with this package; import it from
+here (`import { sequelize } from '@leyyo/orm-sequelize'`).
+
+```ts
+import { Field } from '@leyyo/core';
+import { Search } from '@leyyo/orm';
+import { BelongsTo, OrmSequelize, PrimaryKey, SequelizeModel } from '@leyyo/orm-sequelize';
+
+@SequelizeModel('items')
+export class Item {
+  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('text') @Search('high') name!: string;
+  @Field('integer | undefined') shelfId?: number;
+  @Field('unknown | undefined') @BelongsTo(() => Shelf, { foreignKey: 'shelfId' }) shelf?: unknown;
+}
+
+// The connection's settings come from SQL_POSTGRES_* (a name adds itself: SQL_POSTGRES_REPORTS_*).
+OrmSequelize.create().configure('postgres').models(Item, Shelf).search().attach();
+```
+
+| Method                       | Required | What it takes                                                    |
+| ---------------------------- | -------- | ---------------------------------------------------------------- |
+| `.configure(type, options?)` | yes      | the type (`postgres`) and the options of its SQL driver, or none |
+| `.models(...)`               | yes      | classes with `@SequelizeModel`                                   |
+| `.define(hook)`              | no       | `(definition, cls) => definition`: changes what `define()` gets  |
+| `.native(options)`           | no       | Sequelize's own options (`logging`, `define`, ...)               |
+| `.search(engine?)`           | no       | the engine of `@leyyo/search` for pairs and search               |
+
+## From `@Field` to the attributes
+
+Texts are `TEXT` (`STRING(n)` with `@MaxLength`), a union of literals an `ENUM`, `INTEGER`,
+`DOUBLE`, `BIGINT`, `BOOLEAN`, `DATE`; arrays, maps, embedded classes, `object` and `unknown` are
+`JSON`. The validators' limits become Sequelize's validations (`len`, `min`, `max`, `is`, `isInt`);
+a field without `undefined` or `null` does not allow `null`. Timestamps are off unless
+`@SequelizeModel(table, { model: { timestamps: true } })` turns them on.
+
+| Decorator                                             | What it adds                                                                     |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `@SequelizeModel(table?, { name, model })`            | the model, with Sequelize's model options                                        |
+| `@PrimaryKey({ generated })`                          | the primary key; `increment` or `uuid`                                           |
+| `@Index({ isUnique, name })`                          | an index of a field; on the class with `fields`, a compound one                  |
+| `@BelongsTo`, `@HasOne`, `@HasMany`, `@BelongsToMany` | an association (`foreignKey`, `onDelete`, `through`); its `as` is the field name |
+| `@Attribute({ ... })`                                 | Sequelize's own options of the attribute; they win                               |
+
+## Use
+
+```ts
+@Injectable()
+export class ItemService {
+  @InjectSequelize() accessor db!: OrmSequelize;
+
+  find(id: number) {
+    return this.db.model(Item).findByPk(id, { include: 'shelf' });
+  }
+}
+```
+
+## Pairs and search
+
+`@InPair` and `@Search('high' | 'middle')` of `@leyyo/orm` work as in the other adapters: `pairs`,
+`pairsOf`, `search` and `reindex` on the instance. Saved and destroyed rows and the rows of
+`bulkCreate` are written into the index by hooks of the models; `update` and `destroy` by a
+condition (without `individualHooks`) give no rows and are not seen, `reindex` covers them.
+
+## Lifecycle and health
+
+`OrmSequelizeHost` defines the models, opens every connection at bootstrap and closes them at
+shutdown. With `@leyyo/app-infra` imported, every instance gets a non-critical health check,
+`orm-sequelize-<name>` (`SELECT 1`). Metrics are not measured yet.
+
+## Errors
+
+| Key                                  | When                                                |
+| ------------------------------------ | --------------------------------------------------- |
+| `leyyo.orm.sequelize.not-a-model`    | a class of `.models(...)` without `@SequelizeModel` |
+| `leyyo.orm.sequelize.no-primary-key` | a model class without `@PrimaryKey`                 |
+| `leyyo.orm.sequelize.no-models`      | `.models()` without a model                         |
+| `leyyo.orm.sequelize.unknown-model`  | `model(...)` of a class the instance does not have  |
+| `leyyo.orm.sequelize.unknown-type`   | `.configure(...)` with a type that is not supported |
+| `leyyo.orm.sequelize.missing-driver` | the type's SQL driver package is not installed      |
+| `leyyo.orm.not-resolved`             | `native` or `model(...)` before bootstrap           |
