@@ -12,8 +12,13 @@ import {
   type OrmSearchRef,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
-import { sqls, type SqlBase } from '@leyyo/sql';
+import { sqls, type SqlBase, type SqlServerOptions } from '@leyyo/sql';
+import { sqlKyselyTypes, type SqlKyselyType } from '@leyyo/sql-kysely';
+import type { SqlMssqlOptions } from '@leyyo/sql-mssql';
+import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
+import type { SqlSqliteOptions } from '@leyyo/sql-sqlite';
+import { measuredDialect } from './measured.ts';
 import {
   EntitySchema,
   MikroORM,
@@ -23,12 +28,14 @@ import {
   type Options,
 } from '@mikro-orm/core';
 import { PostgreSqlDriver } from '@mikro-orm/postgresql';
-import { PostgresDialect, type PostgresPool } from 'kysely';
 import { mikroormSchemas, type MikroormSchemaMetadata } from './entity-schema.ts';
 
 /** The database types a MikroORM instance runs on, with the options of their SQL driver. */
 export interface OrmMikroormTypes {
   postgres: SqlPostgresOptions;
+  mysql: SqlMysqlOptions;
+  mssql: SqlMssqlOptions;
+  sqlite: SqlSqliteOptions;
 }
 
 /** A database type of `OrmMikroormTypes`. */
@@ -73,32 +80,69 @@ interface OrmMikroormDriver {
   };
 }
 
-/** A database type: its SQL driver package and how MikroORM runs on a connection's pool. */
-interface OrmMikroormTypeEntry {
+/**
+ * A database type: its SQL driver package, MikroORM's driver class, and how MikroORM connects.
+ * `dialect` names the type of `@leyyo/sql-kysely` whose dialect runs on the leyyo driver's own
+ * client (shared or opened by the instance); `optionsFrom` gives MikroORM the driver's settings, for
+ * a type whose MikroORM driver takes no outside pool of the leyyo driver's library.
+ */
+type OrmMikroormTypeEntry = {
   readonly packageName: string;
   /** The FQN of the driver's config, read when `.configure(type)` has no options. */
   readonly config: string;
   readonly load: () => Promise<OrmMikroormDriver>;
-  readonly optionsOf: (database: SqlBase) => Partial<Options>;
-}
+  /** MikroORM's driver class. */
+  readonly driver: () => Promise<Options['driver']>;
+} & (
+  | { readonly dialect: SqlKyselyType; readonly optionsFrom?: never }
+  | { readonly optionsFrom: (settings: object) => Partial<Options>; readonly dialect?: never }
+);
 
 const TYPES: Readonly<Record<OrmMikroormType, OrmMikroormTypeEntry>> = {
   postgres: {
     packageName: '@leyyo/sql-postgres',
     config: 'leyyo.sql.postgres.SqlPostgresConfig',
     load: async () => (await import('@leyyo/sql-postgres')).SqlPostgres,
-    optionsOf: (database) => {
-      const pool = database.native as PostgresPool;
-      // MikroORM ends its dialect's pool on close; the pool stays the connection's.
-      const kept: PostgresPool = {
-        connect: () => pool.connect(),
-        end: () => Promise.resolve(),
-        options: pool.options,
-      };
+    driver: () => Promise.resolve(PostgreSqlDriver),
+    dialect: 'postgres',
+  },
+  mysql: {
+    packageName: '@leyyo/sql-mysql',
+    config: 'leyyo.sql.mysql.SqlMysqlConfig',
+    load: async () => (await import('@leyyo/sql-mysql')).SqlMysql,
+    driver: async () => (await import('@mikro-orm/mysql')).MySqlDriver,
+    dialect: 'mysql',
+  },
+  sqlite: {
+    packageName: '@leyyo/sql-sqlite',
+    config: 'leyyo.sql.sqlite.SqlSqliteConfig',
+    load: async () => (await import('@leyyo/sql-sqlite')).SqlSqlite,
+    // The driver of `@mikro-orm/sql` for any SQLite dialect; `@mikro-orm/sqlite` is better-sqlite3.
+    driver: async () => (await import('@mikro-orm/sql')).SqliteDriver,
+    dialect: 'sqlite',
+  },
+  mssql: {
+    packageName: '@leyyo/sql-mssql',
+    config: 'leyyo.sql.mssql.SqlMssqlConfig',
+    load: async () => (await import('@leyyo/sql-mssql')).SqlMssql,
+    driver: async () => (await import('@mikro-orm/mssql')).MsSqlDriver,
+    // MikroORM's SQL Server driver runs on tedious, not on the `mssql` pool of the leyyo driver.
+    optionsFrom: (settings) => {
+      const o = settings as SqlServerOptions;
       return {
-        driver: PostgreSqlDriver,
-        dbName: (database.$leyyo.options() as { database?: string }).database ?? '',
-        driverOptions: new PostgresDialect({ pool: kept }),
+        host: o.host,
+        ...(o.port === undefined ? {} : { port: o.port }),
+        user: o.user,
+        ...(o.password === undefined ? {} : { password: o.password }),
+        dbName: o.database,
+        ...(o.pool === undefined
+          ? {}
+          : {
+              pool: {
+                ...(o.pool.min === undefined ? {} : { min: o.pool.min }),
+                ...(o.pool.max === undefined ? {} : { max: o.pool.max }),
+              },
+            }),
       };
     },
   },
@@ -274,14 +318,32 @@ export class OrmMikroorm {
   }
 
   /**
-   * The SQL connection of the instance: its own, or the attached one it shares.
-   * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap.
+   * The SQL connection of the instance: its own, or the attached one it shares; not on a type whose
+   * MikroORM driver opens its own pool (`mssql`).
+   * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap,
+   * `leyyo.orm.mikroorm.own-pool` on a type whose MikroORM driver opens its own pool.
    */
   get database(): SqlBase {
     if (this._database === undefined) {
+      if (this._native !== undefined) {
+        throw new DeveloperError(
+          'leyyo.orm.mikroorm.own-pool',
+          'MikroORM opens a pool of its own on this type; there is no leyyo SQL connection',
+          { name: this.name, type: this.type },
+        );
+      }
       throw this._notResolved();
     }
     return this._database;
+  }
+
+  /** The health check: a ping of the SQL connection, or `SELECT 1` through MikroORM. */
+  async ping(): Promise<void> {
+    if (this._database !== undefined) {
+      await this._database.ping();
+      return;
+    }
+    await this.fork().getConnection().execute('SELECT 1');
   }
 
   /** Whether the instance opened its connection itself, instead of sharing an attached one. */
@@ -339,13 +401,39 @@ export class OrmMikroorm {
       .create(this.name)
       .configure(options ?? entry.config)
       .$leyyo.build();
-    const shared = ormShare.find(own, sqls.list(), { kind: 'mikroorm', name: this.name });
-    if (shared === undefined) {
-      await own.connect();
+    let connect: Partial<Options>;
+    if (entry.dialect === undefined) {
+      // Built only to read its settings; MikroORM opens the pool.
+      connect = entry.optionsFrom(own.$leyyo.options());
       this._isOwned = true;
+    } else {
+      const shared = ormShare.find(own, sqls.list(), { kind: 'mikroorm', name: this.name });
+      if (shared === undefined) {
+        await own.connect();
+        this._isOwned = true;
+      }
+      const database = shared ?? own;
+      this._database = database;
+      const dialect = sqlKyselyTypes.find(entry.dialect)?.dialectOf(database);
+      if (dialect === undefined) {
+        throw new DeveloperError(
+          'leyyo.orm.mikroorm.missing-dialect',
+          `No Kysely dialect of ${type}`,
+          {
+            name: this.name,
+            type,
+          },
+        );
+      }
+      connect = {
+        dbName:
+          (database.$leyyo.options() as { database?: string; file?: string }).database ??
+          (database.$leyyo.options() as { file?: string }).file ??
+          '',
+        // A factory: MikroORM merges an object given here and would lose the dialect's prototype.
+        driverOptions: () => measuredDialect(dialect, this.name),
+      };
     }
-    const database = shared ?? own;
-    this._database = database;
     const engine =
       this._given.search === undefined
         ? undefined
@@ -354,7 +442,8 @@ export class OrmMikroorm {
     const native = this._given.native;
     this._native = await MikroORM.init({
       ...native,
-      ...entry.optionsOf(database),
+      ...connect,
+      driver: await entry.driver(),
       entities: this._entities(),
       subscribers: [...(native.subscribers ?? []), ...subscribers],
     } as Options);

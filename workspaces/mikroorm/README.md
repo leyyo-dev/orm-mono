@@ -26,10 +26,24 @@ MikroORM with entities built from the `@Field`s of a DTO class, through MikroORM
 otherwise the instance opens one of its own. MikroORM reaches the pool through a Kysely
 `PostgresDialect`; its `close()` never ends a shared pool.
 
+## Database types
+
+| Type       | MikroORM driver                | Connection                                                              |
+| ---------- | ------------------------------ | ----------------------------------------------------------------------- |
+| `postgres` | `PostgreSqlDriver`             | the pool of `@leyyo/sql-postgres`, shared with an attached connection   |
+| `mysql`    | `MySqlDriver`                  | the pool of `@leyyo/sql-mysql`, shared with an attached connection      |
+| `sqlite`   | `SqliteDriver` (`node:sqlite`) | the database of `@leyyo/sql-sqlite`, shared with an attached connection |
+| `mssql`    | `MsSqlDriver`                  | a pool of its own (tedious), from the settings of `@leyyo/sql-mssql`    |
+
+The shared types run through the Kysely dialects of `@leyyo/sql-kysely`, which never end the leyyo
+driver's pool. SQL Server's MikroORM driver runs on tedious, not on the `mssql` pool of the leyyo
+driver, so it opens its own; `database` refuses there (`leyyo.orm.mikroorm.own-pool`). Oracle is
+not a type yet.
+
 ## Setup
 
 ```bash
-npm install @leyyo/core @leyyo/orm @leyyo/orm-mikroorm @leyyo/sql @leyyo/sql-postgres
+npm install @leyyo/core @leyyo/orm @leyyo/orm-mikroorm @leyyo/sql @leyyo/sql-kysely @leyyo/sql-postgres # or sql-mysql, sql-sqlite, sql-mssql
 ```
 
 MikroORM comes with this package; import it from here (`import { mikroorm } from
@@ -99,12 +113,17 @@ export class BookService {
 written into the index by a subscriber. `nativeUpdate` and `nativeDelete` carry no entity and are
 not seen; `reindex` covers them.
 
-## Lifecycle and health
+## Lifecycle, health and metrics
 
 `OrmMikroormHost` starts every instance at bootstrap and closes them at shutdown; a shared
 connection closes with its own lifecycle. With `@leyyo/app-infra` imported, an instance that owns
-its connection gets a non-critical health check, `orm-mikroorm-<name>`. Metrics are not measured
-yet.
+its connection gets a non-critical health check, `orm-mikroorm-<name>`. Every query of the shared
+types is measured on its Kysely connection, by its first keyword (never the query):
+
+| Metric                            | Type      | Labels                              |
+| --------------------------------- | --------- | ----------------------------------- |
+| `mikroorm_queries_total`          | counter   | `connection`, `statement`, `result` |
+| `mikroorm_query_duration_seconds` | histogram | `connection`, `statement`           |
 
 ## Errors
 

@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-mongoose",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "description": "Mongoose on a MongoDB store of the Leyyo document base, with schemas built from @Field",
   "keywords": [
     "leyyo",

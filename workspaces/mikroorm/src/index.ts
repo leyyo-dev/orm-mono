@@ -26,6 +26,7 @@ export {
 } from './entity-schema.ts';
 export { OrmMikroormHost } from './host.ts';
 export { InjectMikroorm } from './inject.ts';
+export { ormMikroormMetrics, type OrmMikroormMetrics, type OrmMikroormResult } from './metrics.ts';
 export {
   mikroorms,
   OrmMikroorm,

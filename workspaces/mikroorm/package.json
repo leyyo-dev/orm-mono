@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-mikroorm",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "description": "MikroORM with EntitySchema built from @Field, on a pool of a Leyyo SQL driver, shared when the parameters match",
   "keywords": [
     "leyyo",
@@ -61,7 +61,11 @@
     "@leyyo/orm": "^0.1.3",
     "@leyyo/sql": "^4.1.21",
     "@leyyo/sql-postgres": "^4.1.21",
-    "@leyyo/search": "^4.1.5"
+    "@leyyo/search": "^4.1.5",
+    "@leyyo/sql-mysql": "^4.1.21",
+    "@leyyo/sql-mssql": "^4.1.21",
+    "@leyyo/sql-sqlite": "^4.1.21",
+    "@leyyo/sql-kysely": "^4.1.21"
   },
   "devDependencies": {
     "@leyyo/app-infra": "^0.1.10",
@@ -70,7 +74,11 @@
     "@leyyo/rule-validator": "^4.1.25",
     "@leyyo/sql": "^4.1.21",
     "@leyyo/sql-postgres": "^4.1.21",
-    "@leyyo/search": "^4.1.5"
+    "@leyyo/search": "^4.1.5",
+    "@leyyo/sql-mysql": "^4.1.21",
+    "@leyyo/sql-mssql": "^4.1.21",
+    "@leyyo/sql-sqlite": "^4.1.21",
+    "@leyyo/sql-kysely": "^4.1.21"
   },
   "peerDependenciesMeta": {
     "@leyyo/app-infra": {
@@ -81,12 +89,24 @@
     },
     "@leyyo/search": {
       "optional": true
+    },
+    "@leyyo/sql-mysql": {
+      "optional": true
+    },
+    "@leyyo/sql-mssql": {
+      "optional": true
+    },
+    "@leyyo/sql-sqlite": {
+      "optional": true
     }
   },
   "dependencies": {
     "@leyyo/entity-types": "^4.1.53",
     "@mikro-orm/core": "~7.2.8",
     "@mikro-orm/postgresql": "~7.2.8",
-    "kysely": "~0.29.8"
+    "kysely": "~0.29.8",
+    "@mikro-orm/mysql": "~7.2.8",
+    "@mikro-orm/mssql": "~7.2.8",
+    "@mikro-orm/sql": "~7.2.8"
   }
 }

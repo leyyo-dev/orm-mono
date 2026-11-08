@@ -1,4 +1,5 @@
 import { Injectable, OnBootstrap, OnShutdown, packageGuard } from '@leyyo/core';
+import { ormMikroormMetrics } from './metrics.ts';
 import { mikroorms } from './mikroorm.ts';
 
 // Names of the health checks registered so far; a check is registered once per process.
@@ -8,7 +9,7 @@ const checked = new Set<string>();
  * Starts every MikroORM instance at bootstrap and closes them at shutdown. When the application
  * has imported `@leyyo/app-infra`, every instance that owns its connection gets a non-critical
  * health check, `orm-mikroorm-<name>`; a shared connection has the check of its SQL driver
- * already. Joins the application when the package is imported; never call it yourself.
+ * already, and `ormMikroormMetrics` measures the queries. Joins the application when the package is imported; never call it yourself.
  */
 @Injectable()
 export class OrmMikroormHost {
@@ -35,10 +36,11 @@ export class OrmMikroormHost {
       return;
     }
     const infra = await import('@leyyo/app-infra');
+    ormMikroormMetrics.attach(infra.metrics);
     for (const item of mikroorms.list()) {
       const name = `orm-mikroorm-${item.name}`;
       if (item.isOwned && !checked.has(name)) {
-        infra.health.register({ name, critical: false, check: () => item.database.ping() });
+        infra.health.register({ name, critical: false, check: () => item.ping() });
         checked.add(name);
       }
     }

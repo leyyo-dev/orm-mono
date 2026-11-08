@@ -4,7 +4,8 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 ## `@leyyo/orm-mikroorm`
 
-- **Metrics** and **other databases** (MySQL, SQLite: a Kysely dialect over the leyyo driver's pool).
+- **SQL Server metrics** (its pool is MikroORM's own) and **Oracle** (MikroORM's Oracle
+  connection sets the session schema itself).
 
 ## `@leyyo/orm-drizzle`
 
