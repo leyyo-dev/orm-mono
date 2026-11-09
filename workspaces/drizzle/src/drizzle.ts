@@ -167,7 +167,7 @@ export const drizzles: OrmPool<OrmDrizzle> = createOrmPool<OrmDrizzle>('drizzle'
 /**
  * The setup of a Drizzle instance: `.configure(type, options?)` and `.schema(...)` (required),
  * `.native(...)`, `.listings(...)` and `.search(...)` (optional), `.attach()`. Each method is
- * called at most once; a setup is attached once, and one never attached stops the start.
+ * called at most once; a setup is attached once, and one left without `.attach()` is attached at the start.
  */
 export class OrmDrizzleSetup<
   S extends OrmDrizzleSchema = OrmDrizzleSchema,

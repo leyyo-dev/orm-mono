@@ -168,7 +168,7 @@ export const mikroorms: OrmPool<OrmMikroorm> = createOrmPool<OrmMikroorm>('mikro
 /**
  * The setup of a MikroORM instance: `.configure(type, options?)` and `.entities(...)` (required),
  * `.schema(...)`, `.native(...)` and `.search(...)` (optional), `.attach()`. Each method is called
- * at most once; a setup is attached once, and one never attached stops the start.
+ * at most once; a setup is attached once, and one left without `.attach()` is attached at the start.
  */
 export class OrmMikroormSetup extends OrmSetup<OrmMikroorm> {
   private _given:

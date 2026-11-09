@@ -203,7 +203,7 @@ export const prismas: OrmPool<OrmPrisma> = createOrmPool<OrmPrisma>('prisma');
 /**
  * The setup of a Prisma instance: `.configure(type, options?)` and `.client(PrismaClient)`
  * (required), `.native(...)` (optional), `.attach()`. Each method is called at most once; a setup
- * is attached once, and one never attached stops the start.
+ * is attached once, and one left without `.attach()` is attached at the start.
  */
 export class OrmPrismaSetup<
   C extends OrmPrismaClientLike = OrmPrismaClientLike,

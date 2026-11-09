@@ -218,7 +218,7 @@ export const typeorms: OrmPool<OrmTypeorm> = createOrmPool<OrmTypeorm>('typeorm'
 /**
  * The setup of a TypeORM instance: `.configure(type, options?)` and `.entities(...)` (required),
  * `.schema(...)` and `.native(...)` (optional), `.attach()`. Each method is called at most once;
- * a setup is attached once, and one never attached stops the start.
+ * a setup is attached once, and one left without `.attach()` is attached at the start.
  */
 export class OrmTypeormSetup extends OrmSetup<OrmTypeorm> {
   private _given:

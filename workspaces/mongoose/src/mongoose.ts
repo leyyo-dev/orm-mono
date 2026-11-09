@@ -79,7 +79,7 @@ type MongooseRow = Record<string, unknown> & { readonly id: string };
 /**
  * The setup of a Mongoose instance: `.configure(options?)` and `.models(...)` (required),
  * `.schema(...)` (optional), `.attach()`. Each method is called at most once; a setup is attached
- * once, and one never attached stops the start.
+ * once, and one left without `.attach()` is attached at the start.
  */
 export class OrmMongooseSetup extends OrmSetup<OrmMongoose> {
   private _options: DocumentMongodbOptions | null | undefined;

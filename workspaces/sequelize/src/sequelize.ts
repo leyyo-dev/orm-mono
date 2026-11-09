@@ -201,7 +201,7 @@ export const sequelizes: OrmPool<OrmSequelize> = createOrmPool<OrmSequelize>('se
 /**
  * The setup of a Sequelize instance: `.configure(type, options?)` and `.models(...)` (required),
  * `.define(...)`, `.native(...)` and `.search(...)` (optional), `.attach()`. Each method is called
- * at most once; a setup is attached once, and one never attached stops the start.
+ * at most once; a setup is attached once, and one left without `.attach()` is attached at the start.
  */
 export class OrmSequelizeSetup extends OrmSetup<OrmSequelize> {
   private _given:
