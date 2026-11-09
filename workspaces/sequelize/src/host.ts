@@ -16,7 +16,7 @@ const checked = new Set<string>();
 export class OrmSequelizeHost {
   /**
    * Opens every attached instance; one that fails stops the start.
-   * @throws {DeveloperError} `leyyo.orm.not-attached`, `leyyo.orm.sequelize.missing-driver`, and
+   * @throws {DeveloperError} `leyyo.orm.sequelize.missing-driver`, and
    * the errors of the driver's config and of Sequelize's connect.
    */
   @OnBootstrap()

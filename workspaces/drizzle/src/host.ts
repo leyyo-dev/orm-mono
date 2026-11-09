@@ -14,7 +14,7 @@ const checked = new Set<string>();
 export class OrmDrizzleHost {
   /**
    * Opens or shares the connection of every attached instance; one that fails stops the start.
-   * @throws {DeveloperError} `leyyo.orm.not-attached`, `leyyo.orm.drizzle.missing-driver`,
+   * @throws {DeveloperError} `leyyo.orm.drizzle.missing-driver`,
    * `leyyo.orm.ambiguous-share`, and the errors of the driver's config and of its connect.
    */
   @OnBootstrap()

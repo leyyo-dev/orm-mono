@@ -15,7 +15,7 @@ const checked = new Set<string>();
 export class OrmMikroormHost {
   /**
    * Starts every attached instance; one that fails stops the start.
-   * @throws {DeveloperError} `leyyo.orm.not-attached`, `leyyo.orm.mikroorm.missing-driver`,
+   * @throws {DeveloperError} `leyyo.orm.mikroorm.missing-driver`,
    * `leyyo.orm.ambiguous-share`, and the errors of the driver's config and of MikroORM's start.
    */
   @OnBootstrap()

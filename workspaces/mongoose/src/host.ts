@@ -15,7 +15,7 @@ const checked = new Set<string>();
 export class OrmMongooseHost {
   /**
    * Opens or shares the store of every attached instance; one that fails stops the start.
-   * @throws {DeveloperError} `leyyo.orm.not-attached`, `leyyo.orm.mongoose.missing-driver`,
+   * @throws {DeveloperError} `leyyo.orm.mongoose.missing-driver`,
    * `leyyo.orm.ambiguous-share`, and the errors of the store's config and connect.
    */
   @OnBootstrap()

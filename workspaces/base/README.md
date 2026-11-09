@@ -21,7 +21,7 @@ an adapter (`@leyyo/orm-prisma`, ...), which builds on it.
 - `OrmSetup<T>`: the base of every adapter's setup. Each setup method is called once
   (`leyyo.orm.repeated-option`), required ones are checked at `.attach()`
   (`leyyo.orm.missing-options`), a setup is attached once (`leyyo.orm.attached`), and a setup
-  never attached stops the start (`leyyo.orm.not-attached`).
+  never attached is attached at the start.
 
 - `ormShare.find(own, attached, { kind, name })`: the attached connection of a leyyo data source
   (`sqls`, `documents`) with the same driver and parameters as a connection the adapter built,
