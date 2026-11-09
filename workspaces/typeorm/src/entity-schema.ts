@@ -175,7 +175,11 @@ class TypeormSchemaBuilderImpl implements TypeormSchemaBuilder {
       throw new DeveloperError(
         'leyyo.orm.typeorm.no-primary-key',
         `${cls.name} needs a field with @PrimaryKey`,
-        { owner: cls.name },
+        {
+          owner: cls.name,
+          hint: 'Every entity needs a primary key, so its rows can be found, updated and related by id.',
+          fix: "Mark the id field: @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number; (or generated: 'uuid', or none).",
+        },
       );
     }
     return field.name;
@@ -190,7 +194,11 @@ class TypeormSchemaBuilderImpl implements TypeormSchemaBuilder {
       throw new DeveloperError(
         'leyyo.orm.typeorm.not-an-entity',
         `${cls.name} needs @TypeormEntity to be a TypeORM entity`,
-        { owner: cls.name },
+        {
+          owner: cls.name,
+          hint: 'A TypeORM entity is built from a class marked with @TypeormEntity, which carries its table and name.',
+          fix: `Mark the class: @TypeormEntity('${snakeOf(cls.name)}') class ${cls.name} { ... }, or remove it from .entities(...).`,
+        },
       );
     }
     const columns: Record<string, EntitySchemaColumnOptions> = {};
@@ -215,7 +223,11 @@ class TypeormSchemaBuilderImpl implements TypeormSchemaBuilder {
       throw new DeveloperError(
         'leyyo.orm.typeorm.no-primary-key',
         `${cls.name} needs a field with @PrimaryKey`,
-        { owner: cls.name },
+        {
+          owner: cls.name,
+          hint: 'Every entity needs a primary key, so its rows can be found, updated and related by id.',
+          fix: "Mark the id field: @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number; (or generated: 'uuid', or none).",
+        },
       );
     }
     for (const index of typeormMeta.indexes(cls)) {

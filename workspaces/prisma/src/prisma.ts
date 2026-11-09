@@ -233,10 +233,12 @@ export class OrmPrismaSetup<
     if (entry === undefined) {
       throw new DeveloperError(
         'leyyo.orm.prisma.unknown-type',
-        'No Prisma database type of this name',
+        `No Prisma database type "${type}"; known: ${Object.keys(TYPES).join(', ')}`,
         {
           type,
           known: Object.keys(TYPES),
+          hint: 'Each type maps to a SQL driver of leyyo and a Prisma driver adapter; only the listed types have one.',
+          fix: `Use one of the known types: OrmPrisma.create().configure('${Object.keys(TYPES)[0] ?? 'postgres'}').client(PrismaClient).`,
         },
       );
     }
@@ -294,8 +296,12 @@ export class OrmPrismaSetup<
     if ('adapter' in options) {
       throw new DeveloperError(
         'leyyo.orm.prisma.reserved-option',
-        'The driver adapter of a Prisma instance comes from its SQL connection',
-        { option: 'adapter' },
+        `The driver adapter of the Prisma instance "${this.name}" comes from its SQL connection`,
+        {
+          option: 'adapter',
+          hint: "The instance builds Prisma's driver adapter itself from its type's SQL connection; a second adapter would bypass it.",
+          fix: 'Remove adapter from .native(...); choose the database with .configure(type, options) instead.',
+        },
       );
     }
     this._native = options;
@@ -374,14 +380,24 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
       if (this._settings !== undefined) {
         throw new DeveloperError(
           'leyyo.orm.prisma.own-pool',
-          'Prisma opens a pool of its own on this type; there is no leyyo SQL connection',
-          { name: this.name, type: this.type },
+          `Prisma opens a pool of its own on the type ${this.type} of "${this.name}"; there is no leyyo SQL connection`,
+          {
+            name: this.name,
+            type: this.type,
+            hint: "Only on postgres does Prisma's adapter run on the leyyo driver's pool; on the other types it opens its own, so database has nothing to give.",
+            fix: 'Run queries through native (the Prisma client), e.g. native.$queryRaw`SELECT 1`, or use the postgres type.',
+          },
         );
       }
       throw new DeveloperError(
         'leyyo.orm.not-resolved',
-        'The connection of an instance is known once the application starts',
-        { kind: 'prisma', name: this.name },
+        `The connection of the Prisma instance "${this.name}" is known once the application starts`,
+        {
+          kind: 'prisma',
+          name: this.name,
+          hint: 'OrmPrismaHost opens or shares the connection at bootstrap; before it, database and native have nothing to give.',
+          fix: 'Read database or native in a method that runs after bootstrap (a request handler, a lifecycle hook), not in a constructor or at import.',
+        },
       );
     }
     return this._database;
@@ -489,6 +505,8 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
           type,
           packageName: entry.packageName,
           reason: e instanceof Error ? e.message : String(e),
+          hint: 'The instance takes its connection settings or pool from the SQL driver of its type, an optional peer installed by the application.',
+          fix: `npm install ${entry.packageName}, or configure the instance with a type whose driver is installed.`,
         },
       );
     }
@@ -527,8 +545,14 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
       if (spec === undefined) {
         throw new DeveloperError(
           'leyyo.orm.prisma.unknown-listing',
-          `${model} has no listing; give it with .listings(...)`,
-          { name: this.name, model, known: Object.keys(this._listingsGiven.listings) },
+          `The model ${model} of the Prisma instance "${this.name}" has no listing; give it with .listings(...)`,
+          {
+            name: this.name,
+            model,
+            known: Object.keys(this._listingsGiven.listings),
+            hint: 'Prisma models carry no pair or search metadata, so only the models given in .listings(...) have pairs and search.',
+            fix: `Add the model to the setup, keyed by its property on the client: .listings({ ${model}: { pair: { name: 'title' }, search: { title: 'high' } } }).`,
+          },
         );
       }
       const idField = spec.id ?? 'id';
@@ -639,8 +663,13 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
     if (this._settings === undefined) {
       throw new DeveloperError(
         'leyyo.orm.not-resolved',
-        'The connection of an instance is known once the application starts',
-        { kind: 'prisma', name: this.name },
+        `The connection of the Prisma instance "${this.name}" is known once the application starts`,
+        {
+          kind: 'prisma',
+          name: this.name,
+          hint: 'OrmPrismaHost opens or shares the connection at bootstrap; before it, database and native have nothing to give.',
+          fix: 'Read database or native in a method that runs after bootstrap (a request handler, a lifecycle hook), not in a constructor or at import.',
+        },
       );
     }
     return this._settings;
@@ -656,8 +685,13 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
     if (delegate === undefined || delegate === null) {
       throw new DeveloperError(
         'leyyo.orm.prisma.unknown-model',
-        `${model} is not a model of the Prisma client`,
-        { name: this.name, model },
+        `${model} is not a model of the Prisma client of "${this.name}"`,
+        {
+          name: this.name,
+          model,
+          hint: 'The keys of .listings(...) are the model properties of the generated client (prisma.note for model Note), in camelCase.',
+          fix: `Use the property of the model on the client as the key in .listings(...), or run prisma generate after adding the model ${model} to the schema.`,
+        },
       );
     }
     return delegate as PrismaDelegate;

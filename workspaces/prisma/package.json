@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-prisma",
-  "version": "0.1.24",
+  "version": "0.1.25",
   "description": "Prisma on a SQL connection of the Leyyo SQL base, shared with an attached one when the parameters match",
   "keywords": [
     "leyyo",
@@ -56,27 +56,27 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^4.1.109",
+    "@leyyo/core": "^4.1.127",
     "@leyyo/orm": "^0.1.0",
-    "@leyyo/sql": "^4.1.21",
-    "@leyyo/sql-postgres": "^4.1.21",
-    "@leyyo/app-infra": "^0.1.10",
-    "@leyyo/search": "^4.1.5",
-    "@leyyo/sql-mysql": "^4.1.21",
-    "@leyyo/sql-mssql": "^4.1.21",
-    "@leyyo/sql-sqlite": "^4.1.21"
+    "@leyyo/sql": "^4.1.23",
+    "@leyyo/sql-postgres": "^4.1.23",
+    "@leyyo/app-infra": "^0.1.14",
+    "@leyyo/search": "^4.1.7",
+    "@leyyo/sql-mysql": "^4.1.23",
+    "@leyyo/sql-mssql": "^4.1.23",
+    "@leyyo/sql-sqlite": "^4.1.23"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.109",
+    "@leyyo/core": "^4.1.127",
     "@leyyo/orm": "*",
-    "@leyyo/sql": "^4.1.21",
-    "@leyyo/sql-postgres": "^4.1.21",
+    "@leyyo/sql": "^4.1.23",
+    "@leyyo/sql-postgres": "^4.1.23",
     "prisma": "7.10.1",
-    "@leyyo/app-infra": "^0.1.10",
-    "@leyyo/search": "^4.1.5",
-    "@leyyo/sql-mysql": "^4.1.21",
-    "@leyyo/sql-mssql": "^4.1.21",
-    "@leyyo/sql-sqlite": "^4.1.21"
+    "@leyyo/app-infra": "^0.1.14",
+    "@leyyo/search": "^4.1.7",
+    "@leyyo/sql-mysql": "^4.1.23",
+    "@leyyo/sql-mssql": "^4.1.23",
+    "@leyyo/sql-sqlite": "^4.1.23"
   },
   "peerDependenciesMeta": {
     "@leyyo/sql-postgres": {
@@ -101,7 +101,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
-    "@leyyo/entity-types": "^4.1.53",
+    "@leyyo/entity-types": "^4.1.58",
     "@prisma/adapter-mariadb": "7.10.1",
     "@prisma/adapter-mssql": "7.10.1",
     "@prisma/adapter-better-sqlite3": "7.10.1"

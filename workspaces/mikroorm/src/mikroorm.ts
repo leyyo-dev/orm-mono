@@ -197,8 +197,13 @@ export class OrmMikroormSetup extends OrmSetup<OrmMikroorm> {
     if (entry === undefined) {
       throw new DeveloperError(
         'leyyo.orm.mikroorm.unknown-type',
-        'No MikroORM database type of this name',
-        { type, known: Object.keys(TYPES) },
+        `No MikroORM database type "${type}"; known: ${Object.keys(TYPES).join(', ')}`,
+        {
+          type,
+          known: Object.keys(TYPES),
+          hint: 'Each type maps to a SQL driver of leyyo and a MikroORM driver; only the listed types have one.',
+          fix: `Use one of the known types: OrmMikroorm.create().configure('${Object.keys(TYPES)[0] ?? 'postgres'}').entities(...).`,
+        },
       );
     }
     this._given = { type, entry, options };
@@ -214,9 +219,15 @@ export class OrmMikroormSetup extends OrmSetup<OrmMikroorm> {
     this.assertOpen();
     this.assertOnce(this._entities, 'entities');
     if (entities.length === 0) {
-      throw new DeveloperError('leyyo.orm.mikroorm.no-entities', '.entities(...) needs an entity', {
-        name: this.name,
-      });
+      throw new DeveloperError(
+        'leyyo.orm.mikroorm.no-entities',
+        `.entities(...) of the MikroORM setup "${this.name}" needs an entity`,
+        {
+          name: this.name,
+          hint: 'MikroORM starts only with its entities; an empty list leaves it without metadata.',
+          fix: 'Pass the entity classes (with @MikroormEntity) or EntitySchemas: .entities(Book, Author).',
+        },
+      );
     }
     this._entities = entities;
     return this;
@@ -327,8 +338,13 @@ export class OrmMikroorm {
       if (this._native !== undefined) {
         throw new DeveloperError(
           'leyyo.orm.mikroorm.own-pool',
-          'MikroORM opens a pool of its own on this type; there is no leyyo SQL connection',
-          { name: this.name, type: this.type },
+          `MikroORM opens a pool of its own on the type ${this.type} of "${this.name}"; there is no leyyo SQL connection`,
+          {
+            name: this.name,
+            type: this.type,
+            hint: "On this type MikroORM's driver opens its own pool, not one of the leyyo SQL driver, so database has nothing to give.",
+            fix: 'Run queries through native (the MikroORM instance, e.g. native.em.fork()), or use a type that shares the leyyo connection (postgres, mysql, sqlite).',
+          },
         );
       }
       throw this._notResolved();
@@ -393,6 +409,8 @@ export class OrmMikroorm {
           type,
           packageName: entry.packageName,
           reason: e instanceof Error ? e.message : String(e),
+          hint: 'The instance opens or shares its connection through the SQL driver of its type, an optional peer installed by the application.',
+          fix: `npm install ${entry.packageName}, or configure the instance with a type whose driver is installed.`,
         },
       );
     }
@@ -417,10 +435,12 @@ export class OrmMikroorm {
       if (dialect === undefined) {
         throw new DeveloperError(
           'leyyo.orm.mikroorm.missing-dialect',
-          `No Kysely dialect of ${type}`,
+          `No Kysely dialect of ${type} for the MikroORM instance "${this.name}"`,
           {
             name: this.name,
             type,
+            hint: 'Each shared type runs on a dialect that @leyyo/sql-kysely registers itself; an application cannot remove it.',
+            fix: 'Raise @leyyo/sql-kysely to the latest version (leyyo update); if it persists, this is a bug of leyyo; report it with the stack.',
           },
         );
       }
@@ -471,8 +491,13 @@ export class OrmMikroorm {
       if (!this._given.entities.includes(cls)) {
         throw new DeveloperError(
           'leyyo.orm.mikroorm.unknown-entity',
-          `${cls.name} is not an entity of this MikroORM instance`,
-          { name: this.name, entity: cls.name },
+          `${cls.name} is not an entity of the MikroORM instance "${this.name}"`,
+          {
+            name: this.name,
+            entity: cls.name,
+            hint: 'An instance lists and searches only the entity classes given to its .entities(...).',
+            fix: `Add ${cls.name} to .entities(...) of the "${this.name}" setup, or use the instance that has it: mikroorms.get('other-name').`,
+          },
         );
       }
       const key = mikroormSchemas.primaryOf(cls);
@@ -580,8 +605,13 @@ export class OrmMikroorm {
   private _notResolved(): DeveloperError {
     return new DeveloperError(
       'leyyo.orm.not-resolved',
-      'The connection of an instance is known once the application starts',
-      { kind: 'mikroorm', name: this.name },
+      `The connection of the MikroORM instance "${this.name}" is known once the application starts`,
+      {
+        kind: 'mikroorm',
+        name: this.name,
+        hint: 'OrmMikroormHost opens or shares the connection at bootstrap; before it, database and native have nothing to give.',
+        fix: 'Read database or native in a method that runs after bootstrap (a request handler, a lifecycle hook), not in a constructor or at import.',
+      },
     );
   }
 }

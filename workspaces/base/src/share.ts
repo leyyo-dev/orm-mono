@@ -50,8 +50,13 @@ class OrmShareImpl implements OrmShare {
     if (matches.length > 1) {
       throw new DeveloperError(
         'leyyo.orm.ambiguous-share',
-        'Several connections have the parameters of this instance',
-        { ...context, connections: matches.map((i) => i.name) },
+        `Several connections have the parameters of the ${context.kind} instance "${context.name}": ${matches.map((i) => i.name).join(', ')}`,
+        {
+          ...context,
+          connections: matches.map((i) => i.name),
+          hint: 'An instance shares the one attached connection with its driver and parameters; with several it cannot tell which one is meant.',
+          fix: 'Attach one connection with these parameters (one name is enough for all users), or give the instance options that differ from them.',
+        },
       );
     }
     const [shared] = matches;

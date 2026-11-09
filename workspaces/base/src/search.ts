@@ -26,10 +26,12 @@ class OrmSearchEnginesImpl implements OrmSearchEngines {
     } catch (e) {
       throw new DeveloperError(
         'leyyo.orm.missing-search',
-        'Search needs @leyyo/search; install it',
+        `The search engine "${ref}" needs @leyyo/search; install it`,
         {
           engine: ref,
           reason: e instanceof Error ? e.message : String(e),
+          hint: '.search(...) with an engine name reads it from searches of @leyyo/search, an optional peer that must be installed for it.',
+          fix: 'Install @leyyo/search and one of its drivers (npm install @leyyo/search), attach the engine under this name, or drop .search(...) from the setup.',
         },
       );
     }

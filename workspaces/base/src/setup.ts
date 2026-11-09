@@ -29,8 +29,13 @@ export abstract class OrmSetup<T extends OrmItem> {
     if (this._isUsed) {
       throw new DeveloperError(
         'leyyo.orm.attached',
-        'This setup is already attached; create a new one',
-        { kind: this._pool.kind, name: this.name },
+        `The ${this._pool.kind} setup "${this.name}" is already attached; create a new one`,
+        {
+          kind: this._pool.kind,
+          name: this.name,
+          hint: 'A setup creates one instance at attach(); after it, its options and attach() no longer reach anything.',
+          fix: `Call every setup method before .attach(), and start a new setup for another instance: ${this._className()}.create('other-name').`,
+        },
       );
     }
   }
@@ -43,8 +48,14 @@ export abstract class OrmSetup<T extends OrmItem> {
     if (value !== undefined) {
       throw new DeveloperError(
         'leyyo.orm.repeated-option',
-        `.${method}() can be called once on a setup`,
-        { kind: this._pool.kind, name: this.name, method },
+        `.${method}() can be called once on the ${this._pool.kind} setup "${this.name}"`,
+        {
+          kind: this._pool.kind,
+          name: this.name,
+          method,
+          hint: 'Each setup method sets one group of options; a second call would silently replace the first.',
+          fix: `Pass all of it in one .${method}(...) call; for another instance, start a new setup: ${this._className()}.create('other-name').`,
+        },
       );
     }
   }
@@ -57,11 +68,23 @@ export abstract class OrmSetup<T extends OrmItem> {
     if (value === undefined) {
       throw new DeveloperError(
         'leyyo.orm.missing-options',
-        `A setup needs .${method}(...) before .attach()`,
-        { kind: this._pool.kind, name: this.name, method },
+        `The ${this._pool.kind} setup "${this.name}" needs .${method}(...) before .attach()`,
+        {
+          kind: this._pool.kind,
+          name: this.name,
+          method,
+          hint: `.${method}(...) is required: the instance cannot be built without it (see the setup table of the adapter's README).`,
+          fix: `Add it to the setup: ${this._className()}.create(${this.name === ORM_DEFAULT_NAME ? '' : `'${this.name}'`}).${method}(...); a setup left without .attach() is attached at bootstrap.`,
+        },
       );
     }
     return value;
+  }
+
+  /** The adapter's class, for the fixes of the errors: `prisma` -> `OrmPrisma`. */
+  private _className(): string {
+    const kind = this._pool.kind;
+    return `Orm${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
   }
 
   /**

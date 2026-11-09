@@ -246,7 +246,11 @@ class DrizzleTableBuilderImpl implements DrizzleTableBuilder {
       throw new DeveloperError(
         'leyyo.orm.drizzle.not-a-table',
         `${cls.name} needs @DrizzleTable to be a Drizzle table`,
-        { owner: cls.name },
+        {
+          owner: cls.name,
+          hint: 'drizzleTables.of(...) builds tables only from classes marked with @DrizzleTable, which carries the table name.',
+          fix: `Mark the class: @DrizzleTable('${snakeOf(cls.name)}') class ${cls.name} { ... }, or pass a class that has it.`,
+        },
       );
     }
     const dialect = DIALECTS[type];
@@ -277,7 +281,11 @@ class DrizzleTableBuilderImpl implements DrizzleTableBuilder {
       throw new DeveloperError(
         'leyyo.orm.drizzle.no-primary-key',
         `${cls.name} needs a field with @PrimaryKey`,
-        { owner: cls.name },
+        {
+          owner: cls.name,
+          hint: 'Every table needs a primary key, so the rows can be found, updated and listed by id.',
+          fix: "Mark the id field: @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number; (or generated: 'uuid', or none).",
+        },
       );
     }
     const indexes: { fields: readonly string[]; isUnique: boolean; name?: string }[] = [];

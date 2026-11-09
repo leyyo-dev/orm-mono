@@ -202,10 +202,12 @@ export class OrmDrizzleSetup<
     if (entry === undefined) {
       throw new DeveloperError(
         'leyyo.orm.drizzle.unknown-type',
-        'No Drizzle database type of this name',
+        `No Drizzle database type "${type}"; known: ${Object.keys(TYPES).join(', ')}`,
         {
           type,
           known: Object.keys(TYPES),
+          hint: 'Each type maps to a SQL driver of leyyo and a Drizzle dialect; only the listed types have one.',
+          fix: `Use one of the known types: OrmDrizzle.create().configure('${Object.keys(TYPES)[0] ?? 'postgres'}').schema(schema).`,
         },
       );
     }
@@ -369,6 +371,8 @@ export class OrmDrizzle<
           type,
           packageName: entry.packageName,
           reason: e instanceof Error ? e.message : String(e),
+          hint: 'The instance opens or shares its connection through the SQL driver of its type, an optional peer installed by the application.',
+          fix: `npm install ${entry.packageName}, or configure the instance with a type whose driver is installed.`,
         },
       );
     }
@@ -412,8 +416,14 @@ export class OrmDrizzle<
       if (spec === undefined) {
         throw new DeveloperError(
           'leyyo.orm.drizzle.unknown-listing',
-          `${key} has no listing; give it with .listings(...)`,
-          { name: this.name, table: key, known: Object.keys(this._given.listings) },
+          `The table ${key} of the Drizzle instance "${this.name}" has no listing; give it with .listings(...)`,
+          {
+            name: this.name,
+            table: key,
+            known: Object.keys(this._given.listings),
+            hint: 'Drizzle tables carry no pair or search metadata, so only the tables given in .listings(...) have pairs and search.',
+            fix: `Add the table to the setup: .listings({ ${key}: { pair: { name: 'title' }, search: { title: 'high' } } }), or use one of the listed tables.`,
+          },
         );
       }
       const table = this._table(key);
@@ -422,11 +432,13 @@ export class OrmDrizzle<
       if (column === undefined) {
         throw new DeveloperError(
           'leyyo.orm.drizzle.unknown-table',
-          `${key} has no column ${idField}`,
+          `The table ${key} of the Drizzle instance "${this.name}" has no column ${idField}`,
           {
             name: this.name,
             table: key,
             column: idField,
+            hint: 'A listing reads rows by their id column: id by default, or the one its id option names.',
+            fix: `Name the id column of ${key} in .listings({ ${key}: { id: 'noteId', ... } }), using the key of the column in the table.`,
           },
         );
       }
@@ -500,10 +512,12 @@ export class OrmDrizzle<
     if (table === undefined || table === null || typeof table !== 'object') {
       throw new DeveloperError(
         'leyyo.orm.drizzle.unknown-table',
-        `${key} is not a table of the schema`,
+        `${key} is not a table of the schema of the Drizzle instance "${this.name}"`,
         {
           name: this.name,
           table: key,
+          hint: 'The keys of .listings(...) and of the listing calls are the names of the tables in the object given to .schema(...).',
+          fix: `Add the table to .schema({ ${key}, ... }), or use the key the table has there.`,
         },
       );
     }
@@ -513,8 +527,13 @@ export class OrmDrizzle<
   private _notResolved(): DeveloperError {
     return new DeveloperError(
       'leyyo.orm.not-resolved',
-      'The connection of an instance is known once the application starts',
-      { kind: 'drizzle', name: this.name },
+      `The connection of the Drizzle instance "${this.name}" is known once the application starts`,
+      {
+        kind: 'drizzle',
+        name: this.name,
+        hint: 'OrmDrizzleHost opens or shares the connection at bootstrap; before it, database and native have nothing to give.',
+        fix: 'Read database or native in a method that runs after bootstrap (a request handler, a lifecycle hook), not in a constructor or at import.',
+      },
     );
   }
 }

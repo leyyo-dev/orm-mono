@@ -40,7 +40,11 @@ class MongooseSchemaBuilderImpl implements MongooseSchemaBuilder {
       throw new DeveloperError(
         'leyyo.orm.mongoose.not-a-model',
         `${cls.name} needs @MongooseModel to be a Mongoose model`,
-        { owner: cls.name },
+        {
+          owner: cls.name,
+          hint: 'A Mongoose model is built from a class marked with @MongooseModel, which carries its collection and name.',
+          fix: `Mark the class: @MongooseModel() class ${cls.name} { ... }, or remove it from .models(...).`,
+        },
       );
     }
     const schema = new Schema(this._definition(cls), {

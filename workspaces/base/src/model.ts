@@ -89,6 +89,8 @@ class OrmModelReaderImpl implements OrmModelReader {
     if (specs.length === 0) {
       throw new DeveloperError('leyyo.orm.no-fields', `${cls.name} has no @Field`, {
         owner: cls.name,
+        hint: 'The adapters build their schemas from the @Field properties of a DTO class; a class without them has no columns.',
+        fix: `Mark the properties of ${cls.name} with @Field: @Field('text') title!: string; or pass the class that carries them.`,
       });
     }
     return specs.map((spec) => this._field(cls, spec));

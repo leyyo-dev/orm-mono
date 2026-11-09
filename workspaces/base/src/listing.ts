@@ -145,7 +145,13 @@ export class OrmListing<R extends object> {
           throw new DeveloperError(
             'leyyo.orm.search-type',
             `${model.name}.${name}: only text, keyword and number search fields hold arrays`,
-            { model: model.name, field: name, type },
+            {
+              model: model.name,
+              field: name,
+              type,
+              hint: 'The search engines index arrays of text, keyword and number values only; boolean and date fields hold one value.',
+              fix: `Give ${name} the type 'text', 'keyword' or 'number' with isArray: true, or leave isArray out for a single ${type} value.`,
+            },
           );
         }
         specs.set(name, spec.isArray === true ? { type, isArray: true } : { type });
@@ -346,7 +352,11 @@ export class OrmListing<R extends object> {
       throw new DeveloperError(
         'leyyo.orm.no-search',
         `${this.name} has no search index; mark its fields with @Search and give the adapter .search(...)`,
-        { model: this.name },
+        {
+          model: this.name,
+          hint: 'Pair queries, search and reindex run on an engine of @leyyo/search, and need search fields and an engine for the model.',
+          fix: "Mark fields with @Search('high' | 'middle') (or give search: { ... } in .listings(...)), and add .search() or .search('engine-name') to the setup.",
+        },
       );
     }
     return { engine: this._engine, index: this.index };
@@ -394,7 +404,13 @@ export class OrmListing<R extends object> {
       throw new DeveloperError(
         'leyyo.orm.search-type',
         `${this.name}.${field.name} has a type no search field holds; name one with @Search(level, { type })`,
-        { model: this.name, field: field.name, kind: field.kind },
+        {
+          model: this.name,
+          field: field.name,
+          kind: field.kind,
+          hint: 'A search field is text, keyword, number, boolean or date; arrays only of text, keyword or number, and a map or embedded value is none.',
+          fix: `Name the type: @Search('middle', { type: 'keyword' }) on ${field.name}, or remove @Search from it.`,
+        },
       );
     }
     return isArray ? { type, isArray: true } : { type };

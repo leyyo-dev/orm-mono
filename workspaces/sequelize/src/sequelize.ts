@@ -231,8 +231,13 @@ export class OrmSequelizeSetup extends OrmSetup<OrmSequelize> {
     if (entry === undefined) {
       throw new DeveloperError(
         'leyyo.orm.sequelize.unknown-type',
-        'No Sequelize database type of this name',
-        { type, known: Object.keys(TYPES) },
+        `No Sequelize database type "${type}"; known: ${Object.keys(TYPES).join(', ')}`,
+        {
+          type,
+          known: Object.keys(TYPES),
+          hint: 'Each type maps to a SQL driver of leyyo and a Sequelize dialect; only the listed types have one.',
+          fix: `Use one of the known types: OrmSequelize.create().configure('${Object.keys(TYPES)[0] ?? 'postgres'}').models(...).`,
+        },
       );
     }
     this._given = { type, entry, options };
@@ -248,9 +253,15 @@ export class OrmSequelizeSetup extends OrmSetup<OrmSequelize> {
     this.assertOpen();
     this.assertOnce(this._models, 'models');
     if (models.length === 0) {
-      throw new DeveloperError('leyyo.orm.sequelize.no-models', '.models(...) needs a model', {
-        name: this.name,
-      });
+      throw new DeveloperError(
+        'leyyo.orm.sequelize.no-models',
+        `.models(...) of the Sequelize setup "${this.name}" needs a model`,
+        {
+          name: this.name,
+          hint: 'The instance defines the models it is given on its connection; an empty list gives it nothing to work with.',
+          fix: 'Pass the model classes (with @SequelizeModel): .models(Item, Shelf).',
+        },
+      );
     }
     this._models = models;
     return this;
@@ -353,8 +364,13 @@ export class OrmSequelize {
     if (this._native === undefined) {
       throw new DeveloperError(
         'leyyo.orm.not-resolved',
-        'The connection of an instance is known once the application starts',
-        { kind: 'sequelize', name: this.name },
+        `The connection of the Sequelize instance "${this.name}" is known once the application starts`,
+        {
+          kind: 'sequelize',
+          name: this.name,
+          hint: 'OrmSequelizeHost opens the connection and defines the models at bootstrap; before it, native and model(...) have nothing to give.',
+          fix: 'Read native or model(...) in a method that runs after bootstrap (a request handler, a lifecycle hook), not in a constructor or at import.',
+        },
       );
     }
     return this._native;
@@ -370,8 +386,13 @@ export class OrmSequelize {
     if (!this.native.isDefined(name)) {
       throw new DeveloperError(
         'leyyo.orm.sequelize.unknown-model',
-        `${name} is not a model of this Sequelize instance`,
-        { name: this.name, model: name },
+        `${name} is not a model of the Sequelize instance "${this.name}"`,
+        {
+          name: this.name,
+          model: name,
+          hint: 'The connection of an instance defines only the model classes given to its .models(...).',
+          fix: `Add the class to .models(...) of the "${this.name}" setup, or use the instance that has it: sequelizes.get('other-name').`,
+        },
       );
     }
     return this.native.model(name) as ModelStatic<Model & T>;
@@ -406,6 +427,8 @@ export class OrmSequelize {
           type,
           packageName: entry.packageName,
           reason: e instanceof Error ? e.message : String(e),
+          hint: 'The instance takes its connection settings from the SQL driver of its type, an optional peer installed by the application.',
+          fix: `npm install ${entry.packageName}, or configure the instance with a type whose driver is installed.`,
         },
       );
     }
@@ -497,8 +520,13 @@ export class OrmSequelize {
       if (!this._given.models.includes(cls)) {
         throw new DeveloperError(
           'leyyo.orm.sequelize.unknown-model',
-          `${cls.name} is not a model of this Sequelize instance`,
-          { name: this.name, model: cls.name },
+          `${cls.name} is not a model of the Sequelize instance "${this.name}"`,
+          {
+            name: this.name,
+            model: cls.name,
+            hint: 'An instance lists and searches only the model classes given to its .models(...).',
+            fix: `Add ${cls.name} to .models(...) of the "${this.name}" setup, or use the instance that has it: sequelizes.get('other-name').`,
+          },
         );
       }
       const key = sequelizeModels.primaryOf(cls);

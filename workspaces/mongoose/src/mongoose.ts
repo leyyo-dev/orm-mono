@@ -115,9 +115,15 @@ export class OrmMongooseSetup extends OrmSetup<OrmMongoose> {
     this.assertOpen();
     this.assertOnce(this._models, 'models');
     if (models.length === 0) {
-      throw new DeveloperError('leyyo.orm.mongoose.no-models', '.models(...) needs a model', {
-        name: this.name,
-      });
+      throw new DeveloperError(
+        'leyyo.orm.mongoose.no-models',
+        `.models(...) of the Mongoose setup "${this.name}" needs a model`,
+        {
+          name: this.name,
+          hint: 'The instance compiles the models it is given on its connection; an empty list gives it nothing to work with.',
+          fix: "Pass the model classes (with @MongooseModel) or { name, schema } objects: .models(Note, { name: 'Tag', schema: tagSchema }).",
+        },
+      );
     }
     this._models = models;
     return this;
@@ -208,8 +214,13 @@ export class OrmMongoose {
     if (this._store === undefined) {
       throw new DeveloperError(
         'leyyo.orm.not-resolved',
-        'The connection of an instance is known once the application starts',
-        { kind: 'mongoose', name: this.name },
+        `The store of the Mongoose instance "${this.name}" is known once the application starts`,
+        {
+          kind: 'mongoose',
+          name: this.name,
+          hint: 'OrmMongooseHost opens or shares the store at bootstrap; before it, store and native have nothing to give.',
+          fix: 'Read store, native or model(...) in a method that runs after bootstrap (a request handler, a lifecycle hook), not in a constructor or at import.',
+        },
       );
     }
     return this._store;
@@ -259,8 +270,14 @@ export class OrmMongoose {
     if (!connection.modelNames().includes(name)) {
       throw new DeveloperError(
         'leyyo.orm.mongoose.unknown-model',
-        `${name} is not a model of this Mongoose instance`,
-        { name: this.name, model: name, known: connection.modelNames() },
+        `${name} is not a model of the Mongoose instance "${this.name}"`,
+        {
+          name: this.name,
+          model: name,
+          known: connection.modelNames(),
+          hint: 'The connection of an instance holds only the models given to its .models(...), under their model names.',
+          fix: `Add the model to .models(...) of the "${this.name}" setup, or ask for one of: ${connection.modelNames().join(', ')}.`,
+        },
       );
     }
     return connection.model<T>(name);
@@ -283,8 +300,13 @@ export class OrmMongoose {
     } catch (e) {
       throw new DeveloperError(
         'leyyo.orm.mongoose.missing-driver',
-        'Mongoose needs @leyyo/document-mongodb; install it',
-        { name: this.name, reason: e instanceof Error ? e.message : String(e) },
+        `The Mongoose instance "${this.name}" needs @leyyo/document-mongodb; install it`,
+        {
+          name: this.name,
+          reason: e instanceof Error ? e.message : String(e),
+          hint: 'The instance opens or shares its MongoDB client through @leyyo/document-mongodb, an optional peer installed by the application.',
+          fix: 'npm install @leyyo/document @leyyo/document-mongodb',
+        },
       );
     }
     const own = driver
@@ -316,8 +338,13 @@ export class OrmMongoose {
       if (!this._given.models.includes(cls)) {
         throw new DeveloperError(
           'leyyo.orm.mongoose.unknown-model',
-          `${cls.name} is not a model of this Mongoose instance`,
-          { name: this.name, model: cls.name },
+          `${cls.name} is not a model of the Mongoose instance "${this.name}"`,
+          {
+            name: this.name,
+            model: cls.name,
+            hint: 'An instance lists and searches only the model classes given to its .models(...).',
+            fix: `Add ${cls.name} to .models(...) of the "${this.name}" setup, or use the instance that has it: mongooses.get('other-name').`,
+          },
         );
       }
       const model = (): Model<MongooseRow> => this.model<MongooseRow>(mongooseSchemas.nameOf(cls));

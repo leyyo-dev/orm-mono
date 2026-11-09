@@ -61,7 +61,11 @@ class MikroormSchemaBuilderImpl implements MikroormSchemaBuilder {
       throw new DeveloperError(
         'leyyo.orm.mikroorm.no-primary-key',
         `${cls.name} needs a field with @PrimaryKey`,
-        { owner: cls.name },
+        {
+          owner: cls.name,
+          hint: 'Every entity needs a primary key, so its rows can be found, updated and related by id.',
+          fix: "Mark the id field: @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number; (or generated: 'uuid', or none).",
+        },
       );
     }
     return field.name;
@@ -73,7 +77,11 @@ class MikroormSchemaBuilderImpl implements MikroormSchemaBuilder {
       throw new DeveloperError(
         'leyyo.orm.mikroorm.not-an-entity',
         `${cls.name} needs @MikroormEntity to be a MikroORM entity`,
-        { owner: cls.name },
+        {
+          owner: cls.name,
+          hint: 'A MikroORM entity is built from a class marked with @MikroormEntity, which carries its table and name.',
+          fix: `Mark the class: @MikroormEntity('${snakeOf(cls.name)}') class ${cls.name} { ... }, or remove it from .entities(...).`,
+        },
       );
     }
     this.primaryOf(cls);

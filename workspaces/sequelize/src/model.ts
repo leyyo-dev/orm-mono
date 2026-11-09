@@ -64,7 +64,11 @@ class SequelizeModelBuilderImpl implements SequelizeModelBuilder {
       throw new DeveloperError(
         'leyyo.orm.sequelize.no-primary-key',
         `${cls.name} needs a field with @PrimaryKey`,
-        { owner: cls.name },
+        {
+          owner: cls.name,
+          hint: 'Every entity needs a primary key, so its rows can be found, updated and related by id.',
+          fix: "Mark the id field: @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number; (or generated: 'uuid', or none).",
+        },
       );
     }
     return field.name;
@@ -76,7 +80,11 @@ class SequelizeModelBuilderImpl implements SequelizeModelBuilder {
       throw new DeveloperError(
         'leyyo.orm.sequelize.not-a-model',
         `${cls.name} needs @SequelizeModel to be a Sequelize model`,
-        { owner: cls.name },
+        {
+          owner: cls.name,
+          hint: 'A Sequelize model is defined from a class marked with @SequelizeModel, which carries its table and name.',
+          fix: `Mark the class: @SequelizeModel('${snakeOf(cls.name)}') class ${cls.name} { ... }, or remove it from .models(...).`,
+        },
       );
     }
     this.primaryOf(cls);
@@ -152,7 +160,11 @@ class SequelizeModelBuilderImpl implements SequelizeModelBuilder {
       throw new DeveloperError(
         'leyyo.orm.sequelize.unknown-model',
         `${name} is not a model of this Sequelize instance`,
-        { model: name },
+        {
+          model: name,
+          hint: 'An association joins two models defined on the same instance; a target missing from .models(...) has no model there.',
+          fix: `Add the class of ${name} to the setup's .models(...) next to the classes that refer to it.`,
+        },
       );
     }
     return sequelize.model(name);

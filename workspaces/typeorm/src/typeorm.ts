@@ -247,8 +247,13 @@ export class OrmTypeormSetup extends OrmSetup<OrmTypeorm> {
     if (entry === undefined) {
       throw new DeveloperError(
         'leyyo.orm.typeorm.unknown-type',
-        'No TypeORM database type of this name',
-        { type, known: Object.keys(TYPES) },
+        `No TypeORM database type "${type}"; known: ${Object.keys(TYPES).join(', ')}`,
+        {
+          type,
+          known: Object.keys(TYPES),
+          hint: 'Each type maps to a SQL driver of leyyo and a TypeORM driver; only the listed types have one.',
+          fix: `Use one of the known types: OrmTypeorm.create().configure('${Object.keys(TYPES)[0] ?? 'postgres'}').entities(...).`,
+        },
       );
     }
     this._given = { type, entry, options };
@@ -264,9 +269,15 @@ export class OrmTypeormSetup extends OrmSetup<OrmTypeorm> {
     this.assertOpen();
     this.assertOnce(this._entities, 'entities');
     if (entities.length === 0) {
-      throw new DeveloperError('leyyo.orm.typeorm.no-entities', '.entities(...) needs an entity', {
-        name: this.name,
-      });
+      throw new DeveloperError(
+        'leyyo.orm.typeorm.no-entities',
+        `.entities(...) of the TypeORM setup "${this.name}" needs an entity`,
+        {
+          name: this.name,
+          hint: 'The data source is built with the entities it is given; an empty list leaves it without metadata.',
+          fix: 'Pass the entity classes (with @TypeormEntity) or EntitySchemas: .entities(Note, User).',
+        },
+      );
     }
     this._entities = entities;
     return this;
@@ -372,8 +383,13 @@ export class OrmTypeorm {
     if (this._native === undefined) {
       throw new DeveloperError(
         'leyyo.orm.not-resolved',
-        'The connection of an instance is known once the application starts',
-        { kind: 'typeorm', name: this.name },
+        `The connection of the TypeORM instance "${this.name}" is known once the application starts`,
+        {
+          kind: 'typeorm',
+          name: this.name,
+          hint: 'OrmTypeormHost initializes the data source at bootstrap; before it, native and its repositories have nothing to give.',
+          fix: 'Read native or repository(...) in a method that runs after bootstrap (a request handler, a lifecycle hook), not in a constructor or at import.',
+        },
       );
     }
     return this._native;
@@ -419,6 +435,8 @@ export class OrmTypeorm {
           type,
           packageName: entry.packageName,
           reason: e instanceof Error ? e.message : String(e),
+          hint: 'The instance takes its connection settings from the SQL driver of its type, an optional peer installed by the application.',
+          fix: `npm install ${entry.packageName}, or configure the instance with a type whose driver is installed.`,
         },
       );
     }
@@ -451,8 +469,13 @@ export class OrmTypeorm {
       if (!this._given.entities.includes(cls)) {
         throw new DeveloperError(
           'leyyo.orm.typeorm.unknown-entity',
-          `${cls.name} is not an entity of this TypeORM instance`,
-          { name: this.name, entity: cls.name },
+          `${cls.name} is not an entity of the TypeORM instance "${this.name}"`,
+          {
+            name: this.name,
+            entity: cls.name,
+            hint: 'An instance lists and searches only the entity classes given to its .entities(...).',
+            fix: `Add ${cls.name} to .entities(...) of the "${this.name}" setup, or use the instance that has it: typeorms.get('other-name').`,
+          },
         );
       }
       const key = typeormSchemas.primaryOf(cls);

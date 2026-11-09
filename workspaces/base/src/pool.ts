@@ -89,10 +89,16 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
   get(name = ORM_DEFAULT_NAME): T {
     const found = this._items.get(name);
     if (found === undefined) {
-      throw new DeveloperError('leyyo.orm.not-found', 'No instance of this name', {
-        kind: this.kind,
-        name,
-      });
+      throw new DeveloperError(
+        'leyyo.orm.not-found',
+        `No ${this.kind} instance named "${name}" is attached`,
+        {
+          kind: this.kind,
+          name,
+          hint: 'The pool holds only attached setups, by name (main without one); they are attached at bootstrap at the latest.',
+          fix: `Create the setup under this name, e.g. ${this._className()}.create('${name}').configure(...), or ask for a name that is attached; read it after bootstrap.`,
+        },
+      );
     }
     return found;
   }
@@ -110,22 +116,38 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
     this._pending.clear();
   }
 
+  /** The adapter's class, for the fixes of the errors: `prisma` -> `OrmPrisma`. */
+  private _className(): string {
+    return `Orm${this.kind.charAt(0).toUpperCase()}${this.kind.slice(1)}`;
+  }
+
   private _track(setup: object): void {
     this._pending.add(setup);
   }
 
   private _add(setup: object, item: T): void {
     if (!NAME.test(item.name)) {
-      throw new DeveloperError('leyyo.orm.invalid-name', 'An instance name is kebab-case', {
-        kind: this.kind,
-        name: item.name,
-      });
+      throw new DeveloperError(
+        'leyyo.orm.invalid-name',
+        `The ${this.kind} instance name "${item.name}" must be kebab-case`,
+        {
+          kind: this.kind,
+          name: item.name,
+          hint: 'Instance names are lookup keys, health check names and metric labels; kebab-case keeps them one form everywhere.',
+          fix: `Give the setup a kebab-case name: ${this._className()}.create('orders-admin'), or ${this._className()}.create() for main.`,
+        },
+      );
     }
     if (this._items.has(item.name)) {
       throw new DeveloperError(
         'leyyo.orm.duplicate-name',
-        'An instance of this name is already attached',
-        { kind: this.kind, name: item.name },
+        `A ${this.kind} instance named "${item.name}" is already attached`,
+        {
+          kind: this.kind,
+          name: item.name,
+          hint: 'Instances of one adapter are told apart by their names; a second one with the same name could not be found again.',
+          fix: `Create the "${item.name}" setup once, or give the second one another name: ${this._className()}.create('other-name').`,
+        },
       );
     }
     this._pending.delete(setup);
