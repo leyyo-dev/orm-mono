@@ -80,13 +80,13 @@ Texts are `text` (`string(n)` with `@MaxLength`), a union of literals an `enum`,
 are `json`, so the schema stays the same on every driver. A field without `undefined` or `null` is
 not nullable; the table is the class name in snake_case unless `@MikroormEntity` names it.
 
-| Decorator                                              | What it adds                                                          |
-| ------------------------------------------------------ | --------------------------------------------------------------------- |
-| `@MikroormEntity(table?, { schema, name })`            | the entity                                                            |
-| `@PrimaryKey({ generated })`                           | the primary key; `increment` or `uuid`                                |
-| `@Index({ isUnique, name })`                           | an index of a field; on the class with `fields`, a compound one       |
-| `@ManyToOne`, `@OneToOne`, `@OneToMany`, `@ManyToMany` | a relation (`inverse`, `onDelete`, `isEager`, `isCascade`, `isOwner`) |
-| `@Property({ ... })`                                   | MikroORM's own options of the property; they win                      |
+| Decorator                                              | What it adds                                                                           |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `@MikroormEntity(table?, { schema, name })`            | the entity                                                                             |
+| `@PrimaryKey({ generated })`                           | the primary key; `increment` or `uuid`                                                 |
+| `@Index({ isUnique, name })`                           | an index of a field; on the class with `fields`, a compound one                        |
+| `@ManyToOne`, `@OneToOne`, `@OneToMany`, `@ManyToMany` | a relation (`inverse`, `onDelete` of `OrmOnDelete`, `isEager`, `isCascade`, `isOwner`) |
+| `@Property({ ... })`                                   | MikroORM's own options of the property; they win                                       |
 
 ## Use
 

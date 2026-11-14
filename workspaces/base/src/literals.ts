@@ -3,8 +3,12 @@
 import { defineLiteral } from '@leyyo/core';
 import { OrmFieldKindItems } from './orm-field-kind.ts';
 import { OrmIdTypeItems } from './orm-id-type.ts';
+import { OrmOnDeleteItems } from './orm-on-delete.ts';
+import { OrmRelationKindItems } from './orm-relation-kind.ts';
 import { OrmResultItems } from './orm-result.ts';
 
 defineLiteral(OrmResultItems, 'leyyo.orm.OrmResult');
 defineLiteral(OrmIdTypeItems, 'leyyo.orm.OrmIdType');
 defineLiteral(OrmFieldKindItems, 'leyyo.orm.OrmFieldKind');
+defineLiteral(OrmOnDeleteItems, 'leyyo.orm.OrmOnDelete');
+defineLiteral(OrmRelationKindItems, 'leyyo.orm.OrmRelationKind');

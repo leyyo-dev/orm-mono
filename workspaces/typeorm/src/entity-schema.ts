@@ -1,5 +1,5 @@
 import { DeveloperError, type AnyClass } from '@leyyo/core';
-import { ormModel, type OrmFieldModel, type OrmValueModel } from '@leyyo/orm';
+import { ormModel, type OrmFieldModel, type OrmRelation, type OrmValueModel } from '@leyyo/orm';
 import {
   EntitySchema,
   type EntitySchemaColumnOptions,
@@ -9,7 +9,7 @@ import {
   type ColumnType,
   type ValueTransformer,
 } from 'typeorm';
-import { typeormMeta, type TypeormRelation } from './decorators.ts';
+import { typeormMeta } from './decorators.ts';
 import type { TypeormDialect } from './typeorm-dialect.ts';
 
 /** A `bigint` column comes from PostgreSQL as text; it goes back to a `bigint`. */
@@ -263,7 +263,7 @@ class TypeormSchemaBuilderImpl implements TypeormSchemaBuilder {
             primary: true,
             ...(primary.generated === undefined ? {} : { generated: primary.generated }),
           }),
-      ...typeormMeta.column(cls, field.name),
+      ...typeormMeta.own(cls, field.name),
     } as EntitySchemaColumnOptions;
   }
 
@@ -301,7 +301,7 @@ class TypeormSchemaBuilderImpl implements TypeormSchemaBuilder {
     }
   }
 
-  private _relation(relation: TypeormRelation, field: OrmFieldModel): EntitySchemaRelationOptions {
+  private _relation(relation: OrmRelation, field: OrmFieldModel): EntitySchemaRelationOptions {
     const target = relation.target();
     const isOwner = relation.kind === 'many-to-one' || relation.kind === 'one-to-one';
     return {

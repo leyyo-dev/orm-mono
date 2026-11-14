@@ -3,13 +3,16 @@ import type { Pair } from '@leyyo/entity-types';
 import {
   createOrmPool,
   OrmListing,
-  ormSearchEngines,
-  OrmSetup,
-  ormShare,
   type OrmPage,
   type OrmPairRequest,
   type OrmPool,
+  ormSearchEngines,
   type OrmSearchRef,
+  OrmSetup,
+  ormShare,
+  type OrmSqlDriver,
+  ormSqlType,
+  type OrmSqlTypeAsker,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase, type SqlServerOptions } from '@leyyo/sql';
@@ -74,13 +77,6 @@ export type OrmMikroormNative = Partial<
   >
 >;
 
-/** What the adapter needs of a SQL driver of a type. */
-interface OrmMikroormDriver {
-  create(name: string): {
-    configure(value: object | string): { readonly $leyyo: { build(): SqlBase } };
-  };
-}
-
 /**
  * A database type: its SQL driver package, MikroORM's driver class, and how MikroORM connects.
  * `dialect` names the type of `@leyyo/sql-kysely` whose dialect runs on the leyyo driver's own
@@ -91,13 +87,21 @@ type OrmMikroormTypeEntry = {
   readonly packageName: string;
   /** The FQN of the driver's config, read when `.configure(type)` has no options. */
   readonly config: string;
-  readonly load: () => Promise<OrmMikroormDriver>;
+  readonly load: () => Promise<OrmSqlDriver<SqlBase>>;
   /** MikroORM's driver class. */
   readonly driver: () => Promise<Options['driver']>;
 } & (
   | { readonly dialect: SqlKyselyType; readonly optionsFrom?: never }
   | { readonly optionsFrom: (settings: object) => Partial<Options>; readonly dialect?: never }
 );
+
+/** The adapter, for the errors of `ormSqlType`. */
+const SQL_TYPE: OrmSqlTypeAsker = {
+  kind: 'mikroorm',
+  label: 'MikroORM',
+  className: 'OrmMikroorm',
+  hint: 'The instance opens or shares its connection through the SQL driver of its type, an optional peer installed by the application.',
+};
 
 const TYPES: Readonly<Record<OrmMikroormType, OrmMikroormTypeEntry>> = {
   postgres: {
@@ -194,19 +198,11 @@ export class OrmMikroormSetup extends OrmSetup<OrmMikroorm> {
   configure<T extends OrmMikroormType>(type: T, options?: OrmMikroormTypes[T]): this {
     this.assertOpen();
     this.assertOnce(this._given, 'configure');
-    const entry = (TYPES as Readonly<Record<string, OrmMikroormTypeEntry | undefined>>)[type];
-    if (entry === undefined) {
-      throw new DeveloperError(
-        'leyyo.orm.mikroorm.unknown-type',
-        `No MikroORM database type "${type}"; known: ${Object.keys(TYPES).join(', ')}`,
-        {
-          type,
-          known: Object.keys(TYPES),
-          hint: 'Each type maps to a SQL driver of leyyo and a MikroORM driver; only the listed types have one.',
-          fix: `Use one of the known types: OrmMikroorm.create().configure('${Object.keys(TYPES)[0] ?? 'postgres'}').entities(...).`,
-        },
-      );
-    }
+    const entry = ormSqlType.entryOf(TYPES, type, {
+      ...SQL_TYPE,
+      about: 'a MikroORM driver',
+      usage: '.entities(...)',
+    });
     this._given = { type, entry, options };
     return this;
   }
@@ -398,27 +394,7 @@ export class OrmMikroorm {
       return;
     }
     const { type, entry, options } = this._given;
-    let driver: OrmMikroormDriver;
-    try {
-      driver = await entry.load();
-    } catch (e) {
-      throw new DeveloperError(
-        'leyyo.orm.mikroorm.missing-driver',
-        `The MikroORM type ${type} needs ${entry.packageName}; install it`,
-        {
-          name: this.name,
-          type,
-          packageName: entry.packageName,
-          reason: e instanceof Error ? e.message : String(e),
-          hint: 'The instance opens or shares its connection through the SQL driver of its type, an optional peer installed by the application.',
-          fix: `npm install ${entry.packageName}, or configure the instance with a type whose driver is installed.`,
-        },
-      );
-    }
-    const own = driver
-      .create(this.name)
-      .configure(options ?? entry.config)
-      .$leyyo.build();
+    const own = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
     let connect: Partial<Options>;
     if (entry.dialect === undefined) {
       // Built only to read its settings; MikroORM opens the pool.

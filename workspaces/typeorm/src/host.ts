@@ -1,5 +1,5 @@
-import { Injectable, OnBootstrap, OnShutdown, packageGuard } from '@leyyo/core';
-import { ormInfra } from '@leyyo/orm';
+import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
+import { ormHost } from '@leyyo/orm';
 import { ormTypeormMetrics } from './metrics.ts';
 import { typeorms } from './typeorm.ts';
 
@@ -19,25 +19,20 @@ export class OrmTypeormHost {
    */
   @OnBootstrap()
   async resolve(): Promise<void> {
-    await typeorms.$leyyo.verify();
-    await this._attachInfra();
+    await ormHost.open(
+      typeorms,
+      () => import('@leyyo/app-infra'),
+      () => ({
+        tech: 'typeorm',
+        metrics: ormTypeormMetrics,
+        checks: typeorms.list().map((item) => [item.name, () => item.ping()]),
+      }),
+    );
   }
 
   /** Closes every data source. */
   @OnShutdown()
   async close(): Promise<void> {
-    await typeorms.$leyyo.close();
-  }
-
-  /** A check per instance, when the application has imported `@leyyo/app-infra`. */
-  private async _attachInfra(): Promise<void> {
-    if (!packageGuard.has('@leyyo/app-infra')) {
-      return;
-    }
-    ormInfra.attach(await import('@leyyo/app-infra'), {
-      tech: 'typeorm',
-      metrics: ormTypeormMetrics,
-      checks: typeorms.list().map((item) => [item.name, () => item.ping()]),
-    });
+    await ormHost.close(typeorms);
   }
 }

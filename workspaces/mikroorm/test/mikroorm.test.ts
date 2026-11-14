@@ -36,7 +36,7 @@ class OrmMikroormBook {
   @Field('List<text>') tags!: string[];
   @Field('text | null') @Property({ default: null }) note!: string | null;
   @Field('unknown')
-  @ManyToOne(() => OrmMikroormAuthor, { inverse: 'books', onDelete: 'cascade' })
+  @ManyToOne(() => OrmMikroormAuthor, { inverse: 'books', onDelete: 'CASCADE' })
   author!: OrmMikroormAuthor;
 }
 
@@ -98,6 +98,24 @@ describe('[2.1] entity schema', () => {
     expect(errorOf(() => mikroormSchemas.metadata(NoKey)).code).toBe(
       'leyyo.orm.mikroorm.no-primary-key',
     );
+  });
+
+  it('[2.1.3] takes the referential actions as SQL writes them, gives them to MikroORM in lower case', () => {
+    @MikroormEntity()
+    class OrmMikroormNote {
+      @Field('integer') @PrimaryKey() id!: number;
+      @Field('unknown')
+      @ManyToOne(() => OrmMikroormAuthor, { onDelete: 'SET NULL' })
+      author!: OrmMikroormAuthor;
+      @Field('unknown')
+      @ManyToOne(() => OrmMikroormAuthor, { onDelete: 'NO ACTION' })
+      editor!: OrmMikroormAuthor;
+    }
+    const meta = mikroormSchemas.metadata(OrmMikroormNote) as unknown as {
+      properties: Record<string, Record<string, unknown>>;
+    };
+    expect(meta.properties['author']).toMatchObject({ deleteRule: 'set null' });
+    expect(meta.properties['editor']).toMatchObject({ deleteRule: 'no action' });
   });
 });
 

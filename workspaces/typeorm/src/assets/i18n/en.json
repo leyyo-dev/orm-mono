@@ -1,10 +1,4 @@
 {
-  "leyyo.orm.TypeormRelationKind": {
-    "many-to-one": "Many to one",
-    "one-to-many": "One to many",
-    "many-to-many": "Many to many",
-    "one-to-one": "One to one"
-  },
   "leyyo.orm.TypeormDialect": {
     "postgres": "PostgreSQL",
     "mysql": "MySQL",

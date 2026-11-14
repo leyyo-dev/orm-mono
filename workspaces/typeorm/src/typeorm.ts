@@ -4,13 +4,16 @@ import type { Pair } from '@leyyo/entity-types';
 import {
   createOrmPool,
   OrmListing,
-  ormSearchEngines,
-  OrmSetup,
+  OrmMetricsImpl,
   type OrmPage,
   type OrmPairRequest,
   type OrmPool,
+  ormSearchEngines,
   type OrmSearchRef,
-  OrmMetricsImpl,
+  OrmSetup,
+  type OrmSqlDriver,
+  ormSqlType,
+  type OrmSqlTypeAsker,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import type { SqlBase, SqlFileOptions, SqlServerOptions } from '@leyyo/sql';
@@ -78,7 +81,7 @@ interface OrmTypeormTypeEntry {
   readonly packageName: string;
   /** The FQN of the driver's config, read when `.configure(type)` has no options. */
   readonly config: string;
-  readonly load: () => Promise<OrmTypeormDriver>;
+  readonly load: () => Promise<OrmSqlDriver<SqlBase>>;
   readonly optionsOf: (settings: object, native: OrmTypeormNative) => Record<string, unknown>;
   /** The statement of the health check. */
   readonly pingSql: string;
@@ -90,12 +93,13 @@ interface OrmTypeormTypeEntry {
   readonly libraryOf?: (settings: object, native: OrmTypeormNative) => Promise<unknown>;
 }
 
-/** What the adapter needs of a SQL driver: to read its options without opening it. */
-interface OrmTypeormDriver {
-  create(name: string): {
-    configure(value: object | string): { readonly $leyyo: { build(): SqlBase } };
-  };
-}
+/** The adapter, for the errors of `ormSqlType`. */
+const SQL_TYPE: OrmSqlTypeAsker = {
+  kind: 'typeorm',
+  label: 'TypeORM',
+  className: 'OrmTypeorm',
+  hint: 'The instance takes its connection settings from the SQL driver of its type, an optional peer installed by the application.',
+};
 
 const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
   postgres: {
@@ -318,19 +322,11 @@ export class OrmTypeormSetup extends OrmSetup<OrmTypeorm> {
   configure<T extends OrmTypeormType>(type: T, options?: OrmTypeormTypes[T]): this {
     this.assertOpen();
     this.assertOnce(this._given, 'configure');
-    const entry = (TYPES as Readonly<Record<string, OrmTypeormTypeEntry | undefined>>)[type];
-    if (entry === undefined) {
-      throw new DeveloperError(
-        'leyyo.orm.typeorm.unknown-type',
-        `No TypeORM database type "${type}"; known: ${Object.keys(TYPES).join(', ')}`,
-        {
-          type,
-          known: Object.keys(TYPES),
-          hint: 'Each type maps to a SQL driver of leyyo and a TypeORM driver; only the listed types have one.',
-          fix: `Use one of the known types: OrmTypeorm.create().configure('${Object.keys(TYPES)[0] ?? 'postgres'}').entities(...).`,
-        },
-      );
-    }
+    const entry = ormSqlType.entryOf(TYPES, type, {
+      ...SQL_TYPE,
+      about: 'a TypeORM driver',
+      usage: '.entities(...)',
+    });
     this._given = { type, entry, options };
     return this;
   }
@@ -498,29 +494,10 @@ export class OrmTypeorm {
       return;
     }
     const { type, entry, options } = this._given;
-    let driver: OrmTypeormDriver;
-    try {
-      driver = await entry.load();
-    } catch (e) {
-      throw new DeveloperError(
-        'leyyo.orm.typeorm.missing-driver',
-        `The TypeORM type ${type} needs ${entry.packageName}; install it`,
-        {
-          name: this.name,
-          type,
-          packageName: entry.packageName,
-          reason: e instanceof Error ? e.message : String(e),
-          hint: 'The instance takes its connection settings from the SQL driver of its type, an optional peer installed by the application.',
-          fix: `npm install ${entry.packageName}, or configure the instance with a type whose driver is installed.`,
-        },
-      );
-    }
     // Built only to read its settings; it is never opened.
-    const settings = driver
-      .create(this.name)
-      .configure(options ?? entry.config)
-      .$leyyo.build()
-      .$leyyo.options();
+    const settings = (
+      await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE)
+    ).$leyyo.options();
     const library = await entry.libraryOf?.(settings, this._given.native);
     const source = new DataSource({
       ...this._given.native,

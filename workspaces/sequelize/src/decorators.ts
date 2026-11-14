@@ -1,4 +1,5 @@
 import { builtin, registry, type AnyClass, type DecoratorDef } from '@leyyo/core';
+import type { OrmOnDelete } from '@leyyo/orm';
 import type { ModelAttributeColumnOptions, ModelOptions } from 'sequelize';
 import type { SequelizeAssociationKind } from './sequelize-association-kind.ts';
 
@@ -26,15 +27,12 @@ export interface SequelizeIndexOptions {
   readonly name?: string;
 }
 
-/** What a row does when the row it refers to is deleted. */
-export type SequelizeOnDelete = 'CASCADE' | 'SET NULL' | 'RESTRICT' | 'NO ACTION';
-
 /** What the association decorators were given. */
 export interface SequelizeAssociationOptions {
   /** The foreign key; Sequelize's default (`authorId`) when missing. */
   readonly foreignKey?: string;
   /** What happens to this row when the row it refers to is deleted. */
-  readonly onDelete?: SequelizeOnDelete;
+  readonly onDelete?: OrmOnDelete;
   /** The join table of a `belongs-to-many`. */
   readonly through?: string;
 }

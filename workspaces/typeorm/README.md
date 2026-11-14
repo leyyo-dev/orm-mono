@@ -93,13 +93,13 @@ connects over `tcps://` and the statement timeout is the `callTimeout` of every 
 A field without `undefined` or `null` in its type is not nullable. The table is the class name in
 snake_case unless `@TypeormEntity` names it.
 
-| Decorator                                              | What it adds                                                                                  |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `@TypeormEntity(table?, { schema, name })`             | the entity: its table, database schema and name                                               |
-| `@PrimaryKey({ generated })`                           | the primary key; `increment` or `uuid` when the database makes it                             |
-| `@Index({ isUnique, name })`                           | an index of a field; on the class with `fields`, a compound one                               |
-| `@ManyToOne`, `@OneToOne`, `@OneToMany`, `@ManyToMany` | a relation (`inverse`, `onDelete`, `isEager`, `isCascade`, `isOwner`); the field is no column |
-| `@Column({ ... })`                                     | TypeORM's own options of the column; they win                                                 |
+| Decorator                                              | What it adds                                                                                                   |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `@TypeormEntity(table?, { schema, name })`             | the entity: its table, database schema and name                                                                |
+| `@PrimaryKey({ generated })`                           | the primary key; `increment` or `uuid` when the database makes it                                              |
+| `@Index({ isUnique, name })`                           | an index of a field; on the class with `fields`, a compound one                                                |
+| `@ManyToOne`, `@OneToOne`, `@OneToMany`, `@ManyToMany` | a relation (`inverse`, `onDelete` of `OrmOnDelete`, `isEager`, `isCascade`, `isOwner`); the field is no column |
+| `@Column({ ... })`                                     | TypeORM's own options of the column; they win                                                                  |
 
 Entity listeners (`@BeforeInsert`) exist only as TypeORM decorators; use subscribers instead,
 given with `.native({ subscribers: [...] })` (`listenTo()` may return the entity class).

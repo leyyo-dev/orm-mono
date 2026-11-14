@@ -1,5 +1,5 @@
-import { Injectable, OnBootstrap, OnShutdown, packageGuard } from '@leyyo/core';
-import { ormInfra } from '@leyyo/orm';
+import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
+import { ormHost } from '@leyyo/orm';
 import { ormMikroormMetrics } from './metrics.ts';
 import { mikroorms } from './mikroorm.ts';
 
@@ -18,27 +18,22 @@ export class OrmMikroormHost {
    */
   @OnBootstrap()
   async resolve(): Promise<void> {
-    await mikroorms.$leyyo.verify();
-    await this._attachInfra();
+    await ormHost.open(
+      mikroorms,
+      () => import('@leyyo/app-infra'),
+      () => ({
+        tech: 'mikroorm',
+        metrics: ormMikroormMetrics,
+        checks: mikroorms
+          .list()
+          .map((item) => [item.name, item.isOwned ? () => item.ping() : undefined]),
+      }),
+    );
   }
 
   /** Closes every instance. */
   @OnShutdown()
   async close(): Promise<void> {
-    await mikroorms.$leyyo.close();
-  }
-
-  /** A check per owned connection, when the application has imported `@leyyo/app-infra`. */
-  private async _attachInfra(): Promise<void> {
-    if (!packageGuard.has('@leyyo/app-infra')) {
-      return;
-    }
-    ormInfra.attach(await import('@leyyo/app-infra'), {
-      tech: 'mikroorm',
-      metrics: ormMikroormMetrics,
-      checks: mikroorms
-        .list()
-        .map((item) => [item.name, item.isOwned ? () => item.ping() : undefined]),
-    });
+    await ormHost.close(mikroorms);
   }
 }

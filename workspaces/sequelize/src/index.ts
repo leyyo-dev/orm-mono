@@ -16,7 +16,6 @@ export {
   type SequelizeIndexOptions,
   type SequelizeMeta,
   type SequelizeModelOptions,
-  type SequelizeOnDelete,
   type SequelizePrimaryKeyOptions,
 } from './decorators.ts';
 export { OrmSequelizeHost } from './host.ts';

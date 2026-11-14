@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { DeveloperError, type AnyClass } from '@leyyo/core';
-import { ormModel, type OrmFieldModel, type OrmValueModel } from '@leyyo/orm';
+import { ormModel, type OrmFieldModel, type OrmRelation, type OrmValueModel } from '@leyyo/orm';
 import { EntitySchema, type EntitySchemaMetadata } from '@mikro-orm/core';
-import { mikroormMeta, type MikroormRelation } from './decorators.ts';
+import { mikroormMeta } from './decorators.ts';
 
 /** The metadata of an entity schema, as the builder writes it. */
 export type MikroormSchemaMetadata = EntitySchemaMetadata<Record<string, unknown>>;
@@ -134,7 +134,7 @@ class MikroormSchemaBuilderImpl implements MikroormSchemaBuilder {
                 : {}),
             }),
       },
-      mikroormMeta.property(cls, field.name),
+      mikroormMeta.own(cls, field.name),
     );
   }
 
@@ -168,7 +168,7 @@ class MikroormSchemaBuilderImpl implements MikroormSchemaBuilder {
     }
   }
 
-  private _relation(relation: MikroormRelation, field: OrmFieldModel): object {
+  private _relation(relation: OrmRelation, field: OrmFieldModel): object {
     const target = relation.target();
     const kind = KINDS[relation.kind];
     const isOwner = relation.kind === 'many-to-one' || relation.kind === 'one-to-one';
@@ -185,7 +185,7 @@ class MikroormSchemaBuilderImpl implements MikroormSchemaBuilder {
       ...inverse,
       ...(relation.isEager === true ? { eager: true } : {}),
       ...(relation.isCascade === true ? { cascade: ['all'] } : {}),
-      ...(relation.onDelete === undefined ? {} : { deleteRule: relation.onDelete }),
+      ...(relation.onDelete === undefined ? {} : { deleteRule: relation.onDelete.toLowerCase() }),
       ...(isOwner ? { nullable: !field.isRequired } : {}),
       ...(relation.kind === 'many-to-many' && (relation.isOwner ?? relation.inverse === undefined)
         ? { owner: true }

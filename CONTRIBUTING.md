@@ -23,7 +23,12 @@ text with the prefix `leyyo.orm` (`leyyo.orm.TypeormEntity`); no package has a `
   texts in `src/assets/i18n/en.json` and a texts test.
 - What the adapters share lives in `@leyyo/orm`: `OrmMetricsImpl` (an adapter's metrics extend it
   and add `executed(...)`; `OrmMetricsImpl.statementOf(sql)` gives the statement label),
-  `ormInfra.attach(...)` (the metrics and the health checks of a host), `OrmListing.idValueOf`.
+  `ormInfra.attach(...)` (the metrics and the health checks of a host), `OrmListing.idValueOf`,
+  the decorators of TypeORM and MikroORM (`ormRelational`), `@Inject{Adapter}` (`ormInject`), the
+  bootstrap and shutdown of the hosts (`ormHost`), `.configure(type)` of the SQL adapters
+  (`ormSqlType`) and the shared literals (`OrmOnDelete`, `OrmRelationKind`). Code two adapters need
+  goes there, never into a copy per adapter (the leyyo `mon.3.11`); a host stays a class per
+  adapter, since it joins the application.
 
 ## Tests
 

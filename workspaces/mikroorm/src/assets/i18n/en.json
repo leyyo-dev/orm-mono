@@ -1,8 +1,0 @@
-{
-  "leyyo.orm.MikroormRelationKind": {
-    "many-to-one": "Many to one",
-    "one-to-many": "One to many",
-    "many-to-many": "Many to many",
-    "one-to-one": "One to one"
-  }
-}

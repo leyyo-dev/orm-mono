@@ -3,13 +3,16 @@ import type { Pair } from '@leyyo/entity-types';
 import {
   createOrmPool,
   OrmListing,
-  ormSearchEngines,
-  OrmSetup,
+  OrmMetricsImpl,
   type OrmPage,
   type OrmPairRequest,
   type OrmPool,
+  ormSearchEngines,
   type OrmSearchRef,
-  OrmMetricsImpl,
+  OrmSetup,
+  type OrmSqlDriver,
+  ormSqlType,
+  type OrmSqlTypeAsker,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import type { SqlBase, SqlFileOptions, SqlServerOptions } from '@leyyo/sql';
@@ -53,19 +56,12 @@ export type OrmSequelizeNative = Omit<
   'dialect' | 'host' | 'port' | 'username' | 'password' | 'database' | 'pool'
 >;
 
-/** What the adapter needs of a SQL driver: to read its options without opening it. */
-interface OrmSequelizeDriver {
-  create(name: string): {
-    configure(value: object | string): { readonly $leyyo: { build(): SqlBase } };
-  };
-}
-
 /** A database type: its SQL driver package and how its options become Sequelize's. */
 interface OrmSequelizeTypeEntry {
   readonly packageName: string;
   /** The FQN of the driver's config, read when `.configure(type)` has no options. */
   readonly config: string;
-  readonly load: () => Promise<OrmSequelizeDriver>;
+  readonly load: () => Promise<OrmSqlDriver<SqlBase>>;
   readonly optionsOf: (settings: object, native: OrmSequelizeNative) => Options;
   /**
    * What runs on every new connection (Sequelize's `afterConnect`), when the database has no
@@ -103,6 +99,14 @@ function server(o: SqlServerOptions): Options {
     },
   };
 }
+
+/** The adapter, for the errors of `ormSqlType`. */
+const SQL_TYPE: OrmSqlTypeAsker = {
+  kind: 'sequelize',
+  label: 'Sequelize',
+  className: 'OrmSequelize',
+  hint: 'The instance takes its connection settings from the SQL driver of its type, an optional peer installed by the application.',
+};
 
 const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
   postgres: {
@@ -284,19 +288,11 @@ export class OrmSequelizeSetup extends OrmSetup<OrmSequelize> {
   configure<T extends OrmSequelizeType>(type: T, options?: OrmSequelizeTypes[T]): this {
     this.assertOpen();
     this.assertOnce(this._given, 'configure');
-    const entry = (TYPES as Readonly<Record<string, OrmSequelizeTypeEntry | undefined>>)[type];
-    if (entry === undefined) {
-      throw new DeveloperError(
-        'leyyo.orm.sequelize.unknown-type',
-        `No Sequelize database type "${type}"; known: ${Object.keys(TYPES).join(', ')}`,
-        {
-          type,
-          known: Object.keys(TYPES),
-          hint: 'Each type maps to a SQL driver of leyyo and a Sequelize dialect; only the listed types have one.',
-          fix: `Use one of the known types: OrmSequelize.create().configure('${Object.keys(TYPES)[0] ?? 'postgres'}').models(...).`,
-        },
-      );
-    }
+    const entry = ormSqlType.entryOf(TYPES, type, {
+      ...SQL_TYPE,
+      about: 'a Sequelize dialect',
+      usage: '.models(...)',
+    });
     this._given = { type, entry, options };
     return this;
   }
@@ -472,29 +468,10 @@ export class OrmSequelize {
       return;
     }
     const { type, entry, options } = this._given;
-    let driver: OrmSequelizeDriver;
-    try {
-      driver = await entry.load();
-    } catch (e) {
-      throw new DeveloperError(
-        'leyyo.orm.sequelize.missing-driver',
-        `The Sequelize type ${type} needs ${entry.packageName}; install it`,
-        {
-          name: this.name,
-          type,
-          packageName: entry.packageName,
-          reason: e instanceof Error ? e.message : String(e),
-          hint: 'The instance takes its connection settings from the SQL driver of its type, an optional peer installed by the application.',
-          fix: `npm install ${entry.packageName}, or configure the instance with a type whose driver is installed.`,
-        },
-      );
-    }
     // Built only to read its settings; it is never opened.
-    const settings = driver
-      .create(this.name)
-      .configure(options ?? entry.config)
-      .$leyyo.build()
-      .$leyyo.options();
+    const settings = (
+      await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE)
+    ).$leyyo.options();
     const library = await entry.libraryOf?.();
     const sequelize = new Sequelize({
       logging: false,

@@ -1,5 +1,5 @@
-import { Injectable, OnBootstrap, OnShutdown, packageGuard } from '@leyyo/core';
-import { ormInfra } from '@leyyo/orm';
+import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
+import { ormHost } from '@leyyo/orm';
 import { ormMongooseMetrics } from './metrics.ts';
 import { mongooses } from './mongoose.ts';
 
@@ -18,27 +18,22 @@ export class OrmMongooseHost {
    */
   @OnBootstrap()
   async resolve(): Promise<void> {
-    await mongooses.$leyyo.verify();
-    await this._attachInfra();
+    await ormHost.open(
+      mongooses,
+      () => import('@leyyo/app-infra'),
+      () => ({
+        tech: 'mongoose',
+        metrics: ormMongooseMetrics,
+        checks: mongooses
+          .list()
+          .map((item) => [item.name, item.isOwned ? () => item.store.ping() : undefined]),
+      }),
+    );
   }
 
   /** Closes the stores the instances own. */
   @OnShutdown()
   async close(): Promise<void> {
-    await mongooses.$leyyo.close();
-  }
-
-  /** A check per owned store, when the application has imported `@leyyo/app-infra`. */
-  private async _attachInfra(): Promise<void> {
-    if (!packageGuard.has('@leyyo/app-infra')) {
-      return;
-    }
-    ormInfra.attach(await import('@leyyo/app-infra'), {
-      tech: 'mongoose',
-      metrics: ormMongooseMetrics,
-      checks: mongooses
-        .list()
-        .map((item) => [item.name, item.isOwned ? () => item.store.ping() : undefined]),
-    });
+    await ormHost.close(mongooses);
   }
 }

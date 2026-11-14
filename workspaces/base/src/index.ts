@@ -48,3 +48,32 @@ export {
 export { ormSearchEngines, type OrmSearchEngines, type OrmSearchRef } from './search.ts';
 export { ormInfra, type OrmInfra, type OrmInfraTarget, type OrmInfraTool } from './infra.ts';
 export { OrmFieldKindItems, type OrmFieldKind } from './orm-field-kind.ts';
+export { OrmOnDeleteItems, type OrmOnDelete } from './orm-on-delete.ts';
+export { OrmRelationKindItems, type OrmRelationKind } from './orm-relation-kind.ts';
+export {
+  ormRelational,
+  type OrmEntityOptions,
+  type OrmIndexOptions,
+  type OrmPrimaryKeyOptions,
+  type OrmRelation,
+  type OrmRelationalDecorators,
+  type OrmRelationalMeta,
+  type OrmRelationalNames,
+  type OrmRelationalTool,
+  type OrmRelationOptions,
+} from './relational.ts';
+export {
+  ormInject,
+  type OrmAccessorDecorator,
+  type OrmInjectFactory,
+  type OrmInjectOptions,
+  type OrmInjectTool,
+} from './inject.ts';
+export { ormHost, type OrmHostTool } from './host.ts';
+export {
+  ormSqlType,
+  type OrmSqlDriver,
+  type OrmSqlTypeAsker,
+  type OrmSqlTypeEntry,
+  type OrmSqlTypeTool,
+} from './sql-type.ts';

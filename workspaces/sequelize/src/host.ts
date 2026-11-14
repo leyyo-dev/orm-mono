@@ -1,5 +1,5 @@
-import { Injectable, OnBootstrap, OnShutdown, packageGuard } from '@leyyo/core';
-import { ormInfra } from '@leyyo/orm';
+import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
+import { ormHost } from '@leyyo/orm';
 import { ormSequelizeMetrics } from './metrics.ts';
 import { sequelizes } from './sequelize.ts';
 
@@ -19,25 +19,20 @@ export class OrmSequelizeHost {
    */
   @OnBootstrap()
   async resolve(): Promise<void> {
-    await sequelizes.$leyyo.verify();
-    await this._attachInfra();
+    await ormHost.open(
+      sequelizes,
+      () => import('@leyyo/app-infra'),
+      () => ({
+        tech: 'sequelize',
+        metrics: ormSequelizeMetrics,
+        checks: sequelizes.list().map((item) => [item.name, () => item.ping()]),
+      }),
+    );
   }
 
   /** Closes every connection. */
   @OnShutdown()
   async close(): Promise<void> {
-    await sequelizes.$leyyo.close();
-  }
-
-  /** A check per instance, when the application has imported `@leyyo/app-infra`. */
-  private async _attachInfra(): Promise<void> {
-    if (!packageGuard.has('@leyyo/app-infra')) {
-      return;
-    }
-    ormInfra.attach(await import('@leyyo/app-infra'), {
-      tech: 'sequelize',
-      metrics: ormSequelizeMetrics,
-      checks: sequelizes.list().map((item) => [item.name, () => item.ping()]),
-    });
+    await ormHost.close(sequelizes);
   }
 }

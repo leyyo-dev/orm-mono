@@ -1,5 +1,4 @@
 import './guard.ts';
-import './literals.ts';
 
 export {
   Index,
@@ -11,13 +10,6 @@ export {
   OneToOne,
   PrimaryKey,
   Property,
-  type MikroormEntityOptions,
-  type MikroormIndexOptions,
-  type MikroormMeta,
-  type MikroormOnDelete,
-  type MikroormPrimaryKeyOptions,
-  type MikroormRelation,
-  type MikroormRelationOptions,
 } from './decorators.ts';
 export {
   mikroormSchemas,
@@ -39,4 +31,3 @@ export {
 } from './mikroorm.ts';
 // The only MikroORM of the process; applications import it from here.
 export * as mikroorm from '@mikro-orm/core';
-export { MikroormRelationKindItems, type MikroormRelationKind } from './mikroorm-relation-kind.ts';

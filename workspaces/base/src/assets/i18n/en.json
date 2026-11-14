@@ -22,5 +22,17 @@
     "map": "Map",
     "embedded": "Embedded object",
     "unknown": "Unknown"
+  },
+  "leyyo.orm.OrmOnDelete": {
+    "CASCADE": "Delete with it",
+    "SET NULL": "Clear the reference",
+    "RESTRICT": "Refuse the delete",
+    "NO ACTION": "No action"
+  },
+  "leyyo.orm.OrmRelationKind": {
+    "many-to-one": "Many to one",
+    "one-to-many": "One to many",
+    "many-to-many": "Many to many",
+    "one-to-one": "One to one"
   }
 }

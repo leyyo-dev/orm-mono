@@ -41,3 +41,13 @@ an adapter (`@leyyo/orm-prisma`, ...), which builds on it.
   `@Field` of the id, or what the adapter knows), so they never reach the database.
   `ormSearchEngines.resolve(ref)` finds an engine by name or takes it as it is.
 - The metric types an adapter's metrics take from `@leyyo/app-infra` (`OrmMetricFactory`).
+- What the adapters share instead of copying it (`mon.3.11`): `ormRelational.create(...)` makes
+  the decorators of the TypeORM and MikroORM adapters (entity, `@PrimaryKey`, `@Index`, the four
+  relations, the ORM's own field options) under each adapter's names (`leyyo.orm.TypeormEntity`)
+  and their reader (`typeormMeta`); `ormInject.create(prefix, pool)` makes `@Inject{Adapter}`;
+  `ormHost.open(...)` / `.close(...)` are the bootstrap and shutdown of the hosts;
+  `ormSqlType.entryOf(...)` and `.build(...)` are `.configure(type)` of the SQL adapters
+  (`leyyo.orm.{kind}.unknown-type`, `.missing-driver`).
+- The literals the adapters share: `OrmOnDelete` (`CASCADE`, `SET NULL`, `RESTRICT`, `NO ACTION`,
+  SQL's referential actions in their own form, the leyyo `lit.2.1`; MikroORM gets them in lower
+  case) and `OrmRelationKind` (`many-to-one`, ...), with their texts.

@@ -2,16 +2,19 @@ import { DeveloperError } from '@leyyo/core';
 import type { Pair } from '@leyyo/entity-types';
 import {
   createOrmPool,
+  type OrmIdType,
   OrmListing,
-  ormSearchEngines,
-  OrmSetup,
-  ormShare,
   type OrmListingModel,
   type OrmPage,
   type OrmPairRequest,
   type OrmPool,
+  ormSearchEngines,
   type OrmSearchRef,
-  type OrmIdType,
+  OrmSetup,
+  ormShare,
+  type OrmSqlDriver,
+  ormSqlType,
+  type OrmSqlTypeAsker,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase } from '@leyyo/sql';
@@ -80,19 +83,12 @@ interface ListingDatabase {
 /** A row of a table, as the listing reads it. */
 type DrizzleRow = Record<string, unknown>;
 
-/** What the adapter needs of a SQL driver of a type. */
-interface OrmDrizzleDriver {
-  create(name: string): {
-    configure(value: object | string): { readonly $leyyo: { build(): SqlBase } };
-  };
-}
-
 /** A database type: its SQL driver package and how Drizzle runs on a connection of it. */
 interface OrmDrizzleTypeEntry {
   readonly packageName: string;
   /** The FQN of the driver's config, read when `.configure(type)` has no options. */
   readonly config: string;
-  readonly load: () => Promise<OrmDrizzleDriver>;
+  readonly load: () => Promise<OrmSqlDriver<SqlBase>>;
   /** Drizzle on the connection's own client; it never closes it. */
   readonly databaseOf: (database: SqlBase, config: DrizzleConfig<OrmDrizzleSchema>) => unknown;
 }
@@ -122,6 +118,14 @@ function sqliteProxyOf(
     return Promise.resolve({ rows: statement.all(...args) });
   };
 }
+
+/** The adapter, for the errors of `ormSqlType`. */
+const SQL_TYPE: OrmSqlTypeAsker = {
+  kind: 'drizzle',
+  label: 'Drizzle',
+  className: 'OrmDrizzle',
+  hint: 'The instance opens or shares its connection through the SQL driver of its type, an optional peer installed by the application.',
+};
 
 const TYPES: Readonly<Record<OrmDrizzleType, OrmDrizzleTypeEntry>> = {
   postgres: {
@@ -199,19 +203,11 @@ export class OrmDrizzleSetup<
   ): OrmDrizzleSetup<S, K> {
     this.assertOpen();
     this.assertOnce(this._given, 'configure');
-    const entry = (TYPES as Readonly<Record<string, OrmDrizzleTypeEntry | undefined>>)[type];
-    if (entry === undefined) {
-      throw new DeveloperError(
-        'leyyo.orm.drizzle.unknown-type',
-        `No Drizzle database type "${type}"; known: ${Object.keys(TYPES).join(', ')}`,
-        {
-          type,
-          known: Object.keys(TYPES),
-          hint: 'Each type maps to a SQL driver of leyyo and a Drizzle dialect; only the listed types have one.',
-          fix: `Use one of the known types: OrmDrizzle.create().configure('${Object.keys(TYPES)[0] ?? 'postgres'}').schema(schema).`,
-        },
-      );
-    }
+    const entry = ormSqlType.entryOf(TYPES, type, {
+      ...SQL_TYPE,
+      about: 'a Drizzle dialect',
+      usage: '.schema(schema)',
+    });
     this._given = { type, entry, options };
     return this as unknown as OrmDrizzleSetup<S, K>;
   }
@@ -360,27 +356,7 @@ export class OrmDrizzle<
       return;
     }
     const { type, entry, options } = this._given;
-    let driver: OrmDrizzleDriver;
-    try {
-      driver = await entry.load();
-    } catch (e) {
-      throw new DeveloperError(
-        'leyyo.orm.drizzle.missing-driver',
-        `The Drizzle type ${type} needs ${entry.packageName}; install it`,
-        {
-          name: this.name,
-          type,
-          packageName: entry.packageName,
-          reason: e instanceof Error ? e.message : String(e),
-          hint: 'The instance opens or shares its connection through the SQL driver of its type, an optional peer installed by the application.',
-          fix: `npm install ${entry.packageName}, or configure the instance with a type whose driver is installed.`,
-        },
-      );
-    }
-    const own = driver
-      .create(this.name)
-      .configure(options ?? entry.config)
-      .$leyyo.build();
+    const own = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
     const shared = ormShare.find(own, sqls.list(), { kind: 'drizzle', name: this.name });
     if (shared === undefined) {
       await own.connect();

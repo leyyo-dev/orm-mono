@@ -82,13 +82,13 @@ Texts are `TEXT` (`STRING(n)` with `@MaxLength`), a union of literals an `ENUM`,
 a field without `undefined` or `null` does not allow `null`. Timestamps are off unless
 `@SequelizeModel(table, { model: { timestamps: true } })` turns them on.
 
-| Decorator                                             | What it adds                                                                     |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `@SequelizeModel(table?, { name, model })`            | the model, with Sequelize's model options                                        |
-| `@PrimaryKey({ generated })`                          | the primary key; `increment` or `uuid`                                           |
-| `@Index({ isUnique, name })`                          | an index of a field; on the class with `fields`, a compound one                  |
-| `@BelongsTo`, `@HasOne`, `@HasMany`, `@BelongsToMany` | an association (`foreignKey`, `onDelete`, `through`); its `as` is the field name |
-| `@Attribute({ ... })`                                 | Sequelize's own options of the attribute; they win                               |
+| Decorator                                             | What it adds                                                                                      |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `@SequelizeModel(table?, { name, model })`            | the model, with Sequelize's model options                                                         |
+| `@PrimaryKey({ generated })`                          | the primary key; `increment` or `uuid`                                                            |
+| `@Index({ isUnique, name })`                          | an index of a field; on the class with `fields`, a compound one                                   |
+| `@BelongsTo`, `@HasOne`, `@HasMany`, `@BelongsToMany` | an association (`foreignKey`, `onDelete` of `OrmOnDelete`, `through`); its `as` is the field name |
+| `@Attribute({ ... })`                                 | Sequelize's own options of the attribute; they win                                                |
 
 ## Use
 

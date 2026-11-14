@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { getFqn } from '@leyyo/core';
-import { OrmFieldKindItems, OrmIdTypeItems, OrmResultItems } from '@leyyo/orm';
+import {
+  OrmFieldKindItems,
+  OrmIdTypeItems,
+  OrmOnDeleteItems,
+  OrmRelationKindItems,
+  OrmResultItems,
+} from '@leyyo/orm';
 import en from '../src/assets/i18n/en.json' with { type: 'json' };
 
 // Every exported literal value has an en text (the leyyo `txt` rule).
@@ -16,5 +22,7 @@ describe('[5.1] en texts', () => {
     check('leyyo.orm.OrmResult', OrmResultItems);
     check('leyyo.orm.OrmIdType', OrmIdTypeItems);
     check('leyyo.orm.OrmFieldKind', OrmFieldKindItems);
+    check('leyyo.orm.OrmOnDelete', OrmOnDeleteItems);
+    check('leyyo.orm.OrmRelationKind', OrmRelationKindItems);
   });
 });

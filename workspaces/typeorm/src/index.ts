@@ -11,13 +11,6 @@ export {
   PrimaryKey,
   TypeormEntity,
   typeormMeta,
-  type TypeormEntityOptions,
-  type TypeormIndexOptions,
-  type TypeormMeta,
-  type TypeormOnDelete,
-  type TypeormPrimaryKeyOptions,
-  type TypeormRelation,
-  type TypeormRelationOptions,
 } from './decorators.ts';
 export { typeormSchemas, type TypeormSchemaBuilder } from './entity-schema.ts';
 export { OrmTypeormHost } from './host.ts';
@@ -35,5 +28,4 @@ export {
 } from './typeorm.ts';
 // The only TypeORM of the process; applications import it from here.
 export * as typeorm from 'typeorm';
-export { TypeormRelationKindItems, type TypeormRelationKind } from './typeorm-relation-kind.ts';
 export { TypeormDialectItems, type TypeormDialect } from './typeorm-dialect.ts';

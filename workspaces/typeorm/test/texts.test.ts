@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getFqn } from '@leyyo/core';
-import { TypeormDialectItems, TypeormRelationKindItems } from '@leyyo/orm-typeorm';
+import { TypeormDialectItems } from '@leyyo/orm-typeorm';
 import en from '../src/assets/i18n/en.json' with { type: 'json' };
 
 // Every exported literal value has an en text (the leyyo `txt` rule).
@@ -13,7 +13,6 @@ describe('[5.1] en texts', () => {
       expect(getFqn(items), fqn).toBe(fqn);
       expect(Object.keys(texts[fqn] ?? {}).sort(), fqn).toEqual([...items].sort());
     };
-    check('leyyo.orm.TypeormRelationKind', TypeormRelationKindItems);
     check('leyyo.orm.TypeormDialect', TypeormDialectItems);
   });
 });

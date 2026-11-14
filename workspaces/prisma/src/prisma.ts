@@ -2,16 +2,19 @@ import { DeveloperError } from '@leyyo/core';
 import type { Pair } from '@leyyo/entity-types';
 import {
   createOrmPool,
+  type OrmIdType,
   OrmListing,
-  ormSearchEngines,
-  OrmSetup,
-  ormShare,
   type OrmListingModel,
   type OrmPage,
   type OrmPairRequest,
   type OrmPool,
+  ormSearchEngines,
   type OrmSearchRef,
-  type OrmIdType,
+  OrmSetup,
+  ormShare,
+  type OrmSqlDriver,
+  ormSqlType,
+  type OrmSqlTypeAsker,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase } from '@leyyo/sql';
@@ -67,13 +70,6 @@ export type OrmPrismaClientClass<C extends OrmPrismaClientLike> = new (
  */
 export type OrmPrismaNative = Readonly<Record<string, unknown>> & { readonly adapter?: never };
 
-/** How a SQL driver of a type is built: what the adapter needs of `@leyyo/sql`'s setups. */
-interface OrmPrismaDriver {
-  create(name: string): {
-    configure(value: object | string): { readonly $leyyo: { build(): SqlBase } };
-  };
-}
-
 /**
  * A database type: its SQL driver package and how Prisma's adapter is made. `adapterOf` runs on the
  * pool of a connection of the leyyo driver (shared or opened by the instance); `adapterFrom` opens a
@@ -84,11 +80,19 @@ type OrmPrismaTypeEntry = {
   readonly packageName: string;
   /** The FQN of the driver's config, read when `.configure(type)` has no options. */
   readonly config: string;
-  readonly load: () => Promise<OrmPrismaDriver>;
+  readonly load: () => Promise<OrmSqlDriver<SqlBase>>;
 } & (
   | { readonly adapterOf: (database: SqlBase) => OrmPrismaAdapter; readonly adapterFrom?: never }
   | { readonly adapterFrom: (settings: object) => OrmPrismaAdapter; readonly adapterOf?: never }
 );
+
+/** The adapter, for the errors of `ormSqlType`. */
+const SQL_TYPE: OrmSqlTypeAsker = {
+  kind: 'prisma',
+  label: 'Prisma',
+  className: 'OrmPrisma',
+  hint: 'The instance takes its connection settings or pool from the SQL driver of its type, an optional peer installed by the application.',
+};
 
 const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
   postgres: {
@@ -241,19 +245,11 @@ export class OrmPrismaSetup<
   configure<T extends OrmPrismaType>(type: T, options?: OrmPrismaTypes[T]): this {
     this.assertOpen();
     this.assertOnce(this._given, 'configure');
-    const entry = (TYPES as Readonly<Record<string, OrmPrismaTypeEntry | undefined>>)[type];
-    if (entry === undefined) {
-      throw new DeveloperError(
-        'leyyo.orm.prisma.unknown-type',
-        `No Prisma database type "${type}"; known: ${Object.keys(TYPES).join(', ')}`,
-        {
-          type,
-          known: Object.keys(TYPES),
-          hint: 'Each type maps to a SQL driver of leyyo and a Prisma driver adapter; only the listed types have one.',
-          fix: `Use one of the known types: OrmPrisma.create().configure('${Object.keys(TYPES)[0] ?? 'postgres'}').client(PrismaClient).`,
-        },
-      );
-    }
+    const entry = ormSqlType.entryOf(TYPES, type, {
+      ...SQL_TYPE,
+      about: 'a Prisma driver adapter',
+      usage: '.client(PrismaClient)',
+    });
     this._given = { type, entry, options };
     return this;
   }
@@ -505,27 +501,7 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
       return;
     }
     const { type, entry, options } = this._given;
-    let driver: OrmPrismaDriver;
-    try {
-      driver = await entry.load();
-    } catch (e) {
-      throw new DeveloperError(
-        'leyyo.orm.prisma.missing-driver',
-        `The Prisma type ${type} needs ${entry.packageName}; install it`,
-        {
-          name: this.name,
-          type,
-          packageName: entry.packageName,
-          reason: e instanceof Error ? e.message : String(e),
-          hint: 'The instance takes its connection settings or pool from the SQL driver of its type, an optional peer installed by the application.',
-          fix: `npm install ${entry.packageName}, or configure the instance with a type whose driver is installed.`,
-        },
-      );
-    }
-    const own = driver
-      .create(this.name)
-      .configure(options ?? entry.config)
-      .$leyyo.build();
+    const own = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
     if (entry.adapterFrom !== undefined) {
       // Built only to read its settings; Prisma's adapter opens the pool.
       this._settings = own.$leyyo.options();
