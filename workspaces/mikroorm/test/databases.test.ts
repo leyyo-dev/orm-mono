@@ -1,8 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Field } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
+import { vitestKit } from '@leyyo/test/vitest';
 import {
   MikroormEntity,
   mikroorms,
@@ -74,8 +73,7 @@ describe('[3.1] SQLite', () => {
   it('[3.1.1] runs on the node:sqlite database of the leyyo driver, shared, and measures the queries', async () => {
     const { factory, counted } = metricsRecorder();
     ormMikroormMetrics.attach(factory);
-    const folder = mkdtempSync(join(tmpdir(), 'orm-mikroorm-'));
-    const file = join(folder, 'notes.db');
+    const file = vitestKit.tempFolder({}).pathOf('notes.db');
     const database = SqlSqlite.create().configure({ file }).attach();
     await database.connect();
     try {
@@ -84,7 +82,6 @@ describe('[3.1] SQLite', () => {
       await expect(database.ping()).resolves.toBeUndefined();
     } finally {
       await database.close();
-      rmSync(folder, { recursive: true, force: true });
     }
     expect(counted).toEqual(
       expect.arrayContaining([
@@ -95,9 +92,7 @@ describe('[3.1] SQLite', () => {
   });
 });
 
-const env = process.env;
-
-describe.skipIf(env['SQL_MYSQL_HOST'] === undefined)('[3.2] MySQL server', () => {
+describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.2] MySQL server', () => {
   it('[3.2.1] runs on a pool of the leyyo driver', async () => {
     const item = await roundTrip(
       'mysql',
@@ -108,7 +103,7 @@ describe.skipIf(env['SQL_MYSQL_HOST'] === undefined)('[3.2] MySQL server', () =>
   });
 });
 
-describe.skipIf(env['SQL_MSSQL_HOST'] === undefined)('[3.3] SQL Server', () => {
+describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.3] SQL Server', () => {
   it('[3.3.1] opens a pool of its own from the driver settings', async () => {
     const item = await roundTrip(
       'mssql',

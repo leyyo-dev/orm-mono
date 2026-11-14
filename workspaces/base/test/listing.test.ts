@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { Field, type DeveloperError } from '@leyyo/core';
+import { Field } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { InPair, OrmListing, ormSearchEngines, Search, SearchIndex } from '@leyyo/orm';
 import { SearchMemory, searches } from '@leyyo/search';
 
@@ -130,13 +131,7 @@ describe('[4.2] search', () => {
   });
 
   it('[4.2.2] refuses a @Search field no search type holds', () => {
-    let error: DeveloperError | undefined;
-    try {
-      new OrmListing(Bad, rows);
-    } catch (e) {
-      error = e as DeveloperError;
-    }
-    expect(error?.code).toBe('leyyo.orm.search-type');
+    expect(testTool.codeOf(() => new OrmListing(Bad, rows))).toBe('leyyo.orm.search-type');
   });
 
   it('[4.2.3] indexes, searches, removes and reindexes in an engine', async () => {

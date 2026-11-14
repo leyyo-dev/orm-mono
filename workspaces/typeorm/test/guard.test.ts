@@ -1,26 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
-import { packageGuard, testResets, type DeveloperError } from '@leyyo/core';
+import { describe, expect, it } from 'vitest';
+import { testResets } from '@leyyo/core';
 import '@leyyo/orm-typeorm';
+import { guardSuite } from '@leyyo/test/vitest';
 
-describe('[1.1] one copy per process', () => {
-  it('[1.1.1] the key is set on globalThis under the shared symbol', () => {
-    expect((globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/orm-typeorm/registry')]).toBe(
-      true,
-    );
-    expect(packageGuard.has('@leyyo/orm-typeorm')).toBe(true);
-  });
-
-  it('[1.1.2] importing the package again throws a duplicate-package error with its name', async () => {
-    vi.resetModules();
-    packageGuard.$testReset('@leyyo/core');
-    const error = await import('@leyyo/orm-typeorm').then(
-      () => undefined,
-      (e: unknown) => e,
-    );
-    expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
-    expect((error as DeveloperError).params['packageName']).toBe('@leyyo/orm-typeorm');
-  });
-});
+guardSuite(1, '@leyyo/orm-typeorm', () => import('@leyyo/orm-typeorm'));
 
 describe('[1.2] test resets', () => {
   it('[1.2.1] the metrics register their reset under the name of this package', () => {

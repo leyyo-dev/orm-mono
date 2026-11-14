@@ -1,8 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Field } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
+import { vitestKit } from '@leyyo/test/vitest';
 import {
   OrmTypeorm,
   OrmTypeormHost,
@@ -109,32 +108,25 @@ describe('[3.1] column types', () => {
 describe('[3.2] SQLite', () => {
   it('[3.2.1] runs on better-sqlite3 with every kind of column', async () => {
     expect.hasAssertions();
-    const folder = mkdtempSync(join(tmpdir(), 'orm-typeorm-'));
-    try {
-      await roundTrip('sqlite', { file: join(folder, 'notes.db') });
-    } finally {
-      rmSync(folder, { recursive: true, force: true });
-    }
+    await roundTrip('sqlite', { file: vitestKit.tempFolder({}).pathOf('notes.db') });
   });
 });
 
-const env = process.env;
-
-describe.skipIf(env['SQL_MYSQL_HOST'] === undefined)('[3.3] MySQL server', () => {
+describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.3] MySQL server', () => {
   it('[3.3.1] writes and reads every kind of column', async () => {
     expect.hasAssertions();
     await roundTrip('mysql', serverOf('SQL_MYSQL'));
   });
 });
 
-describe.skipIf(env['SQL_MSSQL_HOST'] === undefined)('[3.4] SQL Server', () => {
+describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.4] SQL Server', () => {
   it('[3.4.1] writes and reads every kind of column', async () => {
     expect.hasAssertions();
     await roundTrip('mssql', serverOf('SQL_MSSQL'));
   });
 });
 
-describe.skipIf(env['SQL_ORACLE_HOST'] === undefined)('[3.5] Oracle server', () => {
+describe.skipIf(testTool.envOf('SQL_ORACLE')['host'] === undefined)('[3.5] Oracle server', () => {
   it('[3.5.1] writes and reads every kind of column', async () => {
     expect.hasAssertions();
     await roundTrip('oracle', serverOf('SQL_ORACLE'));

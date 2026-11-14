@@ -35,12 +35,11 @@ text with the prefix `leyyo.orm` (`leyyo.orm.TypeormEntity`); no package has a `
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
   (`[1.1.2] ...`).
 - Helpers the workspaces' tests share (`metricsRecorder`, `serverOf`) are in the root's
-  `test/support.ts`.
+  `test/support.ts`. The common ones come from the registry: `testTool` of `@leyyo/core/testing`
+  (`codeOf`, `errorOf`, `envOf` for the server keys), `guardSuite` of `@leyyo/test/vitest` for
+  every `guard.test.ts` and `vitestKit.tempFolder` for the SQLite files.
 - Test runs are quiet: test workers write nothing to stdout (`vitest.setup.ts`).
 
 ## Before committing
 
-`npm run check` must pass. Every commit raises the version, the same in every workspace:
-`leyyo commit "<message>"` raises the build number when needed (`leyyo bump minor` and the like
-for a bigger step). The pre-commit hook (`leyyo guard`) refuses a commit whose version is not
-greater than the one in `HEAD`.
+`npm run check` must pass. Packages version on their own: every commit raises the version of each package it changes and leaves the others as they are. Stage the files (`git add`), then `leyyo commit "<message>"` raises the build number of the changed packages when needed (`leyyo bump minor -w <workspace>` and the like for a bigger step). The pre-commit hook (`leyyo guard`) refuses a commit that leaves a changed package at its version in `HEAD` or moves the version of a package that did not change.

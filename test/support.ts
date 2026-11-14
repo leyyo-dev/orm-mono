@@ -1,4 +1,5 @@
 // Helpers the tests of every workspace share; each test file imports what it needs.
+import { testTool } from '@leyyo/core/testing';
 import type { OrmMetricFactory } from '@leyyo/orm';
 
 /** A metric factory that keeps every count and observation as `name label=value,...`. */
@@ -25,12 +26,12 @@ export function metricsRecorder(): {
 
 /** The options of a SQL server from the keys of its driver's config: `SQL_MYSQL_HOST`, ... */
 export function serverOf(prefix: string): object {
-  const env = process.env;
+  const env = testTool.envOf(prefix);
   return {
-    host: env[`${prefix}_HOST`] ?? '',
-    port: Number(env[`${prefix}_PORT`]),
-    database: env[`${prefix}_DATABASE`] ?? '',
-    user: env[`${prefix}_USER`] ?? '',
-    password: env[`${prefix}_PASSWORD`],
+    host: env['host'] ?? '',
+    port: Number(env['port']),
+    database: env['database'] ?? '',
+    user: env['user'] ?? '',
+    password: env['password'],
   };
 }

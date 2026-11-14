@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { config, envSource, Field, Injectable, type DeveloperError } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { documents } from '@leyyo/document';
 import {
   DocumentMongodb,
@@ -65,16 +66,6 @@ class Plain {
   @Field('text') name!: string;
 }
 
-/** The error a function throws. */
-const errorOf = (fn: () => unknown): DeveloperError => {
-  try {
-    fn();
-  } catch (e) {
-    return e as DeveloperError;
-  }
-  throw new Error('no error');
-};
-
 const OPTIONS: DocumentMongodbOptions = { url: 'mongodb://localhost:1', database: 'x' };
 
 afterEach(() => {
@@ -109,7 +100,7 @@ describe('[2.1] schema', () => {
   });
 
   it('[2.1.3] a class without @MongooseModel is refused', () => {
-    expect(errorOf(() => mongooseSchemas.of(Plain)).code).toBe('leyyo.orm.mongoose.not-a-model');
+    expect(testTool.codeOf(() => mongooseSchemas.of(Plain))).toBe('leyyo.orm.mongoose.not-a-model');
   });
 
   it('[2.1.4] reads the indexes of embedded classes under their path', () => {
@@ -122,25 +113,27 @@ describe('[2.2] setup', () => {
     const main = OrmMongoose.create().configure(OPTIONS).models(Note, Author).attach();
     expect(main.name).toBe('main');
     expect(mongooses.get()).toBe(main);
-    expect(errorOf(() => main.store).code).toBe('leyyo.orm.not-resolved');
+    expect(testTool.codeOf(() => main.store)).toBe('leyyo.orm.not-resolved');
   });
 
   it('[2.2.2] needs .configure(...) and models, each once', () => {
-    expect(errorOf(() => OrmMongoose.create().models(Note).attach()).params).toMatchObject({
+    expect(
+      (testTool.errorOf(() => OrmMongoose.create().models(Note).attach()) as DeveloperError).params,
+    ).toMatchObject({
       method: 'configure',
     });
     mongooses.$testReset();
-    expect(errorOf(() => OrmMongoose.create('empty').models()).code).toBe(
+    expect(testTool.codeOf(() => OrmMongoose.create('empty').models())).toBe(
       'leyyo.orm.mongoose.no-models',
     );
     const setup = OrmMongoose.create('twice').models(Note);
-    expect(errorOf(() => setup.models(Author)).code).toBe('leyyo.orm.repeated-option');
+    expect(testTool.codeOf(() => setup.models(Author))).toBe('leyyo.orm.repeated-option');
   });
 
   it('[2.2.3] a model class is checked at attach', () => {
-    expect(errorOf(() => OrmMongoose.create().configure(OPTIONS).models(Plain).attach()).code).toBe(
-      'leyyo.orm.mongoose.not-a-model',
-    );
+    expect(
+      testTool.codeOf(() => OrmMongoose.create().configure(OPTIONS).models(Plain).attach()),
+    ).toBe('leyyo.orm.mongoose.not-a-model');
   });
 
   it('[2.2.4] @InjectMongoose reads the pool on every access', () => {
@@ -149,7 +142,7 @@ describe('[2.2] setup', () => {
       @InjectMongoose('notes') accessor db!: OrmMongoose;
     }
     const notes = new Notes();
-    expect(errorOf(() => notes.db).code).toBe('leyyo.orm.not-found');
+    expect(testTool.codeOf(() => notes.db)).toBe('leyyo.orm.not-found');
     const item = OrmMongoose.create('notes').configure(OPTIONS).models(Note).attach();
     expect(notes.db).toBe(item);
   });
@@ -157,7 +150,7 @@ describe('[2.2] setup', () => {
 
 // Runs against a real server when DOCUMENT_MONGODB_URL is set, with the other DOCUMENT_MONGODB_*
 // keys of its config; skipped otherwise.
-const isSet = process.env['DOCUMENT_MONGODB_URL'] !== undefined;
+const isSet = testTool.envOf('DOCUMENT_MONGODB')['url'] !== undefined;
 
 describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
   let options: DocumentMongodbOptions;
@@ -237,7 +230,7 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
         notes.create({ title: 'x'.repeat(21), score: 11, status: 'draft', author: 'nope' }),
       ).rejects.toBeInstanceOf(mongoose.Error.ValidationError);
       expect(saved).toEqual(['x'.repeat(21)]);
-      expect(errorOf(() => item.model('Missing')).code).toBe('leyyo.orm.mongoose.unknown-model');
+      expect(testTool.codeOf(() => item.model('Missing'))).toBe('leyyo.orm.mongoose.unknown-model');
     } finally {
       await host.close();
     }

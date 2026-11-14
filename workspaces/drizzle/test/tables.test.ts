@@ -1,8 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Field, type DeveloperError } from '@leyyo/core';
+import { Field } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
+import { vitestKit } from '@leyyo/test/vitest';
 import {
   drizzle,
   drizzles,
@@ -103,19 +102,12 @@ describe('[3.1] tables from @Field', () => {
       drizzleTables.of(OrmDrizzleTask, 'mysql'),
     );
     expect(drizzleTables.of(OrmDrizzleTask, 'mysql')).not.toBe(drizzleTables.of(OrmDrizzleTask));
-    let code: string | undefined;
-    try {
-      drizzleTables.of(Plain);
-    } catch (e) {
-      code = (e as DeveloperError).code;
-    }
-    expect(code).toBe('leyyo.orm.drizzle.not-a-table');
+    expect(testTool.codeOf(() => drizzleTables.of(Plain))).toBe('leyyo.orm.drizzle.not-a-table');
   });
 
   it('[3.1.2] run on SQLite through the proxy over the leyyo driver, shared', async () => {
     expect.hasAssertions();
-    const folder = mkdtempSync(join(tmpdir(), 'orm-drizzle-'));
-    const file = join(folder, 'tasks.db');
+    const file = vitestKit.tempFolder({}).pathOf('tasks.db');
     const database = SqlSqlite.create().configure({ file }).attach();
     await database.connect();
     try {
@@ -123,21 +115,21 @@ describe('[3.1] tables from @Field', () => {
       await expect(database.ping()).resolves.toBeUndefined();
     } finally {
       await database.close();
-      rmSync(folder, { recursive: true, force: true });
     }
   });
 });
 
-const env = process.env;
+describe.skipIf(testTool.envOf('SQL_POSTGRES')['host'] === undefined)(
+  '[3.2] PostgreSQL server',
+  () => {
+    it('[3.2.1] runs a table built from @Field', async () => {
+      expect.hasAssertions();
+      await roundTrip('postgres', serverOf('SQL_POSTGRES'));
+    });
+  },
+);
 
-describe.skipIf(env['SQL_POSTGRES_HOST'] === undefined)('[3.2] PostgreSQL server', () => {
-  it('[3.2.1] runs a table built from @Field', async () => {
-    expect.hasAssertions();
-    await roundTrip('postgres', serverOf('SQL_POSTGRES'));
-  });
-});
-
-describe.skipIf(env['SQL_MYSQL_HOST'] === undefined)('[3.3] MySQL server', () => {
+describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.3] MySQL server', () => {
   it('[3.3.1] runs a table built from @Field on the leyyo driver pool', async () => {
     expect.hasAssertions();
     await roundTrip('mysql', serverOf('SQL_MYSQL'));

@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { config, envSource, Injectable, type DeveloperError } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   drizzle,
   drizzles,
@@ -21,16 +22,6 @@ const notes = pg.pgTable('orm_drizzle_note', {
 
 const schema = { notes };
 
-/** The error a function throws. */
-const errorOf = (fn: () => unknown): DeveloperError => {
-  try {
-    fn();
-  } catch (e) {
-    return e as DeveloperError;
-  }
-  throw new Error('no error');
-};
-
 const OPTIONS: SqlPostgresOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };
 
 afterEach(() => {
@@ -41,19 +32,26 @@ afterEach(() => {
 
 describe('[2.1] setup', () => {
   it('[2.1.1] needs .configure(...) and .schema(...), and is read through the pool', () => {
-    expect(errorOf(() => OrmDrizzle.create().schema(schema).attach()).params).toMatchObject({
+    expect(
+      (testTool.errorOf(() => OrmDrizzle.create().schema(schema).attach()) as DeveloperError)
+        .params,
+    ).toMatchObject({
       method: 'configure',
     });
     drizzles.$testReset();
     expect(
-      errorOf(() => OrmDrizzle.create().configure('postgres', OPTIONS).attach()).params,
+      (
+        testTool.errorOf(() =>
+          OrmDrizzle.create().configure('postgres', OPTIONS).attach(),
+        ) as DeveloperError
+      ).params,
     ).toMatchObject({
       method: 'schema',
     });
     drizzles.$testReset();
     const item = OrmDrizzle.create().configure('postgres', OPTIONS).schema(schema).attach();
     expect(drizzles.get()).toBe(item);
-    expect(errorOf(() => item.native).code).toBe('leyyo.orm.not-resolved');
+    expect(testTool.codeOf(() => item.native)).toBe('leyyo.orm.not-resolved');
   });
 
   it('[2.1.2] @InjectDrizzle reads the pool on every access', () => {
@@ -62,7 +60,7 @@ describe('[2.1] setup', () => {
       @InjectDrizzle('notes') accessor db!: OrmDrizzle<typeof schema>;
     }
     const injected = new Notes();
-    expect(errorOf(() => injected.db).code).toBe('leyyo.orm.not-found');
+    expect(testTool.codeOf(() => injected.db)).toBe('leyyo.orm.not-found');
     const item = OrmDrizzle.create('notes').configure('postgres', OPTIONS).schema(schema).attach();
     expect(injected.db).toBe(item);
   });
@@ -70,7 +68,7 @@ describe('[2.1] setup', () => {
 
 // Runs against a real server when SQL_POSTGRES_HOST is set, with the other SQL_POSTGRES_* keys of
 // its config; skipped otherwise.
-const isSet = process.env['SQL_POSTGRES_HOST'] !== undefined;
+const isSet = testTool.envOf('SQL_POSTGRES')['host'] !== undefined;
 
 describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
   let options: SqlPostgresOptions;

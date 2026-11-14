@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { arrayType, classNode, Field, type DeveloperError } from '@leyyo/core';
+import { arrayType, classNode, Field } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { ormModel } from '@leyyo/orm';
 import { Matches, Max, MaxLength, Min } from '@leyyo/rule-validator';
 
@@ -62,12 +63,6 @@ describe('[3.1] model of a DTO class', () => {
   });
 
   it('[3.1.5] a class without @Field is a developer error', () => {
-    let error: DeveloperError | undefined;
-    try {
-      ormModel.fields(Empty);
-    } catch (e) {
-      error = e as DeveloperError;
-    }
-    expect(error?.code).toBe('leyyo.orm.no-fields');
+    expect(testTool.codeOf(() => ormModel.fields(Empty))).toBe('leyyo.orm.no-fields');
   });
 });

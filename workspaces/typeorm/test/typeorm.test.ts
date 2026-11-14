@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { config, envSource, Field, Injectable, type DeveloperError } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   Column,
   Index,
@@ -64,16 +65,6 @@ class Plain {
   @Field('text') name!: string;
 }
 
-/** The error a function throws. */
-const errorOf = (fn: () => unknown): DeveloperError => {
-  try {
-    fn();
-  } catch (e) {
-    return e as DeveloperError;
-  }
-  throw new Error('no error');
-};
-
 const OPTIONS: SqlPostgresOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };
 
 afterEach(() => {
@@ -120,10 +111,10 @@ describe('[2.1] entity schema', () => {
   });
 
   it('[2.1.3] refuses a class without @TypeormEntity or without a primary key', () => {
-    expect(errorOf(() => typeormSchemas.options(Plain)).code).toBe(
+    expect(testTool.codeOf(() => typeormSchemas.options(Plain))).toBe(
       'leyyo.orm.typeorm.not-an-entity',
     );
-    expect(errorOf(() => typeormSchemas.options(NoKey)).code).toBe(
+    expect(testTool.codeOf(() => typeormSchemas.options(NoKey))).toBe(
       'leyyo.orm.typeorm.no-primary-key',
     );
   });
@@ -137,28 +128,35 @@ describe('[2.2] setup', () => {
       .attach();
     expect(main.name).toBe('main');
     expect(typeorms.get()).toBe(main);
-    expect(errorOf(() => main.native).code).toBe('leyyo.orm.not-resolved');
+    expect(testTool.codeOf(() => main.native)).toBe('leyyo.orm.not-resolved');
   });
 
   it('[2.2.2] needs .configure(...) and entities, each once, and a known type', () => {
     expect(
-      errorOf(() => OrmTypeorm.create().entities(OrmTypeormNote).attach()).params,
+      (
+        testTool.errorOf(() =>
+          OrmTypeorm.create().entities(OrmTypeormNote).attach(),
+        ) as DeveloperError
+      ).params,
     ).toMatchObject({
       method: 'configure',
     });
     typeorms.$testReset();
-    expect(errorOf(() => OrmTypeorm.create('empty').entities()).code).toBe(
+    expect(testTool.codeOf(() => OrmTypeorm.create('empty').entities())).toBe(
       'leyyo.orm.typeorm.no-entities',
     );
     expect(
-      errorOf(() => OrmTypeorm.create('spanner').configure('spanner' as 'postgres', OPTIONS)).code,
+      testTool.codeOf(() =>
+        OrmTypeorm.create('spanner').configure('spanner' as 'postgres', OPTIONS),
+      ),
     ).toBe('leyyo.orm.typeorm.unknown-type');
   });
 
   it('[2.2.3] an entity class is checked at attach', () => {
     expect(
-      errorOf(() => OrmTypeorm.create().configure('postgres', OPTIONS).entities(NoKey).attach())
-        .code,
+      testTool.codeOf(() =>
+        OrmTypeorm.create().configure('postgres', OPTIONS).entities(NoKey).attach(),
+      ),
     ).toBe('leyyo.orm.typeorm.no-primary-key');
   });
 
@@ -168,7 +166,7 @@ describe('[2.2] setup', () => {
       @InjectTypeorm('notes') accessor db!: OrmTypeorm;
     }
     const notes = new Notes();
-    expect(errorOf(() => notes.db).code).toBe('leyyo.orm.not-found');
+    expect(testTool.codeOf(() => notes.db)).toBe('leyyo.orm.not-found');
     const item = OrmTypeorm.create('notes')
       .configure('postgres', OPTIONS)
       .entities(OrmTypeormNote, OrmTypeormAuthor)
@@ -179,7 +177,7 @@ describe('[2.2] setup', () => {
 
 // Runs against a real server when SQL_POSTGRES_HOST is set, with the other SQL_POSTGRES_* keys of
 // its config; skipped otherwise.
-const isSet = process.env['SQL_POSTGRES_HOST'] !== undefined;
+const isSet = testTool.envOf('SQL_POSTGRES')['host'] !== undefined;
 
 describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
   let options: SqlPostgresOptions;
@@ -229,7 +227,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     } finally {
       await host.close();
     }
-    expect(errorOf(() => item.native).code).toBe('leyyo.orm.not-resolved');
+    expect(testTool.codeOf(() => item.native)).toBe('leyyo.orm.not-resolved');
   });
 
   it('[2.3.2] keeps the search index of an entity current and answers pairs from it', async () => {

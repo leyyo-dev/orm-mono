@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DeveloperError, Field, Injectable, packageGuard, registry } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   createOrmPool,
   ormHost,
@@ -21,16 +22,6 @@ class Item implements OrmItem {
     return Promise.resolve();
   }
 }
-
-/** The error a function throws, or a promise rejects with. */
-const errorOf = async (fn: () => unknown): Promise<DeveloperError> => {
-  try {
-    await fn();
-  } catch (e) {
-    return e as DeveloperError;
-  }
-  throw new Error('no error');
-};
 
 const ASKER: OrmSqlTypeAsker = {
   kind: 'sample',
@@ -92,7 +83,7 @@ describe('[7.2] injection', () => {
       @InjectSample('reports') accessor item!: Item;
     }
     const reader = new Reader();
-    expect((await errorOf(() => reader.item)).code).toBe('leyyo.orm.not-found');
+    expect(await testTool.rejectionCodeOf(() => reader.item)).toBe('leyyo.orm.not-found');
     const item = new Item('reports');
     pool.$leyyo.add({}, item);
     expect(reader.item).toBe(item);
@@ -140,7 +131,9 @@ describe('[7.4] SQL types', () => {
     const about = { ...ASKER, about: 'a sample driver', usage: '.rows(...)' };
     expect(ormSqlType.entryOf(TYPES, 'postgres', about)).toBe(TYPES.postgres);
     for (const type of ['oracle', 'toString']) {
-      const error = await errorOf(() => ormSqlType.entryOf(TYPES, type, about));
+      const error = (await testTool.rejectionOf(() =>
+        ormSqlType.entryOf(TYPES, type, about),
+      )) as DeveloperError;
       expect(error).toBeInstanceOf(DeveloperError);
       expect(error.code).toBe('leyyo.orm.sample.unknown-type');
       expect(error.params['known']).toEqual(['postgres', 'broken']);
@@ -161,9 +154,9 @@ describe('[7.4] SQL types', () => {
         value: 'leyyo.sql.sample.Config',
       },
     );
-    const error = await errorOf(() =>
+    const error = (await testTool.rejectionOf(() =>
       ormSqlType.build(TYPES.broken, { ...given, type: 'broken', options: undefined }, ASKER),
-    );
+    )) as DeveloperError;
     expect(error.code).toBe('leyyo.orm.sample.missing-driver');
     expect(error.params).toMatchObject({
       name: 'reports',

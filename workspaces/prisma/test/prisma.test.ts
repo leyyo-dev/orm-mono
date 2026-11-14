@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { config, envSource, Injectable, type DeveloperError } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   InjectPrisma,
   OrmPrisma,
@@ -18,16 +19,6 @@ const OPTIONS: SqlPostgresOptions = {
   database: 'x',
   user: 'x',
   password: 'x',
-};
-
-/** The error a function throws. */
-const errorOf = (fn: () => unknown): DeveloperError => {
-  try {
-    fn();
-  } catch (e) {
-    return e as DeveloperError;
-  }
-  throw new Error('no error');
 };
 
 afterEach(() => {
@@ -51,35 +42,41 @@ describe('[2.1] setup', () => {
   });
 
   it('[2.1.2] needs .configure(...) and .client(...)', () => {
-    const noType = errorOf(() => OrmPrisma.create().client(PrismaClient).attach());
+    const noType = testTool.errorOf(() =>
+      OrmPrisma.create().client(PrismaClient).attach(),
+    ) as DeveloperError;
     expect(noType.code).toBe('leyyo.orm.missing-options');
     expect(noType.params).toMatchObject({ kind: 'prisma', method: 'configure' });
     prismas.$testReset();
-    const noClient = errorOf(() => OrmPrisma.create().configure('postgres', OPTIONS).attach());
+    const noClient = testTool.errorOf(() =>
+      OrmPrisma.create().configure('postgres', OPTIONS).attach(),
+    ) as DeveloperError;
     expect(noClient.params).toMatchObject({ method: 'client' });
   });
 
   it('[2.1.3] refuses an unknown type, a repeated method and the adapter in .native(...)', () => {
-    const unknown = errorOf(() => OrmPrisma.create().configure('oracle' as 'postgres', OPTIONS));
+    const unknown = testTool.errorOf(() =>
+      OrmPrisma.create().configure('oracle' as 'postgres', OPTIONS),
+    ) as DeveloperError;
     expect(unknown.code).toBe('leyyo.orm.prisma.unknown-type');
     expect(unknown.params).toMatchObject({
       type: 'oracle',
       known: ['postgres', 'mysql', 'mssql', 'sqlite'],
     });
     const setup = OrmPrisma.create('again').configure('postgres', OPTIONS);
-    expect(errorOf(() => setup.configure('postgres', OPTIONS)).code).toBe(
+    expect(testTool.codeOf(() => setup.configure('postgres', OPTIONS))).toBe(
       'leyyo.orm.repeated-option',
     );
-    const adapter = errorOf(() =>
+    const adapter = testTool.errorOf(() =>
       OrmPrisma.create('adapter').native({ adapter: {} } as unknown as Record<string, unknown>),
-    );
+    ) as DeveloperError;
     expect(adapter.code).toBe('leyyo.orm.prisma.reserved-option');
   });
 
   it('[2.1.4] the connection is known only after bootstrap', () => {
     const item = OrmPrisma.create().configure('postgres', OPTIONS).client(PrismaClient).attach();
-    expect(errorOf(() => item.database).code).toBe('leyyo.orm.not-resolved');
-    expect(errorOf(() => item.native).code).toBe('leyyo.orm.not-resolved');
+    expect(testTool.codeOf(() => item.database)).toBe('leyyo.orm.not-resolved');
+    expect(testTool.codeOf(() => item.native)).toBe('leyyo.orm.not-resolved');
   });
 
   it('[2.1.5] a setup left without attach() and its options stops the start', async () => {
@@ -95,7 +92,7 @@ describe('[2.1] setup', () => {
       @InjectPrisma('notes') accessor db!: OrmPrisma<PrismaClient>;
     }
     const notes = new Notes();
-    expect(errorOf(() => notes.db).code).toBe('leyyo.orm.not-found');
+    expect(testTool.codeOf(() => notes.db)).toBe('leyyo.orm.not-found');
     const item = OrmPrisma.create('notes')
       .configure('postgres', OPTIONS)
       .client(PrismaClient)
@@ -106,7 +103,7 @@ describe('[2.1] setup', () => {
 
 // Runs against a real server when SQL_POSTGRES_HOST is set, with the other SQL_POSTGRES_* keys of
 // its config; skipped otherwise.
-const isSet = process.env['SQL_POSTGRES_HOST'] !== undefined;
+const isSet = testTool.envOf('SQL_POSTGRES')['host'] !== undefined;
 
 describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
   let options: SqlPostgresOptions;

@@ -1,8 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DeveloperError } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
+import { vitestKit } from '@leyyo/test/vitest';
 import { OrmPrisma, OrmPrismaHost, prismas } from '@leyyo/orm-prisma';
 import { SearchMemory, searches } from '@leyyo/search';
 import { PrismaClient as MssqlClient } from './fixture/client-sqlserver/client.ts';
@@ -62,32 +61,22 @@ async function start(
 
 describe('[3.1] SQLite', () => {
   it('[3.1.1] opens a database of its own through better-sqlite3 and has no leyyo connection', async () => {
-    const folder = mkdtempSync(join(tmpdir(), 'orm-prisma-'));
-    try {
-      const { item, host } = await start(
-        'sqlite',
-        { file: join(folder, 'notes.db') },
-        SqliteClient,
-      );
-      expect(item.isOwned).toBe(true);
-      expect(() => item.database).toThrow(
-        expect.objectContaining({ code: 'leyyo.orm.prisma.own-pool' }) as DeveloperError,
-      );
-      await roundTrip(
-        item,
-        'CREATE TABLE orm_prisma_note (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL)',
-        'DROP TABLE IF EXISTS orm_prisma_note',
-      );
-      await host.close();
-    } finally {
-      rmSync(folder, { recursive: true, force: true });
-    }
+    const folder = vitestKit.tempFolder({});
+    const { item, host } = await start('sqlite', { file: folder.pathOf('notes.db') }, SqliteClient);
+    expect(item.isOwned).toBe(true);
+    expect(() => item.database).toThrow(
+      expect.objectContaining({ code: 'leyyo.orm.prisma.own-pool' }) as DeveloperError,
+    );
+    await roundTrip(
+      item,
+      'CREATE TABLE orm_prisma_note (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL)',
+      'DROP TABLE IF EXISTS orm_prisma_note',
+    );
+    await host.close();
   });
 });
 
-const env = process.env;
-
-describe.skipIf(env['SQL_MYSQL_HOST'] === undefined)('[3.2] MySQL server', () => {
+describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.2] MySQL server', () => {
   it('[3.2.1] opens a pool of its own through mariadb from the driver settings', async () => {
     const { item, host } = await start('mysql', serverOf('SQL_MYSQL'), MysqlClient);
     expect(item.isOwned).toBe(true);
@@ -100,7 +89,7 @@ describe.skipIf(env['SQL_MYSQL_HOST'] === undefined)('[3.2] MySQL server', () =>
   });
 });
 
-describe.skipIf(env['SQL_MSSQL_HOST'] === undefined)('[3.3] SQL Server', () => {
+describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.3] SQL Server', () => {
   it('[3.3.1] opens a pool of its own through mssql from the driver settings', async () => {
     const { item, host } = await start('mssql', serverOf('SQL_MSSQL'), MssqlClient);
     expect(item.isOwned).toBe(true);
