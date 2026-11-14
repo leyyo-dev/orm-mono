@@ -1,0 +1,122 @@
+import { EventEmitter } from 'node:events';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Field } from '@leyyo/core';
+import {
+  OrmSequelize,
+  OrmSequelizeHost,
+  PrimaryKey,
+  SequelizeModel,
+  sequelizes,
+} from '@leyyo/orm-sequelize';
+
+// What reached node-oracledb: its connection options and the connections it gave.
+const seen = vi.hoisted(() => ({
+  oracle: [] as Record<string, unknown>[],
+  sessions: [] as { callTimeout: number }[],
+}));
+
+// node-oracledb as Sequelize gets it from the leyyo driver: it gives a connection that answers no
+// statement.
+vi.mock('@leyyo/sql-oracle', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  oracledb: {
+    getConnection: (options: Record<string, unknown>) => {
+      seen.oracle.push(options);
+      const session = Object.assign(new EventEmitter(), {
+        callTimeout: 0,
+        oracleServerVersionString: '23.4.0',
+        execute: () => Promise.reject(new Error('no server in this test')),
+        close: () => Promise.resolve(),
+      });
+      seen.sessions.push(session);
+      return Promise.resolve(session);
+    },
+  },
+}));
+
+@SequelizeModel('orm_sequelize_option_note')
+class OrmSequelizeOptionNote {
+  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+}
+
+const SERVER = { host: 'db.test', port: 4406, database: 'shop', user: 'app', password: 'secret' };
+
+afterEach(() => {
+  sequelizes.$testReset();
+  seen.oracle.length = 0;
+  seen.sessions.length = 0;
+});
+
+/** Resolves an instance of a type; the fake libraries answer no statement. */
+async function resolve(type: 'mysql' | 'oracle', options: object, native: object = {}) {
+  OrmSequelize.create()
+    .configure(type, { ...SERVER, ...options })
+    .models(OrmSequelizeOptionNote)
+    .native(native)
+    .attach();
+  await expect(new OrmSequelizeHost().resolve()).rejects.toThrow();
+}
+
+/** mysql2 (callback API) that records its connection options and the SET statements it ran. */
+function fakeMysql() {
+  const record = { connections: [] as Record<string, unknown>[], statements: [] as string[] };
+  const dialectModule = {
+    createConnection(options: Record<string, unknown>) {
+      record.connections.push(options);
+      const connection = Object.assign(new EventEmitter(), {
+        stream: { destroyed: false },
+        query(sql: unknown, ...rest: unknown[]) {
+          const callback = rest.at(-1) as (e: unknown, result?: unknown) => void;
+          if (typeof sql === 'string' && sql.startsWith('SET ')) {
+            record.statements.push(sql);
+            callback(null, {});
+          } else {
+            callback(new Error('no server in this test'));
+          }
+        },
+        end(done?: () => void) {
+          done?.();
+        },
+        destroy() {
+          // Nothing to close.
+        },
+      });
+      setImmediate(() => connection.emit('connect'));
+      return connection;
+    },
+  };
+  return { dialectModule, record };
+}
+
+describe('[4.1] options of the leyyo driver that reach the database library', () => {
+  it('[4.1.1] MySQL: ssl turns TLS on, the statement timeout limits every new session', async () => {
+    const { dialectModule, record } = fakeMysql();
+    await resolve('mysql', { ssl: true, statementTimeoutMs: 1500 }, { dialectModule });
+    expect(record.connections[0]?.['ssl']).toEqual({});
+    expect(record.statements).toContain('SET SESSION max_execution_time = 1500');
+  });
+
+  it('[4.1.2] MySQL: the TLS details of .native(...) stay; without the options nothing is added', async () => {
+    const tls = { ca: 'CA' };
+    const first = fakeMysql();
+    await resolve(
+      'mysql',
+      { ssl: true },
+      { dialectModule: first.dialectModule, dialectOptions: { ssl: tls } },
+    );
+    expect(first.record.connections[0]?.['ssl']).toEqual(tls);
+    expect(first.record.statements.filter((s) => s.includes('max_execution_time'))).toEqual([]);
+  });
+
+  it('[4.1.3] Oracle: ssl connects over tcps, the statement timeout is the call timeout', async () => {
+    await resolve('oracle', { ssl: true, statementTimeoutMs: 2500 });
+    expect(seen.oracle[0]?.['connectString']).toBe('tcps://db.test:4406/shop');
+    expect(seen.sessions[0]?.callTimeout).toBe(2500);
+  });
+
+  it('[4.1.4] Oracle: without the options, plain TCP and no call timeout', async () => {
+    await resolve('oracle', {});
+    expect(seen.oracle[0]?.['connectString']).toBe('db.test:4406/shop');
+    expect(seen.sessions[0]?.callTimeout).toBe(0);
+  });
+});

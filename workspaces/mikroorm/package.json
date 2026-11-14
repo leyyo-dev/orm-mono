@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-mikroorm",
-  "version": "0.1.27",
+  "version": "0.1.28",
   "description": "MikroORM with EntitySchema built from @Field, on a pool of a Leyyo SQL driver, shared when the parameters match",
   "keywords": [
     "leyyo",
@@ -101,7 +101,7 @@
     }
   },
   "dependencies": {
-    "@leyyo/entity-types": "^4.1.58",
+    "@leyyo/entity-types": "^4.1.100",
     "@mikro-orm/core": "~7.2.8",
     "@mikro-orm/postgresql": "~7.2.8",
     "kysely": "~0.29.8",

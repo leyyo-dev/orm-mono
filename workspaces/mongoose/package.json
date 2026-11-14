@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-mongoose",
-  "version": "0.1.27",
+  "version": "0.1.28",
   "description": "Mongoose on a MongoDB store of the Leyyo document base, with schemas built from @Field",
   "keywords": [
     "leyyo",
@@ -83,6 +83,6 @@
   },
   "dependencies": {
     "mongoose": "~9.12.0",
-    "@leyyo/entity-types": "^4.1.58"
+    "@leyyo/entity-types": "^4.1.100"
   }
 }

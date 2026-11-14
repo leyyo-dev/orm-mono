@@ -1,5 +1,6 @@
 import { builtin, registry, type AnyClass, type DecoratorDef } from '@leyyo/core';
 import type { ModelAttributeColumnOptions, ModelOptions } from 'sequelize';
+import type { SequelizeAssociationKind } from './sequelize-association-kind.ts';
 
 /** What `@SequelizeModel` was given. */
 export interface SequelizeModelOptions {
@@ -37,9 +38,6 @@ export interface SequelizeAssociationOptions {
   /** The join table of a `belongs-to-many`. */
   readonly through?: string;
 }
-
-/** The kind of an association. */
-export type SequelizeAssociationKind = 'belongs-to' | 'has-one' | 'has-many' | 'belongs-to-many';
 
 /** An association of a field, as the decorators keep it; the field name is its `as`. */
 export interface SequelizeAssociation extends SequelizeAssociationOptions {

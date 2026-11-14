@@ -203,3 +203,69 @@ describe('[4.2] search', () => {
     ).toThrow(/only text, keyword and number/);
   });
 });
+
+class Counted {
+  @Field('integer') id!: number;
+  @Field('text') @InPair() title!: string;
+}
+
+/** Rows that record the ids they were asked for and know none. */
+const asked = (): { ids: string[][]; rows: typeof rows } => {
+  const ids: string[][] = [];
+  return {
+    ids,
+    rows: {
+      byIds: (given: readonly string[]) => {
+        ids.push([...given]);
+        return Promise.resolve([]);
+      },
+      page: rows.page,
+    },
+  };
+};
+
+describe('[4.3] ids of pairs', () => {
+  it('[4.3.1] ids a number key cannot hold never reach the rows', async () => {
+    const { ids, rows: counted } = asked();
+    const listing = new OrmListing<object>(Counted, counted);
+    expect(
+      await listing.pairsOf(['7', 'abc', '1.5', '', '1e3', '007', '-3', '9007199254740993']),
+    ).toEqual([]);
+    expect(ids).toEqual([['7', '-3']]);
+    expect(await listing.pairsOf(['x', 'NaN'])).toEqual([]);
+    expect(ids).toHaveLength(1);
+  });
+
+  it('[4.3.2] the id type of a description or of an adapter is checked the same way', async () => {
+    const check = async (
+      idType: 'string' | 'bigint' | 'uuid' | 'object-id',
+      given: string[],
+      expected: string[],
+    ): Promise<void> => {
+      const { ids, rows: some } = asked();
+      await new OrmListing<object>({ name: 'Thing' }, some, 'id', idType).pairsOf(given);
+      expect(ids.flat(), idType).toEqual(expected);
+    };
+    await check('string', ['a', 'b'], ['a', 'b']);
+    await check('bigint', ['12345678901234567890', '1n', 'x'], ['12345678901234567890']);
+    await check(
+      'uuid',
+      ['0b0c4a9e-6f43-4e6b-9a0e-2b7f5d1c3e4a', 'not-a-uuid'],
+      ['0b0c4a9e-6f43-4e6b-9a0e-2b7f5d1c3e4a'],
+    );
+    await check(
+      'object-id',
+      ['65a1b2c3d4e5f6a7b8c9d0e1', '65a1b2c3', 'zza1b2c3d4e5f6a7b8c9d0e1'],
+      ['65a1b2c3d4e5f6a7b8c9d0e1'],
+    );
+    expect(OrmListing.idTypeOf(Counted, 'id')).toBe('number');
+    expect(OrmListing.idTypeOf(Note, 'id')).toBe('string');
+  });
+
+  it('[4.3.3] an id is handed to the key as its type takes it', () => {
+    expect(OrmListing.idValueOf('7', 'number')).toBe(7);
+    expect(OrmListing.idValueOf('9007199254740993', 'bigint')).toBe(9007199254740993n);
+    expect(OrmListing.idValueOf('a1', 'string')).toBe('a1');
+    expect(OrmListing.idValueOf('a1', undefined)).toBe('a1');
+  });
+});

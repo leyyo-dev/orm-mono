@@ -11,6 +11,7 @@ import {
   type OrmPairRequest,
   type OrmPool,
   type OrmSearchRef,
+  type OrmIdType,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase } from '@leyyo/sql';
@@ -113,6 +114,17 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
         database: o.database,
         ...(o.pool?.max === undefined ? {} : { connectionLimit: o.pool.max }),
         ...(o.connectTimeoutMs === undefined ? {} : { connectTimeout: o.connectTimeoutMs }),
+        // TLS with the defaults of `mariadb` (the certificate is verified).
+        ...(o.ssl === undefined ? {} : { ssl: o.ssl }),
+        // MySQL's limit of the session (it applies to SELECT); `queryTimeout` of `mariadb` works
+        // only on a MariaDB server.
+        ...(o.statementTimeoutMs === undefined
+          ? {}
+          : {
+              sessionVariables: {
+                max_execution_time: Math.max(0, Math.trunc(o.statementTimeoutMs)),
+              },
+            }),
       });
     },
   },
@@ -162,7 +174,7 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
  */
 export interface OrmPrismaListing extends Omit<OrmListingModel, 'name'> {
   readonly id?: string;
-  readonly idType?: 'string' | 'number' | 'bigint';
+  readonly idType?: Exclude<OrmIdType, 'uuid' | 'object-id'>;
 }
 
 /** A row of a Prisma model, as the listing reads it. */
@@ -556,13 +568,14 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
         );
       }
       const idField = spec.id ?? 'id';
-      const toId = (id: string): unknown =>
-        spec.idType === 'number' ? Number(id) : spec.idType === 'bigint' ? BigInt(id) : id;
       const delegate = (): PrismaDelegate => this._delegate(model);
       listing = new OrmListing<PrismaRow>(
         { ...spec, name: model },
         {
-          byIds: (ids) => delegate().findMany({ where: { [idField]: { in: ids.map(toId) } } }),
+          byIds: (ids) =>
+            delegate().findMany({
+              where: { [idField]: { in: ids.map((id) => OrmListing.idValueOf(id, spec.idType)) } },
+            }),
           page: async (offset, limit) => {
             const [rows, total] = await Promise.all([
               delegate().findMany({ orderBy: { [idField]: 'asc' }, skip: offset, take: limit }),
@@ -572,6 +585,7 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
           },
         },
         idField,
+        spec.idType ?? 'string',
       );
       this._listings.set(model, listing);
     }

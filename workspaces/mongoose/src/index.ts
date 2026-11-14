@@ -12,7 +12,7 @@ export {
 } from './decorators.ts';
 export { OrmMongooseHost } from './host.ts';
 export { InjectMongoose } from './inject.ts';
-export { ormMongooseMetrics, type OrmMongooseMetrics, type OrmMongooseResult } from './metrics.ts';
+export { ormMongooseMetrics, type OrmMongooseMetrics } from './metrics.ts';
 export {
   mongooses,
   OrmMongoose,

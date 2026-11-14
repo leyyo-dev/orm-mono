@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Field } from '@leyyo/core';
-import type { OrmMetricFactory } from '@leyyo/orm';
 import {
   ormSequelizeMetrics,
   OrmSequelize,
@@ -14,6 +13,7 @@ import {
   type OrmSequelizeType,
 } from '@leyyo/orm-sequelize';
 import { MaxLength } from '@leyyo/rule-validator';
+import { metricsRecorder, serverOf } from '../../../test/support.ts';
 
 class Meta {
   @Field('text') source!: string;
@@ -35,25 +35,6 @@ afterEach(() => {
   sequelizes.$testReset();
   ormSequelizeMetrics.$testReset();
 });
-
-/** A metric factory that keeps the labels of every counted query. */
-const recorder = (): { factory: OrmMetricFactory; counted: string[] } => {
-  const counted: string[] = [];
-  return {
-    counted,
-    factory: {
-      createCounter: (c) => ({
-        inc: (labels) =>
-          counted.push(
-            `${c.name} ${Object.entries(labels)
-              .map(([k, v]) => `${k}=${v}`)
-              .join(',')}`,
-          ),
-      }),
-      createHistogram: () => ({ observe: () => undefined }),
-    },
-  };
-};
 
 /** Creates the table, writes and reads a note with every kind of column, and drops the table. */
 async function roundTrip(type: OrmSequelizeType, options: object): Promise<void> {
@@ -112,7 +93,7 @@ describe('[3.1] SQLite', () => {
   });
 
   it('[3.1.2] measures the queries by their first keyword, failed ones too', async () => {
-    const { factory, counted } = recorder();
+    const { factory, counted } = metricsRecorder();
     ormSequelizeMetrics.attach(factory);
     await withSqlite(async (options) => {
       const item = OrmSequelize.create()
@@ -139,32 +120,23 @@ describe('[3.1] SQLite', () => {
 
 const env = process.env;
 
-/** The options of a SQL server from the `{prefix}_*` keys of its driver's config. */
-const server = (prefix: string): object => ({
-  host: env[`${prefix}_HOST`] ?? '',
-  port: Number(env[`${prefix}_PORT`]),
-  database: env[`${prefix}_DATABASE`] ?? '',
-  user: env[`${prefix}_USER`] ?? '',
-  password: env[`${prefix}_PASSWORD`],
-});
-
 describe.skipIf(env['SQL_MYSQL_HOST'] === undefined)('[3.2] MySQL server', () => {
   it('[3.2.1] writes and reads every kind of column', async () => {
     expect.hasAssertions();
-    await roundTrip('mysql', server('SQL_MYSQL'));
+    await roundTrip('mysql', serverOf('SQL_MYSQL'));
   });
 });
 
 describe.skipIf(env['SQL_MSSQL_HOST'] === undefined)('[3.3] SQL Server', () => {
   it('[3.3.1] writes and reads every kind of column', async () => {
     expect.hasAssertions();
-    await roundTrip('mssql', server('SQL_MSSQL'));
+    await roundTrip('mssql', serverOf('SQL_MSSQL'));
   });
 });
 
 describe.skipIf(env['SQL_ORACLE_HOST'] === undefined)('[3.4] Oracle server', () => {
   it('[3.4.1] writes and reads every kind of column', async () => {
     expect.hasAssertions();
-    await roundTrip('oracle', server('SQL_ORACLE'));
+    await roundTrip('oracle', serverOf('SQL_ORACLE'));
   });
 });

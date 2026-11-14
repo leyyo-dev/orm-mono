@@ -1,4 +1,5 @@
-import { DeveloperError, type AnyClass } from '@leyyo/core';
+import { createRequire } from 'node:module';
+import { DeveloperError, logger, type AnyClass } from '@leyyo/core';
 import type { Pair } from '@leyyo/entity-types';
 import {
   createOrmPool,
@@ -9,6 +10,7 @@ import {
   type OrmPairRequest,
   type OrmPool,
   type OrmSearchRef,
+  OrmMetricsImpl,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import type { SqlBase, SqlFileOptions, SqlServerOptions } from '@leyyo/sql';
@@ -30,6 +32,7 @@ import {
   type Repository,
   type UpdateEvent,
 } from 'typeorm';
+import { typeormMeta } from './decorators.ts';
 import { typeormSchemas } from './entity-schema.ts';
 import { ormTypeormMetrics } from './metrics.ts';
 
@@ -76,14 +79,15 @@ interface OrmTypeormTypeEntry {
   /** The FQN of the driver's config, read when `.configure(type)` has no options. */
   readonly config: string;
   readonly load: () => Promise<OrmTypeormDriver>;
-  readonly optionsOf: (settings: object) => Record<string, unknown>;
+  readonly optionsOf: (settings: object, native: OrmTypeormNative) => Record<string, unknown>;
   /** The statement of the health check. */
   readonly pingSql: string;
   /**
    * The database library TypeORM is given (its `driver` option), when TypeORM could not load it
-   * itself: the copy the leyyo driver installed and re-exports.
+   * itself (the copy the leyyo driver installed and re-exports) or when it has to be wrapped;
+   * `undefined` leaves TypeORM's own.
    */
-  readonly libraryOf?: () => Promise<unknown>;
+  readonly libraryOf?: (settings: object, native: OrmTypeormNative) => Promise<unknown>;
 }
 
 /** What the adapter needs of a SQL driver: to read its options without opening it. */
@@ -128,7 +132,25 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
     config: 'leyyo.sql.mysql.SqlMysqlConfig',
     load: async () => (await import('@leyyo/sql-mysql')).SqlMysql,
     pingSql: 'SELECT 1',
-    optionsOf: (settings) => ({ type: 'mysql', ...server(settings as SqlServerOptions) }),
+    optionsOf: (settings, native) => {
+      const o = settings as SqlServerOptions;
+      // As the leyyo driver: TLS with mysql2's defaults, or the details of `.native({ ssl })`.
+      const own = (native as { ssl?: unknown }).ssl;
+      return {
+        type: 'mysql',
+        ...server(o),
+        ...(o.ssl === true ? { ssl: own ?? {} } : {}),
+        ...(o.ssl === false ? { ssl: undefined } : {}),
+      };
+    },
+    libraryOf: (settings, native) => {
+      const { statementTimeoutMs } = settings as SqlServerOptions;
+      return Promise.resolve(
+        statementTimeoutMs === undefined
+          ? undefined
+          : mysqlWithTimeout(native.driver ?? requireOfTypeorm('mysql2'), statementTimeoutMs),
+      );
+    },
   },
   mssql: {
     packageName: '@leyyo/sql-mssql',
@@ -151,9 +173,17 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
     pingSql: 'SELECT 1 FROM DUAL',
     libraryOf: async () => (await import('@leyyo/sql-oracle')).oracledb,
     optionsOf: (settings) => {
-      const { database, ...rest } = server(settings as SqlServerOptions);
-      // The leyyo driver's `database` is Oracle's service name.
-      return { type: 'oracle', ...rest, serviceName: database };
+      const o = settings as SqlServerOptions;
+      const { database, ...rest } = server(o);
+      return {
+        type: 'oracle',
+        ...rest,
+        // The leyyo driver's `database` is Oracle's service name; TLS is the tcps scheme.
+        ...(o.ssl === true ? { connectString: oracleConnectString(o) } : { serviceName: database }),
+        ...(o.statementTimeoutMs === undefined
+          ? {}
+          : { extra: { sessionCallback: oracleSessionCallback(o.statementTimeoutMs) } }),
+      };
     },
   },
   sqlite: {
@@ -172,6 +202,66 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
     },
   },
 };
+
+const log = logger.named('leyyo.orm.typeorm');
+
+/** Loads a module as TypeORM does (its `driver` option missing): from TypeORM's own place. */
+function requireOfTypeorm(name: string): unknown {
+  const require = createRequire(import.meta.url);
+  return createRequire(require.resolve('typeorm'))(name);
+}
+
+/** The part of mysql2's (callback) module and pool the statement timeout needs. */
+interface Mysql2Module {
+  createPool(options: object): {
+    on(event: 'connection', listener: (connection: Mysql2Connection) => void): void;
+  };
+}
+
+/** A connection of mysql2's pool. */
+interface Mysql2Connection {
+  query(sql: string, callback: (e: unknown) => void): void;
+}
+
+/**
+ * mysql2 whose pools limit every statement of a new connection to `timeoutMs`
+ * (`max_execution_time` of the session; MySQL applies it to `SELECT`), as TypeORM has no option
+ * for it. The other members are mysql2's.
+ */
+function mysqlWithTimeout(library: unknown, timeoutMs: number): unknown {
+  const mysql = library as Mysql2Module;
+  const sql = `SET SESSION max_execution_time = ${String(Math.max(0, Math.trunc(timeoutMs)))}`;
+  return Object.assign(Object.create(mysql) as object, {
+    createPool: (options: object) => {
+      const pool = mysql.createPool(options);
+      // Before the pool hands the connection out: mysql2 runs its commands in order.
+      pool.on('connection', (connection) => {
+        connection.query(sql, (e) => {
+          if (e !== null && e !== undefined) {
+            log.warn('the statement timeout of a MySQL connection is not set', { cause: e });
+          }
+        });
+      });
+      return pool;
+    },
+  });
+}
+
+/** An Easy Connect string over TLS, as the leyyo Oracle driver makes it. */
+function oracleConnectString(o: SqlServerOptions): string {
+  const port = o.port === undefined ? '' : `:${String(o.port)}`;
+  return `tcps://${o.host}${port}/${o.database}`;
+}
+
+/** The `sessionCallback` of node-oracledb's pool that sets the call timeout of a new session. */
+function oracleSessionCallback(
+  timeoutMs: number,
+): (connection: { callTimeout: number }, tag: string, done: () => void) => void {
+  return (connection, _tag, done) => {
+    connection.callTimeout = timeoutMs;
+    done();
+  };
+}
 
 /** The connection fields every server database of TypeORM takes, from a leyyo driver's options. */
 function server(o: SqlServerOptions): Record<string, unknown> {
@@ -196,21 +286,6 @@ interface OrmTypeormGiven {
   readonly native: OrmTypeormNative;
   readonly search: OrmSearchRef | undefined;
 }
-
-/** The first keywords of the queries measured by name; any other is `other`. */
-const STATEMENTS = [
-  'select',
-  'insert',
-  'update',
-  'delete',
-  'with',
-  'create',
-  'alter',
-  'drop',
-  'start',
-  'commit',
-  'rollback',
-];
 
 /** The TypeORM instances of the process: `typeorms.get('reports')`. */
 export const typeorms: OrmPool<OrmTypeorm> = createOrmPool<OrmTypeorm>('typeorm');
@@ -446,10 +521,10 @@ export class OrmTypeorm {
       .configure(options ?? entry.config)
       .$leyyo.build()
       .$leyyo.options();
-    const library = await entry.libraryOf?.();
+    const library = await entry.libraryOf?.(settings, this._given.native);
     const source = new DataSource({
       ...this._given.native,
-      ...entry.optionsOf(settings),
+      ...entry.optionsOf(settings, this._given.native),
       ...(library === undefined ? {} : { driver: library }),
       entities: this._entities(),
     } as DataSourceOptions);
@@ -495,6 +570,7 @@ export class OrmTypeorm {
           },
         },
         key,
+        typeormMeta.primaryKey(cls, key)?.generated === 'uuid' ? 'uuid' : undefined,
       );
       this._listings.set(cls, listing);
     }
@@ -529,8 +605,7 @@ export class OrmTypeorm {
     const connection = this.name;
     return {
       afterQuery: (event) => {
-        const keyword = /^\s*(\w+)/.exec(event.query)?.[1]?.toLowerCase() ?? '';
-        const statement = STATEMENTS.includes(keyword) ? keyword : 'other';
+        const statement = OrmMetricsImpl.statementOf(event.query);
         ormTypeormMetrics.executed(
           connection,
           statement,

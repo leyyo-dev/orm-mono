@@ -1,9 +1,7 @@
 import { Injectable, OnBootstrap, OnShutdown, packageGuard } from '@leyyo/core';
+import { ormInfra } from '@leyyo/orm';
 import { ormPrismaMetrics } from './metrics.ts';
 import { prismas } from './prisma.ts';
-
-// Names of the health checks registered so far; a check is registered once per process.
-const checked = new Set<string>();
 
 /**
  * Makes the connection of every Prisma instance at bootstrap and closes them at shutdown. When
@@ -38,14 +36,12 @@ export class OrmPrismaHost {
     if (!packageGuard.has('@leyyo/app-infra')) {
       return;
     }
-    const infra = await import('@leyyo/app-infra');
-    ormPrismaMetrics.attach(infra.metrics);
-    for (const item of prismas.list()) {
-      const name = `orm-prisma-${item.name}`;
-      if (item.isOwned && !checked.has(name)) {
-        infra.health.register({ name, critical: false, check: () => item.ping() });
-        checked.add(name);
-      }
-    }
+    ormInfra.attach(await import('@leyyo/app-infra'), {
+      tech: 'prisma',
+      metrics: ormPrismaMetrics,
+      checks: prismas
+        .list()
+        .map((item) => [item.name, item.isOwned ? () => item.ping() : undefined]),
+    });
   }
 }

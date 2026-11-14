@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { config, envSource, Injectable, type DeveloperError } from '@leyyo/core';
-import type { OrmMetricFactory } from '@leyyo/orm';
 import {
   InjectPrisma,
   OrmPrisma,
@@ -12,6 +11,7 @@ import { SearchMemory, searches } from '@leyyo/search';
 import { sqls } from '@leyyo/sql';
 import { SqlPostgres, SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
 import { PrismaClient } from './fixture/client/client.ts';
+import { metricsRecorder } from '../../../test/support.ts';
 
 const OPTIONS: SqlPostgresOptions = {
   host: 'localhost',
@@ -36,24 +36,6 @@ afterEach(() => {
   ormPrismaMetrics.$testReset();
   searches.$testReset();
 });
-
-/** A metric factory that records what was counted and observed. */
-const recorder = (): { factory: OrmMetricFactory; counted: string[]; observed: string[] } => {
-  const counted: string[] = [];
-  const observed: string[] = [];
-  const key = (name: string, labels: Readonly<Record<string, string>>): string =>
-    `${name} ${Object.entries(labels)
-      .map(([k, v]) => `${k}=${v}`)
-      .join(',')}`;
-  return {
-    counted,
-    observed,
-    factory: {
-      createCounter: (c) => ({ inc: (labels) => counted.push(key(c.name, labels)) }),
-      createHistogram: (c) => ({ observe: (labels) => observed.push(key(c.name, labels)) }),
-    },
-  };
-};
 
 describe('[2.1] setup', () => {
   it('[2.1.1] attaches an instance under its name, main by default', () => {
@@ -191,7 +173,7 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
   });
 
   it('[2.2.4] measures the operations of the client, raw ones as raw', async () => {
-    const { factory, counted } = recorder();
+    const { factory, counted } = metricsRecorder();
     ormPrismaMetrics.attach(factory);
     const item = OrmPrisma.create().configure('postgres', options).client(PrismaClient).attach();
     const host = new OrmPrismaHost();
@@ -247,7 +229,9 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
         { id: String(first.id), name: 'Buy apples' },
       ]);
       expect(await item.reindex('ormPrismaNote')).toBe(2);
-      expect(() => item.listing('missing')).toThrow(/missing has no listing/);
+      expect(() => item.listing('missing')).toThrow(
+        /model missing of the Prisma instance "main" has no listing/,
+      );
       await notes.deleteMany({});
     } finally {
       await host.close();
@@ -257,8 +241,8 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
 
 describe('[2.3] metrics', () => {
   it('[2.3.1] counts and observes an operation once attached, once', () => {
-    const first = recorder();
-    const second = recorder();
+    const first = metricsRecorder();
+    const second = metricsRecorder();
     ormPrismaMetrics.executed('main', 'note', 'findUnique', 'ok', 0.1);
     ormPrismaMetrics.attach(first.factory);
     ormPrismaMetrics.attach(second.factory);

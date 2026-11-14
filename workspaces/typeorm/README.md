@@ -70,6 +70,11 @@ library the driver installed (`pg`, `mysql2`, `mssql`, `oracledb`). On SQLite Ty
 better-sqlite3, which this package installs, not on the `node:sqlite` of `@leyyo/sql-sqlite`. On
 Oracle the driver's `database` is the service name.
 
+`ssl` and `statementTimeoutMs` of the driver reach every server type. On MySQL `ssl: true` is TLS
+with mysql2's defaults (or the details of `.native({ ssl })`) and the statement timeout is
+`max_execution_time` of every new session (MySQL applies it to `SELECT`); on Oracle `ssl: true`
+connects over `tcps://` and the statement timeout is the `callTimeout` of every session.
+
 ## From `@Field` to the columns
 
 | `@Field`                                | PostgreSQL         | MySQL         | SQL Server      | Oracle                     | SQLite        |

@@ -1,9 +1,7 @@
 import { Injectable, OnBootstrap, OnShutdown, packageGuard } from '@leyyo/core';
+import { ormInfra } from '@leyyo/orm';
 import { ormSequelizeMetrics } from './metrics.ts';
 import { sequelizes } from './sequelize.ts';
-
-// Names of the health checks registered so far; a check is registered once per process.
-const checked = new Set<string>();
 
 /**
  * Opens the connection of every Sequelize instance at bootstrap and closes them at shutdown. When
@@ -36,14 +34,10 @@ export class OrmSequelizeHost {
     if (!packageGuard.has('@leyyo/app-infra')) {
       return;
     }
-    const infra = await import('@leyyo/app-infra');
-    ormSequelizeMetrics.attach(infra.metrics);
-    for (const item of sequelizes.list()) {
-      const name = `orm-sequelize-${item.name}`;
-      if (!checked.has(name)) {
-        infra.health.register({ name, critical: false, check: () => item.ping() });
-        checked.add(name);
-      }
-    }
+    ormInfra.attach(await import('@leyyo/app-infra'), {
+      tech: 'sequelize',
+      metrics: ormSequelizeMetrics,
+      checks: sequelizes.list().map((item) => [item.name, () => item.ping()]),
+    });
   }
 }

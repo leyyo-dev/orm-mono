@@ -1,5 +1,6 @@
 import { builtin, registry, type AnyClass, type DecoratorDef } from '@leyyo/core';
 import type { EntitySchemaColumnOptions } from 'typeorm';
+import type { TypeormRelationKind } from './typeorm-relation-kind.ts';
 
 /** What `@TypeormEntity` was given. */
 export interface TypeormEntityOptions {
@@ -45,9 +46,6 @@ export interface TypeormRelationOptions {
    */
   readonly isOwner?: boolean;
 }
-
-/** The kind of a relation. */
-export type TypeormRelationKind = 'many-to-one' | 'one-to-many' | 'many-to-many' | 'one-to-one';
 
 /** A relation of a field, as the decorators keep it. */
 export interface TypeormRelation extends TypeormRelationOptions {

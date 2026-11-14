@@ -8,20 +8,7 @@ import {
   type RefNode,
   type TypeNode,
 } from '@leyyo/core';
-
-/** What a field holds, in the words every ORM understands. */
-export type OrmFieldKind =
-  | 'string'
-  | 'number'
-  | 'integer'
-  | 'bigint'
-  | 'boolean'
-  | 'date'
-  | 'object'
-  | 'array'
-  | 'map'
-  | 'embedded'
-  | 'unknown';
+import type { OrmFieldKind } from './orm-field-kind.ts';
 
 /** The limits the validators of a field set, read from their JSON Schema parts. */
 export interface OrmFieldLimits {

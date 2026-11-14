@@ -1,26 +1,6 @@
 import type { Dialect, Driver } from 'kysely';
 import { ormMikroormMetrics } from './metrics.ts';
-
-/** The first keywords of the queries measured by name; any other is `other`. */
-const STATEMENTS = [
-  'select',
-  'insert',
-  'update',
-  'delete',
-  'with',
-  'create',
-  'alter',
-  'drop',
-  'begin',
-  'commit',
-  'rollback',
-];
-
-/** The statement label of a query: its first keyword. */
-const statementOf = (sql: string): string => {
-  const keyword = /^\s*(\w+)/.exec(sql)?.[1]?.toLowerCase() ?? '';
-  return STATEMENTS.includes(keyword) ? keyword : 'other';
-};
+import { OrmMetricsImpl } from '@leyyo/orm';
 
 /** An object whose methods run on the object itself, so private fields stay reachable. */
 const bound = <T extends object>(target: T, override: Partial<Record<keyof T, unknown>>): T =>
@@ -46,7 +26,7 @@ export function measuredDialect(dialect: Dialect, connection: string): Dialect {
         return bound(opened, {
           executeQuery: async (query: Parameters<typeof opened.executeQuery>[0]) => {
             const startedAt = performance.now();
-            const statement = statementOf(query.sql);
+            const statement = OrmMetricsImpl.statementOf(query.sql);
             try {
               const result = await opened.executeQuery(query);
               ormMikroormMetrics.executed(

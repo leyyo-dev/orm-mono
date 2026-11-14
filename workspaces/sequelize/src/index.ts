@@ -1,4 +1,5 @@
 import './guard.ts';
+import './literals.ts';
 
 export {
   Attribute,
@@ -11,7 +12,6 @@ export {
   SequelizeModel,
   sequelizeMeta,
   type SequelizeAssociation,
-  type SequelizeAssociationKind,
   type SequelizeAssociationOptions,
   type SequelizeIndexOptions,
   type SequelizeMeta,
@@ -21,11 +21,7 @@ export {
 } from './decorators.ts';
 export { OrmSequelizeHost } from './host.ts';
 export { InjectSequelize } from './inject.ts';
-export {
-  ormSequelizeMetrics,
-  type OrmSequelizeMetrics,
-  type OrmSequelizeResult,
-} from './metrics.ts';
+export { ormSequelizeMetrics, type OrmSequelizeMetrics } from './metrics.ts';
 export { sequelizeModels, type SequelizeDefinition, type SequelizeModelBuilder } from './model.ts';
 export {
   OrmSequelize,
@@ -38,3 +34,7 @@ export {
 } from './sequelize.ts';
 // The only Sequelize of the process; applications import it from here.
 export * as sequelize from 'sequelize';
+export {
+  SequelizeAssociationKindItems,
+  type SequelizeAssociationKind,
+} from './sequelize-association-kind.ts';

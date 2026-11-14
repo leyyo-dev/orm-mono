@@ -9,6 +9,7 @@ import {
   type OrmPairRequest,
   type OrmPool,
   type OrmSearchRef,
+  OrmMetricsImpl,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import type { SqlBase, SqlFileOptions, SqlServerOptions } from '@leyyo/sql';
@@ -18,6 +19,7 @@ import type { SqlOracleOptions } from '@leyyo/sql-oracle';
 import type { SqlSqliteOptions } from '@leyyo/sql-sqlite';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 import { Op, Sequelize, type Model, type ModelStatic, type Options } from 'sequelize';
+import { sequelizeMeta } from './decorators.ts';
 import { ormSequelizeMetrics } from './metrics.ts';
 import { sequelizeModels, type SequelizeDefinition } from './model.ts';
 
@@ -64,7 +66,14 @@ interface OrmSequelizeTypeEntry {
   /** The FQN of the driver's config, read when `.configure(type)` has no options. */
   readonly config: string;
   readonly load: () => Promise<OrmSequelizeDriver>;
-  readonly optionsOf: (settings: object) => Options;
+  readonly optionsOf: (settings: object, native: OrmSequelizeNative) => Options;
+  /**
+   * What runs on every new connection (Sequelize's `afterConnect`), when the database has no
+   * option for something the settings ask (the statement timeout of MySQL and Oracle).
+   */
+  readonly afterConnectOf?: (
+    settings: object,
+  ) => ((connection: unknown) => Promise<void>) | undefined;
   /** The statement of the health check. */
   readonly pingSql: string;
   /**
@@ -72,6 +81,11 @@ interface OrmSequelizeTypeEntry {
    * the copy the leyyo driver installed and re-exports.
    */
   readonly libraryOf?: () => Promise<unknown>;
+}
+
+/** A connection of mysql2 (callback API), as the statement timeout runs on it. */
+interface MysqlConnection {
+  query(sql: string, callback: (e: Error | null) => void): void;
 }
 
 /** The connection fields of a server database, from a leyyo driver's options. */
@@ -127,7 +141,41 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
     config: 'leyyo.sql.mysql.SqlMysqlConfig',
     load: async () => (await import('@leyyo/sql-mysql')).SqlMysql,
     pingSql: 'SELECT 1',
-    optionsOf: (settings) => ({ dialect: 'mysql', ...server(settings as SqlServerOptions) }),
+    optionsOf: (settings, native) => {
+      const o = settings as SqlServerOptions;
+      const dialectOptions = (native.dialectOptions ?? {}) as { ssl?: unknown };
+      return {
+        dialect: 'mysql',
+        ...server(o),
+        // As the leyyo driver: TLS with mysql2's defaults, or the details of `.native(...)`.
+        ...(o.ssl === undefined
+          ? {}
+          : {
+              dialectOptions: {
+                ...dialectOptions,
+                ssl: o.ssl ? (dialectOptions.ssl ?? {}) : undefined,
+              },
+            }),
+      };
+    },
+    afterConnectOf: (settings) => {
+      const { statementTimeoutMs } = settings as SqlServerOptions;
+      if (statementTimeoutMs === undefined) {
+        return undefined;
+      }
+      // MySQL's limit of the session (it applies to SELECT); Sequelize has no option for it.
+      const sql = `SET SESSION max_execution_time = ${String(Math.max(0, Math.trunc(statementTimeoutMs)))}`;
+      return (connection) =>
+        new Promise<void>((resolve, reject) => {
+          (connection as MysqlConnection).query(sql, (e) => {
+            if (e === null) {
+              resolve();
+            } else {
+              reject(e);
+            }
+          });
+        });
+    },
   },
   mssql: {
     packageName: '@leyyo/sql-mssql',
@@ -152,8 +200,33 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
     load: async () => (await import('@leyyo/sql-oracle')).SqlOracle,
     pingSql: 'SELECT 1 FROM DUAL',
     libraryOf: async () => (await import('@leyyo/sql-oracle')).oracledb,
-    // The leyyo driver's `database` is Oracle's service name.
-    optionsOf: (settings) => ({ dialect: 'oracle', ...server(settings as SqlServerOptions) }),
+    // The leyyo driver's `database` is Oracle's service name; TLS is the tcps scheme.
+    optionsOf: (settings, native) => {
+      const o = settings as SqlServerOptions;
+      const port = o.port === undefined ? '' : `:${String(o.port)}`;
+      return {
+        dialect: 'oracle',
+        ...server(o),
+        ...(o.ssl === true
+          ? {
+              dialectOptions: {
+                ...native.dialectOptions,
+                connectString: `tcps://${o.host}${port}/${o.database}`,
+              },
+            }
+          : {}),
+      };
+    },
+    // node-oracledb's limit of every call of the connection.
+    afterConnectOf: (settings) => {
+      const { statementTimeoutMs } = settings as SqlServerOptions;
+      return statementTimeoutMs === undefined
+        ? undefined
+        : (connection) => {
+            (connection as { callTimeout: number }).callTimeout = statementTimeoutMs;
+            return Promise.resolve();
+          };
+    },
   },
   sqlite: {
     packageName: '@leyyo/sql-sqlite',
@@ -178,22 +251,6 @@ interface OrmSequelizeGiven {
 
 /** A row of a model, as the listing reads it. */
 type SequelizeRow = Model & Record<string, unknown>;
-
-/** The first keywords of the queries measured by name; any other is `other`. */
-const STATEMENTS = [
-  'select',
-  'insert',
-  'update',
-  'delete',
-  'with',
-  'create',
-  'alter',
-  'drop',
-  'start',
-  'begin',
-  'commit',
-  'rollback',
-];
 
 /** The Sequelize instances of the process: `sequelizes.get('reports')`. */
 export const sequelizes: OrmPool<OrmSequelize> = createOrmPool<OrmSequelize>('sequelize');
@@ -442,9 +499,13 @@ export class OrmSequelize {
     const sequelize = new Sequelize({
       logging: false,
       ...this._given.native,
-      ...entry.optionsOf(settings),
+      ...entry.optionsOf(settings, this._given.native),
       ...(library === undefined ? {} : { dialectModule: library as object }),
     });
+    const afterConnect = entry.afterConnectOf?.(settings);
+    if (afterConnect !== undefined) {
+      sequelize.addHook('afterConnect', 'leyyo.orm.sequelize.statement-timeout', afterConnect);
+    }
     this._measure(sequelize);
     for (const cls of this._given.models) {
       const definition = sequelizeModels.definition(cls);
@@ -474,8 +535,7 @@ export class OrmSequelize {
       const [sql] = args;
       const text =
         typeof sql === 'string' ? sql : ((sql as { query?: string } | undefined)?.query ?? '');
-      const keyword = /^\s*(\w+)/.exec(text)?.[1]?.toLowerCase() ?? '';
-      const statement = STATEMENTS.includes(keyword) ? keyword : 'other';
+      const statement = OrmMetricsImpl.statementOf(text);
       const startedAt = performance.now();
       try {
         const result = await query(...args);
@@ -546,6 +606,7 @@ export class OrmSequelize {
           },
         },
         key,
+        sequelizeMeta.primaryKey(cls, key)?.generated === 'uuid' ? 'uuid' : undefined,
       );
       this._listings.set(cls, listing);
     }

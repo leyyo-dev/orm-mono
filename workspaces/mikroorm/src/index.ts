@@ -1,4 +1,5 @@
 import './guard.ts';
+import './literals.ts';
 
 export {
   Index,
@@ -16,7 +17,6 @@ export {
   type MikroormOnDelete,
   type MikroormPrimaryKeyOptions,
   type MikroormRelation,
-  type MikroormRelationKind,
   type MikroormRelationOptions,
 } from './decorators.ts';
 export {
@@ -26,7 +26,7 @@ export {
 } from './entity-schema.ts';
 export { OrmMikroormHost } from './host.ts';
 export { InjectMikroorm } from './inject.ts';
-export { ormMikroormMetrics, type OrmMikroormMetrics, type OrmMikroormResult } from './metrics.ts';
+export { ormMikroormMetrics, type OrmMikroormMetrics } from './metrics.ts';
 export {
   mikroorms,
   OrmMikroorm,
@@ -39,3 +39,4 @@ export {
 } from './mikroorm.ts';
 // The only MikroORM of the process; applications import it from here.
 export * as mikroorm from '@mikro-orm/core';
+export { MikroormRelationKindItems, type MikroormRelationKind } from './mikroorm-relation-kind.ts';

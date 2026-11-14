@@ -25,7 +25,10 @@
 Sequelize with models defined from the `@Field`s of a DTO class through `define()`; no
 `sequelize-typescript` and no Sequelize decorators. The connection's settings are the ones of the
 type's SQL driver (its config or the options given); Sequelize opens a pool of its own, since it
-takes no outside pool.
+takes no outside pool. `ssl` and `statementTimeoutMs` of the driver reach every server type: on
+MySQL TLS with mysql2's defaults (or `dialectOptions.ssl` of `.native(...)`) and
+`max_execution_time` of every new session (MySQL applies it to `SELECT`); on Oracle `tcps://`
+and the `callTimeout` of every connection.
 
 | Type       | SQL driver            | Sequelize runs on                                                                  |
 | ---------- | --------------------- | ---------------------------------------------------------------------------------- |

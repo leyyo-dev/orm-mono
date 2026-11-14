@@ -14,10 +14,11 @@ import {
   typeormSchemas,
   typeorms,
 } from '@leyyo/orm-typeorm';
-import { InPair, Search, type OrmMetricFactory } from '@leyyo/orm';
+import { InPair, Search } from '@leyyo/orm';
 import { Max, MaxLength, Min } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
 import { SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
+import { metricsRecorder } from '../../../test/support.ts';
 
 class Address {
   @Field('text') city!: string;
@@ -80,25 +81,6 @@ afterEach(() => {
   searches.$testReset();
   ormTypeormMetrics.$testReset();
 });
-
-/** A metric factory that records what was counted. */
-const recorder = (): { factory: OrmMetricFactory; counted: string[] } => {
-  const counted: string[] = [];
-  return {
-    counted,
-    factory: {
-      createCounter: (c) => ({
-        inc: (labels) =>
-          counted.push(
-            `${c.name} ${Object.entries(labels)
-              .map(([k, v]) => `${k}=${v}`)
-              .join(',')}`,
-          ),
-      }),
-      createHistogram: () => ({ observe: () => undefined }),
-    },
-  };
-};
 
 describe('[2.1] entity schema', () => {
   it('[2.1.1] builds the columns of the fields with the limits of their validators', () => {
@@ -288,7 +270,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
   });
 
   it('[2.3.3] measures the queries by their first keyword, failed ones too', async () => {
-    const { factory, counted } = recorder();
+    const { factory, counted } = metricsRecorder();
     ormTypeormMetrics.attach(factory);
     const item = OrmTypeorm.create()
       .configure('postgres', options)

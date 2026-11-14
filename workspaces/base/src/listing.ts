@@ -11,6 +11,7 @@ import type {
 } from '@leyyo/search';
 import { ormMeta } from './decorators.ts';
 import { ormModel, type OrmFieldModel, type OrmValueModel } from './model.ts';
+import type { OrmIdType } from './orm-id-type.ts';
 
 /** A field of a model description: its level, and its type in the index (`text` by default). */
 export type OrmListingSearchField =
@@ -38,6 +39,15 @@ export interface OrmListingModel {
   /** The search index, snake_case; the name in snake_case when missing. */
   readonly index?: string;
 }
+
+/** Whether a text is an id of a type, in the form the database gives it back. */
+const ID_CHECKS: Readonly<Record<OrmIdType, (id: string) => boolean>> = {
+  string: () => true,
+  number: (id) => /^-?(0|[1-9]\d*)$/.test(id) && Number.isSafeInteger(Number(id)),
+  bigint: (id) => /^-?(0|[1-9]\d*)$/.test(id),
+  uuid: (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id),
+  'object-id': (id) => /^[0-9a-f]{24}$/i.test(id),
+};
 
 /** What an adapter reads for the listing of a model. */
 export interface OrmRows<R> {
@@ -95,6 +105,7 @@ export class OrmListing<R extends object> {
   readonly index: string | undefined;
   private readonly _rows: OrmRows<R>;
   private readonly _idField: string;
+  private readonly _isId: (id: string) => boolean;
   private readonly _pairFields: Partial<Record<PairKey, string>>;
   private readonly _searchFields: ReadonlyMap<string, SearchFieldSpec>;
   /** The `@Search` fields of type `text`: the pair search looks at them. */
@@ -104,14 +115,45 @@ export class OrmListing<R extends object> {
   private _engine: SearchBase | undefined;
 
   /**
+   * The id type of a field of a class by its `@Field`: `number` for an integer or a number,
+   * `bigint` for a bigint, `string` otherwise (an adapter gives `uuid` or `object-id` itself).
+   */
+  static idTypeOf(cls: AnyClass, field: string): OrmIdType {
+    const kind = ormModel.fields(cls).find((f) => f.name === field)?.kind;
+    return kind === 'integer' || kind === 'number'
+      ? 'number'
+      : kind === 'bigint'
+        ? 'bigint'
+        : 'string';
+  }
+
+  /**
+   * An id as the database's key takes it: a number for `number`, a bigint for `bigint`, the text
+   * otherwise. The id is one `pairsOf` let through (its form matches the type).
+   */
+  static idValueOf(id: string, idType: OrmIdType | undefined): unknown {
+    return idType === 'number' ? Number(id) : idType === 'bigint' ? BigInt(id) : id;
+  }
+
+  /**
    * Reads the decorators of a model class, or takes a model description; `idField` is the field of
-   * the row that holds its id (`id` by default).
+   * the row that holds its id (`id` by default); `idType` what its ids look like (for a class, the
+   * type of `idField` by `idTypeOf`; `string` for a description).
    * @throws {DeveloperError} `leyyo.orm.no-fields`, `leyyo.orm.search-type` for a search field
    * whose type no search field can hold.
    */
-  constructor(model: AnyClass | OrmListingModel, rows: OrmRows<R>, idField = 'id') {
+  constructor(
+    model: AnyClass | OrmListingModel,
+    rows: OrmRows<R>,
+    idField = 'id',
+    idType?: OrmIdType,
+  ) {
     this._rows = rows;
     this._idField = idField;
+    this._isId =
+      ID_CHECKS[
+        idType ?? (typeof model === 'function' ? OrmListing.idTypeOf(model, idField) : 'string')
+      ];
     const specs = new Map<string, SearchFieldSpec>();
     if (typeof model === 'function') {
       this.name = model.name;
@@ -187,9 +229,13 @@ export class OrmListing<R extends object> {
     return pair;
   }
 
-  /** The pairs of the ids, in their order; missing ones are left out. */
+  /**
+   * The pairs of the ids, in their order; missing ones are left out, and so are ids the key cannot
+   * hold (`abc` of a number key, a text that is no UUID or ObjectId): they never reach the
+   * database.
+   */
   async pairsOf(ids: readonly string[]): Promise<Pair[]> {
-    return (await this._inOrder(ids)).map((r) => this.pair(r));
+    return (await this._inOrder(ids.filter((id) => this._isId(id)))).map((r) => this.pair(r));
   }
 
   /**

@@ -8,6 +8,7 @@ import { SearchMemory, searches } from '@leyyo/search';
 import { PrismaClient as MssqlClient } from './fixture/client-sqlserver/client.ts';
 import { PrismaClient as MysqlClient } from './fixture/client-mysql/client.ts';
 import { PrismaClient as SqliteClient } from './fixture/client-sqlite/client.ts';
+import { serverOf } from '../../../test/support.ts';
 
 afterEach(() => {
   prismas.$testReset();
@@ -86,18 +87,9 @@ describe('[3.1] SQLite', () => {
 
 const env = process.env;
 
-/** The options of a SQL server from the `{prefix}_*` keys of its driver's config. */
-const server = (prefix: string): object => ({
-  host: env[`${prefix}_HOST`] ?? '',
-  port: Number(env[`${prefix}_PORT`]),
-  database: env[`${prefix}_DATABASE`] ?? '',
-  user: env[`${prefix}_USER`] ?? '',
-  password: env[`${prefix}_PASSWORD`],
-});
-
 describe.skipIf(env['SQL_MYSQL_HOST'] === undefined)('[3.2] MySQL server', () => {
   it('[3.2.1] opens a pool of its own through mariadb from the driver settings', async () => {
-    const { item, host } = await start('mysql', server('SQL_MYSQL'), MysqlClient);
+    const { item, host } = await start('mysql', serverOf('SQL_MYSQL'), MysqlClient);
     expect(item.isOwned).toBe(true);
     await roundTrip(
       item,
@@ -110,7 +102,7 @@ describe.skipIf(env['SQL_MYSQL_HOST'] === undefined)('[3.2] MySQL server', () =>
 
 describe.skipIf(env['SQL_MSSQL_HOST'] === undefined)('[3.3] SQL Server', () => {
   it('[3.3.1] opens a pool of its own through mssql from the driver settings', async () => {
-    const { item, host } = await start('mssql', server('SQL_MSSQL'), MssqlClient);
+    const { item, host } = await start('mssql', serverOf('SQL_MSSQL'), MssqlClient);
     expect(item.isOwned).toBe(true);
     await roundTrip(
       item,

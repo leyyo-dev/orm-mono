@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { packageGuard, type DeveloperError } from '@leyyo/core';
+import { packageGuard, testResets, type DeveloperError } from '@leyyo/core';
 import '@leyyo/orm-typeorm';
 
 describe('[1.1] one copy per process', () => {
@@ -19,5 +19,11 @@ describe('[1.1] one copy per process', () => {
     );
     expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
     expect((error as DeveloperError).params['packageName']).toBe('@leyyo/orm-typeorm');
+  });
+});
+
+describe('[1.2] test resets', () => {
+  it('[1.2.1] the metrics register their reset under the name of this package', () => {
+    expect(testResets.names).toContain('leyyo.orm-typeorm.metrics');
   });
 });

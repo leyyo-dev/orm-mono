@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-sequelize",
-  "version": "0.1.27",
+  "version": "0.1.28",
   "description": "Sequelize models defined from @Field (define(), no decorators), on the config of a Leyyo SQL driver",
   "keywords": [
     "leyyo",
@@ -104,7 +104,7 @@
     }
   },
   "dependencies": {
-    "@leyyo/entity-types": "^4.1.58",
+    "@leyyo/entity-types": "^4.1.100",
     "pg-hstore": "^2.3.4",
     "sequelize": "~6.37.8",
     "sqlite3": "^6.0.1",

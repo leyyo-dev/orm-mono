@@ -1,0 +1,26 @@
+{
+  "leyyo.orm.OrmResult": {
+    "ok": "Succeeded",
+    "error": "Failed"
+  },
+  "leyyo.orm.OrmIdType": {
+    "string": "Text",
+    "number": "Integer",
+    "bigint": "Big integer",
+    "uuid": "UUID",
+    "object-id": "ObjectId"
+  },
+  "leyyo.orm.OrmFieldKind": {
+    "string": "Text",
+    "number": "Number",
+    "integer": "Integer",
+    "bigint": "Big integer",
+    "boolean": "Yes or no",
+    "date": "Date",
+    "object": "Object",
+    "array": "List",
+    "map": "Map",
+    "embedded": "Embedded object",
+    "unknown": "Unknown"
+  }
+}

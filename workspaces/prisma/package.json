@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-prisma",
-  "version": "0.1.27",
+  "version": "0.1.28",
   "description": "Prisma on a SQL connection of the Leyyo SQL base, shared with an attached one when the parameters match",
   "keywords": [
     "leyyo",
@@ -101,7 +101,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
-    "@leyyo/entity-types": "^4.1.58",
+    "@leyyo/entity-types": "^4.1.100",
     "@prisma/adapter-mariadb": "7.10.1",
     "@prisma/adapter-mssql": "7.10.1",
     "@prisma/adapter-better-sqlite3": "7.10.1"

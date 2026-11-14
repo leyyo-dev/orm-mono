@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Field } from '@leyyo/core';
-import type { OrmMetricFactory } from '@leyyo/orm';
 import {
   MikroormEntity,
   mikroorms,
@@ -15,6 +14,7 @@ import {
 } from '@leyyo/orm-mikroorm';
 import { sqls } from '@leyyo/sql';
 import { SqlSqlite } from '@leyyo/sql-sqlite';
+import { metricsRecorder, serverOf } from '../../../test/support.ts';
 
 @MikroormEntity('orm_mikroorm_db_note')
 class OrmMikroormDbNote {
@@ -30,25 +30,6 @@ afterEach(() => {
   sqls.$testReset();
   ormMikroormMetrics.$testReset();
 });
-
-/** A metric factory that records what was counted. */
-const recorder = (): { factory: OrmMetricFactory; counted: string[] } => {
-  const counted: string[] = [];
-  return {
-    counted,
-    factory: {
-      createCounter: (c) => ({
-        inc: (labels) =>
-          counted.push(
-            `${c.name} ${Object.entries(labels)
-              .map(([k, v]) => `${k}=${v}`)
-              .join(',')}`,
-          ),
-      }),
-      createHistogram: () => ({ observe: () => undefined }),
-    },
-  };
-};
 
 /** Starts an instance, makes the table, writes and reads a note, drops the table. */
 async function roundTrip(
@@ -91,7 +72,7 @@ async function roundTrip(
 
 describe('[3.1] SQLite', () => {
   it('[3.1.1] runs on the node:sqlite database of the leyyo driver, shared, and measures the queries', async () => {
-    const { factory, counted } = recorder();
+    const { factory, counted } = metricsRecorder();
     ormMikroormMetrics.attach(factory);
     const folder = mkdtempSync(join(tmpdir(), 'orm-mikroorm-'));
     const file = join(folder, 'notes.db');
@@ -116,20 +97,11 @@ describe('[3.1] SQLite', () => {
 
 const env = process.env;
 
-/** The options of a SQL server from the `{prefix}_*` keys of its driver's config. */
-const server = (prefix: string): object => ({
-  host: env[`${prefix}_HOST`] ?? '',
-  port: Number(env[`${prefix}_PORT`]),
-  database: env[`${prefix}_DATABASE`] ?? '',
-  user: env[`${prefix}_USER`] ?? '',
-  password: env[`${prefix}_PASSWORD`],
-});
-
 describe.skipIf(env['SQL_MYSQL_HOST'] === undefined)('[3.2] MySQL server', () => {
   it('[3.2.1] runs on a pool of the leyyo driver', async () => {
     const item = await roundTrip(
       'mysql',
-      server('SQL_MYSQL'),
+      serverOf('SQL_MYSQL'),
       'DROP TABLE IF EXISTS orm_mikroorm_db_note',
     );
     expect(item.isOwned).toBe(true);
@@ -140,7 +112,7 @@ describe.skipIf(env['SQL_MSSQL_HOST'] === undefined)('[3.3] SQL Server', () => {
   it('[3.3.1] opens a pool of its own from the driver settings', async () => {
     const item = await roundTrip(
       'mssql',
-      server('SQL_MSSQL'),
+      serverOf('SQL_MSSQL'),
       "IF OBJECT_ID('orm_mikroorm_db_note') IS NOT NULL DROP TABLE orm_mikroorm_db_note",
     );
     expect(item.isOwned).toBe(true);

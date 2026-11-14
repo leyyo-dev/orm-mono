@@ -17,6 +17,7 @@ import {
 import { sqls } from '@leyyo/sql';
 import { MaxLength } from '@leyyo/rule-validator';
 import { SqlSqlite } from '@leyyo/sql-sqlite';
+import { serverOf } from '../../../test/support.ts';
 
 @DrizzleTable('orm_drizzle_task')
 @Index({ fields: ['state', 'title'] })
@@ -129,25 +130,16 @@ describe('[3.1] tables from @Field', () => {
 
 const env = process.env;
 
-/** The options of a SQL server from the `{prefix}_*` keys of its driver's config. */
-const server = (prefix: string): object => ({
-  host: env[`${prefix}_HOST`] ?? '',
-  port: Number(env[`${prefix}_PORT`]),
-  database: env[`${prefix}_DATABASE`] ?? '',
-  user: env[`${prefix}_USER`] ?? '',
-  password: env[`${prefix}_PASSWORD`],
-});
-
 describe.skipIf(env['SQL_POSTGRES_HOST'] === undefined)('[3.2] PostgreSQL server', () => {
   it('[3.2.1] runs a table built from @Field', async () => {
     expect.hasAssertions();
-    await roundTrip('postgres', server('SQL_POSTGRES'));
+    await roundTrip('postgres', serverOf('SQL_POSTGRES'));
   });
 });
 
 describe.skipIf(env['SQL_MYSQL_HOST'] === undefined)('[3.3] MySQL server', () => {
   it('[3.3.1] runs a table built from @Field on the leyyo driver pool', async () => {
     expect.hasAssertions();
-    await roundTrip('mysql', server('SQL_MYSQL'));
+    await roundTrip('mysql', serverOf('SQL_MYSQL'));
   });
 });

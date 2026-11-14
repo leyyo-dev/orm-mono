@@ -1,5 +1,6 @@
 import { builtin, registry, type AnyClass, type DecoratorDef } from '@leyyo/core';
 import type { PropertyOptions } from '@mikro-orm/core';
+import type { MikroormRelationKind } from './mikroorm-relation-kind.ts';
 
 /** What `@MikroormEntity` was given. */
 export interface MikroormEntityOptions {
@@ -45,9 +46,6 @@ export interface MikroormRelationOptions {
    */
   readonly isOwner?: boolean;
 }
-
-/** The kind of a relation. */
-export type MikroormRelationKind = 'many-to-one' | 'one-to-many' | 'many-to-many' | 'one-to-one';
 
 /** A relation of a field, as the decorators keep it. */
 export interface MikroormRelation extends MikroormRelationOptions {

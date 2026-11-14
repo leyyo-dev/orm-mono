@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-typeorm",
-  "version": "0.1.27",
+  "version": "0.1.28",
   "description": "TypeORM through EntitySchema built from @Field, on the config of a Leyyo SQL driver",
   "keywords": [
     "leyyo",
@@ -105,7 +105,7 @@
   },
   "dependencies": {
     "typeorm": "~1.1.2",
-    "@leyyo/entity-types": "^4.1.58",
+    "@leyyo/entity-types": "^4.1.100",
     "better-sqlite3": "^12.11.1"
   }
 }

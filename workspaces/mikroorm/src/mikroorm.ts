@@ -18,6 +18,7 @@ import type { SqlMssqlOptions } from '@leyyo/sql-mssql';
 import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 import type { SqlSqliteOptions } from '@leyyo/sql-sqlite';
+import { mikroormMeta } from './decorators.ts';
 import { measuredDialect } from './measured.ts';
 import {
   EntitySchema,
@@ -515,6 +516,7 @@ export class OrmMikroorm {
           },
         },
         key,
+        mikroormMeta.primaryKey(cls, key)?.generated === 'uuid' ? 'uuid' : undefined,
       );
       this._listings.set(cls, listing);
     }

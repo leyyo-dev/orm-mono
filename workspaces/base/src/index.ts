@@ -1,4 +1,5 @@
 import './guard.ts';
+import './literals.ts';
 
 export {
   createOrmPool,
@@ -8,15 +9,19 @@ export {
   type OrmPoolLeyyo,
 } from './pool.ts';
 export { OrmSetup } from './setup.ts';
-export type {
-  OrmMetricConfig,
-  OrmMetricCounter,
-  OrmMetricFactory,
-  OrmMetricHistogram,
+export {
+  OrmMetricsImpl,
+  type OrmMetricConfig,
+  type OrmMetricCounter,
+  type OrmMetricFactory,
+  type OrmMetricHistogram,
+  type OrmMetricNames,
+  type OrmMetrics,
 } from './metrics.ts';
+export { OrmIdTypeItems, type OrmIdType } from './orm-id-type.ts';
+export { OrmResultItems, type OrmResult } from './orm-result.ts';
 export {
   ormModel,
-  type OrmFieldKind,
   type OrmFieldLimits,
   type OrmFieldModel,
   type OrmModelReader,
@@ -41,3 +46,5 @@ export {
   type OrmRows,
 } from './listing.ts';
 export { ormSearchEngines, type OrmSearchEngines, type OrmSearchRef } from './search.ts';
+export { ormInfra, type OrmInfra, type OrmInfraTarget, type OrmInfraTool } from './infra.ts';
+export { OrmFieldKindItems, type OrmFieldKind } from './orm-field-kind.ts';

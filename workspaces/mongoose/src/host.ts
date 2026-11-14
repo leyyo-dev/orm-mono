@@ -1,9 +1,7 @@
 import { Injectable, OnBootstrap, OnShutdown, packageGuard } from '@leyyo/core';
+import { ormInfra } from '@leyyo/orm';
 import { ormMongooseMetrics } from './metrics.ts';
 import { mongooses } from './mongoose.ts';
-
-// Names of the health checks registered so far; a check is registered once per process.
-const checked = new Set<string>();
 
 /**
  * Makes the store of every Mongoose instance at bootstrap and closes the ones they own at
@@ -35,14 +33,12 @@ export class OrmMongooseHost {
     if (!packageGuard.has('@leyyo/app-infra')) {
       return;
     }
-    const infra = await import('@leyyo/app-infra');
-    ormMongooseMetrics.attach(infra.metrics);
-    for (const item of mongooses.list()) {
-      const name = `orm-mongoose-${item.name}`;
-      if (item.isOwned && !checked.has(name)) {
-        infra.health.register({ name, critical: false, check: () => item.store.ping() });
-        checked.add(name);
-      }
-    }
+    ormInfra.attach(await import('@leyyo/app-infra'), {
+      tech: 'mongoose',
+      metrics: ormMongooseMetrics,
+      checks: mongooses
+        .list()
+        .map((item) => [item.name, item.isOwned ? () => item.store.ping() : undefined]),
+    });
   }
 }

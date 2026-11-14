@@ -348,16 +348,22 @@ export class OrmMongoose {
         );
       }
       const model = (): Model<MongooseRow> => this.model<MongooseRow>(mongooseSchemas.nameOf(cls));
-      listing = new OrmListing<MongooseRow>(cls, {
-        byIds: async (ids) => model().find({ _id: { $in: ids } }),
-        page: async (offset, limit) => {
-          const [rows, total] = await Promise.all([
-            model().find().sort({ _id: 1 }).skip(offset).limit(limit),
-            model().countDocuments(),
-          ]);
-          return { rows, total };
+      // The pairs are read by `_id`, an ObjectId: another text never reaches the query.
+      listing = new OrmListing<MongooseRow>(
+        cls,
+        {
+          byIds: async (ids) => model().find({ _id: { $in: ids } }),
+          page: async (offset, limit) => {
+            const [rows, total] = await Promise.all([
+              model().find().sort({ _id: 1 }).skip(offset).limit(limit),
+              model().countDocuments(),
+            ]);
+            return { rows, total };
+          },
         },
-      });
+        'id',
+        'object-id',
+      );
       this._listings.set(cls, listing);
     }
     return listing;

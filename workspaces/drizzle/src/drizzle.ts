@@ -11,6 +11,7 @@ import {
   type OrmPairRequest,
   type OrmPool,
   type OrmSearchRef,
+  type OrmIdType,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase } from '@leyyo/sql';
@@ -60,7 +61,7 @@ export type OrmDrizzleNative = Omit<DrizzleConfig, 'schema'>;
  */
 export interface OrmDrizzleListing extends Omit<OrmListingModel, 'name'> {
   readonly id?: string;
-  readonly idType?: 'string' | 'number' | 'bigint';
+  readonly idType?: Exclude<OrmIdType, 'uuid' | 'object-id'>;
 }
 
 /** The calls of a Drizzle database the listing makes, the same on every type. */
@@ -442,8 +443,6 @@ export class OrmDrizzle<
           },
         );
       }
-      const toId = (id: string): unknown =>
-        spec.idType === 'number' ? Number(id) : spec.idType === 'bigint' ? BigInt(id) : id;
       listing = new OrmListing<DrizzleRow>(
         { ...spec, name: key },
         {
@@ -451,7 +450,12 @@ export class OrmDrizzle<
             this._reader()
               .select()
               .from(table)
-              .where(inArray(column, ids.map(toId))),
+              .where(
+                inArray(
+                  column,
+                  ids.map((id) => OrmListing.idValueOf(id, spec.idType)),
+                ),
+              ),
           page: async (offset, limit) => {
             const reader = this._reader();
             const [rows, total] = await Promise.all([
@@ -462,6 +466,7 @@ export class OrmDrizzle<
           },
         },
         idField,
+        spec.idType ?? 'string',
       );
       this._listings.set(key, listing);
     }

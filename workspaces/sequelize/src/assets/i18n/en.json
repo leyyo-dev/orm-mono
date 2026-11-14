@@ -1,0 +1,8 @@
+{
+  "leyyo.orm.SequelizeAssociationKind": {
+    "belongs-to": "Belongs to",
+    "has-one": "Has one",
+    "has-many": "Has many",
+    "belongs-to-many": "Belongs to many"
+  }
+}

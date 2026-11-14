@@ -40,7 +40,8 @@ Only `postgres` runs on the leyyo driver's pool: the other adapters take no outs
 leyyo driver's library, so the driver only gives its settings (its config or the options) and
 Prisma opens the pool; `database` refuses on them (`leyyo.orm.prisma.own-pool`). The schema's
 `provider` matches the type (`postgresql`, `mysql`, `sqlserver`, `sqlite`). Oracle has no Prisma
-adapter.
+adapter. On MySQL `ssl` of the driver is `mariadb`'s `ssl` and `statementTimeoutMs` is
+`max_execution_time` of every session (MySQL applies it to `SELECT`).
 
 ## Setup
 

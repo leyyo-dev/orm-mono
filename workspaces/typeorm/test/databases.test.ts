@@ -13,6 +13,7 @@ import {
   type OrmTypeormType,
 } from '@leyyo/orm-typeorm';
 import { MaxLength } from '@leyyo/rule-validator';
+import { serverOf } from '../../../test/support.ts';
 
 class Meta {
   @Field('text') source!: string;
@@ -119,32 +120,23 @@ describe('[3.2] SQLite', () => {
 
 const env = process.env;
 
-/** The options of a SQL server from the `{prefix}_*` keys of its driver's config. */
-const server = (prefix: string): object => ({
-  host: env[`${prefix}_HOST`] ?? '',
-  port: Number(env[`${prefix}_PORT`]),
-  database: env[`${prefix}_DATABASE`] ?? '',
-  user: env[`${prefix}_USER`] ?? '',
-  password: env[`${prefix}_PASSWORD`],
-});
-
 describe.skipIf(env['SQL_MYSQL_HOST'] === undefined)('[3.3] MySQL server', () => {
   it('[3.3.1] writes and reads every kind of column', async () => {
     expect.hasAssertions();
-    await roundTrip('mysql', server('SQL_MYSQL'));
+    await roundTrip('mysql', serverOf('SQL_MYSQL'));
   });
 });
 
 describe.skipIf(env['SQL_MSSQL_HOST'] === undefined)('[3.4] SQL Server', () => {
   it('[3.4.1] writes and reads every kind of column', async () => {
     expect.hasAssertions();
-    await roundTrip('mssql', server('SQL_MSSQL'));
+    await roundTrip('mssql', serverOf('SQL_MSSQL'));
   });
 });
 
 describe.skipIf(env['SQL_ORACLE_HOST'] === undefined)('[3.5] Oracle server', () => {
   it('[3.5.1] writes and reads every kind of column', async () => {
     expect.hasAssertions();
-    await roundTrip('oracle', server('SQL_ORACLE'));
+    await roundTrip('oracle', serverOf('SQL_ORACLE'));
   });
 });

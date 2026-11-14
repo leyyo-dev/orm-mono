@@ -19,9 +19,10 @@ import {
   Prop,
   Ref,
 } from '@leyyo/orm-mongoose';
-import { InPair, Search, type OrmMetricFactory } from '@leyyo/orm';
+import { InPair, Search } from '@leyyo/orm';
 import { Max, MaxLength, Min } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
+import { metricsRecorder } from '../../../test/support.ts';
 
 class Address {
   @Field('text') @Index() city!: string;
@@ -82,25 +83,6 @@ afterEach(() => {
   searches.$testReset();
   ormMongooseMetrics.$testReset();
 });
-
-/** A metric factory that records what was counted. */
-const recorder = (): { factory: OrmMetricFactory; counted: string[] } => {
-  const counted: string[] = [];
-  return {
-    counted,
-    factory: {
-      createCounter: (c) => ({
-        inc: (labels) =>
-          counted.push(
-            `${c.name} ${Object.entries(labels)
-              .map(([k, v]) => `${k}=${v}`)
-              .join(',')}`,
-          ),
-      }),
-      createHistogram: () => ({ observe: () => undefined }),
-    },
-  };
-};
 
 describe('[2.1] schema', () => {
   it('[2.1.1] builds the paths of the fields with the limits of their validators', () => {
@@ -295,7 +277,7 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
   });
 
   it('[2.3.5] measures the operations of the models, failed ones too', async () => {
-    const { factory, counted } = recorder();
+    const { factory, counted } = metricsRecorder();
     ormMongooseMetrics.attach(factory);
     const item = OrmMongoose.create().configure(options).models(Memo).attach();
     const host = new OrmMongooseHost();
@@ -317,5 +299,22 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
         `${prefix},operation=deleteMany,result=ok`,
       ]),
     );
+  });
+
+  it('[2.3.6] pairsOf leaves out ids that are no ObjectId, instead of failing the query', async () => {
+    const item = OrmMongoose.create().configure(options).models(Memo).attach();
+    const host = new OrmMongooseHost();
+    await host.resolve();
+    try {
+      const memos = item.model(Memo);
+      await memos.deleteMany({});
+      const first = await memos.create({ title: 'Buy apples', level: 'low' });
+      expect(await item.pairsOf(Memo, ['abc', first.id, ''])).toEqual([
+        { id: first.id, name: 'Buy apples' },
+      ]);
+      await memos.deleteMany({});
+    } finally {
+      await host.close();
+    }
   });
 });

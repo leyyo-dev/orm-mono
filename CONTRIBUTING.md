@@ -16,13 +16,21 @@ a CI runs needs it.
 ## Code
 
 English, JSDoc on every export, `.ts` extensions in relative imports, `import type`, full
-strictness, no `any`, standard TC39 decorators, `@leyyo/core` imported first. FQNs come from each
-package's `src/fqn.ts` (`FQN.of('X')`, prefix `leyyo.orm`), made with `leyyo g fqn leyyo.orm -w base`.
+strictness, no `any`, standard TC39 decorators, `@leyyo/core` imported first. FQNs are written as
+text with the prefix `leyyo.orm` (`leyyo.orm.TypeormEntity`); no package has a `src/fqn.ts`.
+
+- The literals of a package are registered in its `src/literals.ts` (`defineLiteral`), with their
+  texts in `src/assets/i18n/en.json` and a texts test.
+- What the adapters share lives in `@leyyo/orm`: `OrmMetricsImpl` (an adapter's metrics extend it
+  and add `executed(...)`; `OrmMetricsImpl.statementOf(sql)` gives the statement label),
+  `ormInfra.attach(...)` (the metrics and the health checks of a host), `OrmListing.idValueOf`.
 
 ## Tests
 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
   (`[1.1.2] ...`).
+- Helpers the workspaces' tests share (`metricsRecorder`, `serverOf`) are in the root's
+  `test/support.ts`.
 - Test runs are quiet: test workers write nothing to stdout (`vitest.setup.ts`).
 
 ## Before committing

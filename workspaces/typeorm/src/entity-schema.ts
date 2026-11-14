@@ -10,6 +10,7 @@ import {
   type ValueTransformer,
 } from 'typeorm';
 import { typeormMeta, type TypeormRelation } from './decorators.ts';
+import type { TypeormDialect } from './typeorm-dialect.ts';
 
 /** A `bigint` column comes from PostgreSQL as text; it goes back to a `bigint`. */
 const BIGINT: ValueTransformer = {
@@ -23,9 +24,6 @@ const NUMBER_BOOLEAN: ValueTransformer = {
   to: (value: unknown) => (typeof value === 'boolean' ? (value ? 1 : 0) : value),
   from: (value: unknown) => (typeof value === 'number' ? value === 1 : value),
 };
-
-/** The databases whose column types the builder writes. */
-export type TypeormDialect = 'postgres' | 'mysql' | 'mssql' | 'oracle' | 'sqlite';
 
 /** The column of each kind of value on a database. */
 interface DialectColumns {
