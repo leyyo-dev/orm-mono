@@ -304,6 +304,7 @@ export class OrmListing<R extends object> {
   /**
    * The search document of a row: its id, its `@Search` fields (dates as ISO 8601) and `low`, the
    * other texts.
+   * @see ISO 8601
    */
   document(row: R): SearchDocument {
     const values = row as Record<string, unknown>;
