@@ -1,4 +1,4 @@
-import { DeveloperError, type AnyClass } from '@leyyo/core';
+import { DeveloperError, logger, type AnyClass } from '@leyyo/core';
 import { PairKeyItems, type Pair, type PairKey, type SearchLevel } from '@leyyo/entity-types';
 import type {
   SearchBase,
@@ -245,8 +245,9 @@ export class OrmListing<R extends object> {
    * or before `attachSearch`; the errors of the engine.
    */
   async pairs(request: OrmPairRequest = {}): Promise<OrmPage<Pair>> {
-    const { limit, offset } = this._pageOf(request);
     const query = request.query?.trim() ?? '';
+    // The window of the engine limits a search only; the database pages every row.
+    const { limit, offset } = this._pageOf(request, query !== '');
     if (query === '') {
       const page = await this._rows.page(offset, limit);
       return {
@@ -269,7 +270,7 @@ export class OrmListing<R extends object> {
    */
   async search(request: SearchRequest): Promise<OrmPage<R>> {
     const { engine, index } = this._searchOf();
-    const { limit, offset } = this._pageOf(request);
+    const { limit, offset } = this._pageOf(request, true);
     const result = await engine.search(index, { ...request, limit, offset });
     const items = await this._inOrder(result.items.map((d) => d.id));
     return { items, pagination: { limit, offset, total: result.total } };
@@ -349,6 +350,21 @@ export class OrmListing<R extends object> {
     this._engine = engine;
   }
 
+  /**
+   * Runs an index write that follows a write of the database (`indexRows`, `removeIds`): a
+   * failure of the engine is logged, never thrown. The row is written already, so a writer that
+   * saw an error would retry it and write it twice; the index catches up with `reindex`.
+   */
+  async keepIndexed(work: (listing: this) => Promise<void>): Promise<void> {
+    try {
+      await work(this);
+    } catch (e) {
+      logger.named('leyyo.orm').error('The search index missed a write; reindex it', e, {
+        index: this.index,
+      });
+    }
+  }
+
   /** Writes rows into the index; the adapter calls it after they were written. */
   async indexRows(rows: readonly R[]): Promise<void> {
     if (this.index !== undefined && this._engine !== undefined && rows.length > 0) {
@@ -408,10 +424,17 @@ export class OrmListing<R extends object> {
     return { engine: this._engine, index: this.index };
   }
 
-  private _pageOf(request: {
-    readonly limit?: number | undefined;
-    readonly offset?: number | undefined;
-  }): {
+  /**
+   * The page of a request, corrected into its limits; a search (`isSearch`) also stays inside the
+   * window of the engine (`MAX_WINDOW` rows), a page of the database does not.
+   */
+  private _pageOf(
+    request: {
+      readonly limit?: number | undefined;
+      readonly offset?: number | undefined;
+    },
+    isSearch: boolean,
+  ): {
     limit: number;
     offset: number;
   } {
@@ -421,7 +444,7 @@ export class OrmListing<R extends object> {
       : LIMIT.fallback;
     const from = request.offset ?? 0;
     const offset = Number.isFinite(from) ? Math.max(0, Math.trunc(from)) : 0;
-    return { limit, offset: Math.min(offset, MAX_WINDOW - limit) };
+    return { limit, offset: isSearch ? Math.min(offset, MAX_WINDOW - limit) : offset };
   }
 
   /** The rows of the ids, in their order. */

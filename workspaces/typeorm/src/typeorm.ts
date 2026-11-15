@@ -14,9 +14,11 @@ import {
   type OrmSqlDriver,
   ormSqlType,
   type OrmSqlTypeAsker,
+  ormErrorMapper,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import type { SqlBase, SqlFileOptions, SqlServerOptions } from '@leyyo/sql';
+import * as leyyoSql from '@leyyo/sql';
 import type { SqlMssqlOptions } from '@leyyo/sql-mssql';
 import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
 import type { SqlOracleOptions } from '@leyyo/sql-oracle';
@@ -31,6 +33,7 @@ import {
   In,
   type EntitySubscriberInterface,
   type InsertEvent,
+  type QueryRunner,
   type RemoveEvent,
   type Repository,
   type UpdateEvent,
@@ -92,6 +95,9 @@ interface OrmTypeormTypeEntry {
    */
   readonly libraryOf?: (settings: object, native: OrmTypeormNative) => Promise<unknown>;
 }
+
+/** The error classes of `@leyyo/sql` the errors of the ORM map to. */
+const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
 /** The adapter, for the errors of `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
@@ -432,6 +438,8 @@ export class OrmTypeorm {
   readonly type: OrmTypeormType;
   private readonly _given: OrmTypeormGiven;
   private _native: DataSource | undefined;
+  /** The driver of the type, never opened: it maps the errors of its library (`mapError`). */
+  private _errors: SqlBase | undefined;
   private readonly _listings = new Map<AnyClass, OrmListing<ObjectLiteral>>();
 
   /** The setup of a TypeORM instance. */
@@ -494,10 +502,10 @@ export class OrmTypeorm {
       return;
     }
     const { type, entry, options } = this._given;
-    // Built only to read its settings; it is never opened.
-    const settings = (
-      await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE)
-    ).$leyyo.options();
+    // Built only to read its settings and to map the errors of its library; it is never opened.
+    const built = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
+    this._errors = built;
+    const settings = built.$leyyo.options();
     const library = await entry.libraryOf?.(settings, this._given.native);
     const source = new DataSource({
       ...this._given.native,
@@ -572,6 +580,19 @@ export class OrmTypeorm {
     return this.listing(cls).search(request) as Promise<OrmPage<T>>;
   }
 
+  /**
+   * The error of leyyo for an error this instance's ORM threw (`ormErrorMapper.map`): a taken
+   * unique key is `SqlDuplicateError` (409), a foreign key or not-null failure
+   * `SqlIntegrityError`, a deadlock `SqlDeadlockError`, a lost connection `SqlUnavailableError`
+   * (`SqlConstraintError` for both on an older `@leyyo/sql`); any other error is returned as it
+   * is. TypeORM wraps every error of the driver in its own `QueryFailedError` and has no
+   * hook to replace it, so the application maps them: `throw typeorm.mapError(e)`, or in its
+   * error handler.
+   */
+  mapError(e: unknown): unknown {
+    return ormErrorMapper.map(e, SQL_ERRORS, this._errors);
+  }
+
   /** Writes every row of an entity into its index again; returns how many. */
   reindex(cls: AnyClass): Promise<number> {
     return this.listing(cls).reindex();
@@ -621,32 +642,75 @@ export class OrmTypeorm {
   /**
    * A subscriber that writes inserted and saved entities into their index and removes deleted
    * ones. Writes of the query builder (`update`, `delete` by condition) carry no entity and are not
-   * seen; `reindex` covers them.
+   * seen; `reindex` covers them. Inside a transaction (`save` opens one) the index writes wait for
+   * its commit and are dropped when it rolls back; a failure of the engine is logged, never thrown
+   * to the writer (`OrmListing.keepIndexed`).
    */
   private _subscriber(
     byTarget: ReadonlyMap<unknown, OrmListing<ObjectLiteral>>,
   ): EntitySubscriberInterface<ObjectLiteral> {
     const listingOf = (target: unknown): OrmListing<ObjectLiteral> | undefined =>
       byTarget.get(target);
+    // The index writes of each open transaction, by its query runner.
+    const pending = new WeakMap<QueryRunner, (() => Promise<void>)[]>();
+    const later = (
+      runner: QueryRunner | undefined,
+      listing: OrmListing<ObjectLiteral> | undefined,
+      work: (listing: OrmListing<ObjectLiteral>) => Promise<void>,
+    ): Promise<void> => {
+      if (listing === undefined) {
+        return Promise.resolve();
+      }
+      const task = (): Promise<void> => listing.keepIndexed(work);
+      if (runner?.isTransactionActive !== true) {
+        return task();
+      }
+      const tasks = pending.get(runner) ?? [];
+      tasks.push(task);
+      pending.set(runner, tasks);
+      return Promise.resolve();
+    };
     return {
-      afterInsert: async (event: InsertEvent<ObjectLiteral>) => {
-        await listingOf(event.metadata.target)?.indexRows([event.entity]);
-      },
-      afterUpdate: async (event: UpdateEvent<ObjectLiteral>) => {
+      afterInsert: (event: InsertEvent<ObjectLiteral>) =>
+        later(event.queryRunner, listingOf(event.metadata.target), (l) =>
+          l.indexRows([event.entity]),
+        ),
+      afterUpdate: (event: UpdateEvent<ObjectLiteral>) => {
         const entity = event.entity;
-        if (entity !== undefined) {
-          await listingOf(event.metadata.target)?.indexRows([entity]);
-        }
+        return entity === undefined
+          ? Promise.resolve()
+          : later(event.queryRunner, listingOf(event.metadata.target), (l) =>
+              l.indexRows([entity]),
+            );
       },
-      afterRemove: async (event: RemoveEvent<ObjectLiteral>) => {
-        const listing = listingOf(event.metadata.target);
+      afterRemove: (event: RemoveEvent<ObjectLiteral>) => {
         const id: unknown =
           event.entityId ??
           (event.databaseEntity as ObjectLiteral | undefined)?.[
             typeormSchemas.primaryOf(event.metadata.target as AnyClass)
           ];
-        if (listing !== undefined && (typeof id === 'string' || typeof id === 'number')) {
-          await listing.removeIds([String(id)]);
+        return typeof id === 'string' || typeof id === 'number'
+          ? later(event.queryRunner, listingOf(event.metadata.target), (l) =>
+              l.removeIds([String(id)]),
+            )
+          : Promise.resolve();
+      },
+      // A savepoint's commit or rollback leaves the transaction open: its writes wait for the
+      // end. A row of a rolled-back savepoint may reach the index; reads leave it out, as it has
+      // no row.
+      afterTransactionCommit: async (event) => {
+        if (event.queryRunner.isTransactionActive) {
+          return;
+        }
+        const tasks = pending.get(event.queryRunner) ?? [];
+        pending.delete(event.queryRunner);
+        for (const task of tasks) {
+          await task();
+        }
+      },
+      afterTransactionRollback: (event) => {
+        if (!event.queryRunner.isTransactionActive) {
+          pending.delete(event.queryRunner);
         }
       },
     };

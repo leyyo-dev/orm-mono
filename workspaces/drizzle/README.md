@@ -67,6 +67,13 @@ Each is shared with an attached connection of the same parameters, or opened by 
 SQL Server or Oracle driver yet. The columns and tables of each are re-exported: `pg`, `mysql`,
 `sqlite`.
 
+SQLite has one connection. Each statement of Drizzle, and each transaction from `begin` to its end,
+holds it in the driver's queue (`SqlSqlite.lease()`; a queue of the instance on a driver older than
+4.1.31), so the statements of other requests wait for a transaction instead of running inside it,
+and concurrent transactions run one after the other. Inside the work, run the statements on `tx`
+(or on `native`, which joins the held connection); a statement of the leyyo connection itself
+(`database.execute`) inside the work waits for the transaction and never ends.
+
 ## Tables from `@Field`
 
 Drizzle's own tables stay the typed way. For one class that is both the DTO and the table,
@@ -119,6 +126,11 @@ non-critical health check, `orm-drizzle-<name>`. Metrics are not measured (Drizz
 hook; its `logger` sees the statements without their duration).
 
 ## Errors
+
+Drizzle wraps every error of the driver in its own `DrizzleQueryError` and has no hook, so the
+application maps it: `throw item.mapError(e)` gives `SqlDuplicateError` (409) for a taken key,
+`SqlIntegrityError`, `SqlDeadlockError` or `SqlUnavailableError` (the driver's `mapError`;
+`SqlConstraintError` on an older `@leyyo/sql`); any other error is returned as it is.
 
 | Key                                 | When                                                                           |
 | ----------------------------------- | ------------------------------------------------------------------------------ |

@@ -12,6 +12,9 @@ import {
   type OrmSequelizeType,
 } from '@leyyo/orm-sequelize';
 import { MaxLength } from '@leyyo/rule-validator';
+import * as leyyoSql from '@leyyo/sql';
+import { ormErrorMapper } from '@leyyo/orm';
+
 import { metricsRecorder, serverOf } from '../../../test/support.ts';
 
 class Meta {
@@ -130,5 +133,31 @@ describe.skipIf(testTool.envOf('SQL_ORACLE')['host'] === undefined)('[3.4] Oracl
   it('[3.4.1] writes and reads every kind of column', async () => {
     expect.hasAssertions();
     await roundTrip('oracle', serverOf('SQL_ORACLE'));
+  });
+});
+
+describe('[3.5] database errors', () => {
+  it('[3.5.1] a taken key maps to the duplicate class of @leyyo/sql, not the library error', async () => {
+    const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
+    await withSqlite(async (options) => {
+      const item = OrmSequelize.create()
+        .configure('sqlite', options as never)
+        .models(OrmSequelizeDbNote)
+        .attach();
+      const host = new OrmSequelizeHost();
+      await host.resolve();
+      try {
+        await item.native.query('CREATE TABLE orm_sequelize_key (id INTEGER PRIMARY KEY)');
+        await item.native.query('INSERT INTO orm_sequelize_key (id) VALUES (1)');
+        const error: unknown = await item.native
+          .query('INSERT INTO orm_sequelize_key (id) VALUES (1)')
+          .catch((e: unknown) => e);
+        expect(item.mapError(error)).toBeInstanceOf(duplicate);
+        const other = new Error('not of a database');
+        expect(item.mapError(other)).toBe(other);
+      } finally {
+        await host.close();
+      }
+    });
   });
 });

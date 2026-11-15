@@ -151,6 +151,12 @@ aggregate operations, failed ones too):
 
 ## Errors
 
+A failed operation of a model is mapped to the error classes of `@leyyo/document` (`mapError`): a
+taken unique key (`11000`) is `DocumentExistsError` (409), a lost server `DocumentUnavailableError`;
+`insertMany`, `bulkWrite` and the native driver are mapped by the application with `mapError(e)`. A
+failure of the search engine is logged, never thrown to the writer; the hooks run inside a
+transaction of a session, before its commit.
+
 | Key                                 | When                                                              |
 | ----------------------------------- | ----------------------------------------------------------------- |
 | `leyyo.orm.mongoose.not-a-model`    | a class of `.models(...)` without `@MongooseModel`                |

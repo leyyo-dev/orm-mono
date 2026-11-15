@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { DeveloperError } from '@leyyo/core';
 import type { Pair } from '@leyyo/entity-types';
 import {
@@ -15,10 +16,12 @@ import {
   type OrmSqlDriver,
   ormSqlType,
   type OrmSqlTypeAsker,
+  ormErrorMapper,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase } from '@leyyo/sql';
 import type { SqlFileOptions, SqlServerOptions } from '@leyyo/sql';
+import * as leyyoSql from '@leyyo/sql';
 import type { SqlMssqlOptions } from '@leyyo/sql-mssql';
 import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
@@ -85,6 +88,9 @@ type OrmPrismaTypeEntry = {
   | { readonly adapterOf: (database: SqlBase) => OrmPrismaAdapter; readonly adapterFrom?: never }
   | { readonly adapterFrom: (settings: object) => OrmPrismaAdapter; readonly adapterOf?: never }
 );
+
+/** The error classes of `@leyyo/sql` the errors of the ORM map to. */
+const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
 /** The adapter, for the errors of `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
@@ -353,6 +359,8 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
   private _isOwned = false;
   private _native: C | undefined;
   private _raw: C | undefined;
+  /** The index writes of the open transaction (`$transaction`), run once it commits. */
+  private readonly _deferred = new AsyncLocalStorage<(() => Promise<void>)[]>();
   private readonly _listingsGiven: OrmPrismaListings;
   private readonly _listings = new Map<string, OrmListing<PrismaRow>>();
 
@@ -455,8 +463,10 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
     const connection = this.name;
     const written = (model: string, operation: string, args: unknown, result: unknown) =>
       this._written(model, operation, args, result);
+    const mapError = (e: unknown): unknown => this.mapError(e);
+    const deferred = this._deferred;
     const extend = client.$extends as (extension: object) => C;
-    return extend.call(client, {
+    const extended = extend.call(client, {
       name: 'leyyo-metrics',
       query: {
         async $allOperations({
@@ -472,20 +482,77 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
         }): Promise<unknown> {
           const startedAt = performance.now();
           const label = model ?? 'raw';
+          let result: unknown;
           try {
-            const result = await query(args);
+            result = await query(args);
             ormPrismaMetrics.executed(connection, label, operation, 'ok', seconds(startedAt));
-            if (model !== undefined) {
-              await written(model, operation, args, result);
-            }
-            return result;
           } catch (e) {
             ormPrismaMetrics.executed(connection, label, operation, 'error', seconds(startedAt));
-            throw e;
+            // A taken key is a 409 of leyyo, not Prisma's P2002 answered as a 500.
+            throw mapError(e);
           }
+          if (model !== undefined) {
+            const task = (): Promise<void> => written(model, operation, args, result);
+            // Inside a transaction the row is read back and indexed after the commit: before it,
+            // a read outside the transaction misses a created row, sees the old one of an update
+            // and waits for the transaction's lock on SQL Server.
+            const tasks = deferred.getStore();
+            if (tasks === undefined) {
+              await task();
+            } else {
+              tasks.push(task);
+            }
+          }
+          return result;
         },
       },
     });
+    return this._deferring(extended);
+  }
+
+  /**
+   * The client whose `$transaction` runs the index writes of its operations once it commits, and
+   * drops them when it rolls back.
+   */
+  private _deferring(client: C): C {
+    const deferred = this._deferred;
+    const transaction = (
+      client as unknown as { $transaction: (...a: unknown[]) => Promise<unknown> }
+    ).$transaction;
+    const run = async (...args: unknown[]): Promise<unknown> => {
+      const outer = deferred.getStore();
+      if (outer !== undefined) {
+        return transaction.apply(client, args);
+      }
+      const tasks: (() => Promise<void>)[] = [];
+      const result = await deferred.run(tasks, () => transaction.apply(client, args));
+      for (const task of tasks) {
+        await task();
+      }
+      return result;
+    };
+    return new Proxy(client, {
+      get(target, key) {
+        if (key === '$transaction') {
+          return run;
+        }
+        const value: unknown = Reflect.get(target, key, target);
+        return typeof value === 'function'
+          ? (value as (...a: unknown[]) => unknown).bind(target)
+          : value;
+      },
+    });
+  }
+
+  /**
+   * The error of leyyo for an error this instance's ORM threw (`ormErrorMapper.map`): a taken
+   * unique key is `SqlDuplicateError` (409), a foreign key or not-null failure
+   * `SqlIntegrityError`, a deadlock `SqlDeadlockError`, a lost connection `SqlUnavailableError`
+   * (`SqlConstraintError` for both on an older `@leyyo/sql`); any other error is returned as it
+   * is. Every operation of `native` maps its errors with it already.
+   */
+  mapError(e: unknown): unknown {
+    return ormErrorMapper.map(e, SQL_ERRORS, this._database);
   }
 
   /**
@@ -616,33 +683,36 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
     if (listing?.engine === undefined || listing.index === undefined) {
       return;
     }
-    const spec = this._listingsGiven.listings[key];
-    const idField = spec?.id ?? 'id';
-    const idOf = (row: unknown): unknown =>
-      (row as PrismaRow | null)?.[idField] ??
-      (args as { where?: PrismaRow } | undefined)?.where?.[idField];
-    if (ROW_WRITES.includes(operation)) {
-      const id = idOf(result);
-      const row =
-        id === undefined
-          ? null
-          : await this._delegate(key).findUnique({ where: { [idField]: id } });
-      if (row !== null) {
-        await listing.indexRows([row]);
+    // A failure of the read or of the engine is logged, never thrown to the writer.
+    await listing.keepIndexed(async () => {
+      const spec = this._listingsGiven.listings[key];
+      const idField = spec?.id ?? 'id';
+      const idOf = (row: unknown): unknown =>
+        (row as PrismaRow | null)?.[idField] ??
+        (args as { where?: PrismaRow } | undefined)?.where?.[idField];
+      if (ROW_WRITES.includes(operation)) {
+        const id = idOf(result);
+        const row =
+          id === undefined
+            ? null
+            : await this._delegate(key).findUnique({ where: { [idField]: id } });
+        if (row !== null) {
+          await listing.indexRows([row]);
+        }
+      } else if (ROWS_WRITES.includes(operation) && Array.isArray(result)) {
+        const ids = result.map((r) => idOf(r)).filter((i) => i !== undefined);
+        await listing.indexRows(
+          ids.length === 0
+            ? []
+            : await this._delegate(key).findMany({ where: { [idField]: { in: ids } } }),
+        );
+      } else if (operation === 'delete') {
+        const id = idOf(result);
+        if (typeof id === 'string' || typeof id === 'number' || typeof id === 'bigint') {
+          await listing.removeIds([String(id)]);
+        }
       }
-    } else if (ROWS_WRITES.includes(operation) && Array.isArray(result)) {
-      const ids = result.map((r) => idOf(r)).filter((i) => i !== undefined);
-      await listing.indexRows(
-        ids.length === 0
-          ? []
-          : await this._delegate(key).findMany({ where: { [idField]: { in: ids } } }),
-      );
-    } else if (operation === 'delete') {
-      const id = idOf(result);
-      if (typeof id === 'string' || typeof id === 'number' || typeof id === 'bigint') {
-        await listing.removeIds([String(id)]);
-      }
-    }
+    });
   }
 
   /**

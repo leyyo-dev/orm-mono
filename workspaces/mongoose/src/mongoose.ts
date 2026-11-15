@@ -1,5 +1,10 @@
 import { DeveloperError, type AnyClass } from '@leyyo/core';
-import { documents, type DocumentBase } from '@leyyo/document';
+import {
+  DocumentExistsError,
+  documents,
+  DocumentUnavailableError,
+  type DocumentBase,
+} from '@leyyo/document';
 import type { DocumentMongodb, DocumentMongodbOptions } from '@leyyo/document-mongodb';
 import type { Pair } from '@leyyo/entity-types';
 import {
@@ -12,6 +17,8 @@ import {
   type OrmPairRequest,
   type OrmPool,
   type OrmSearchRef,
+  ormErrorMapper,
+  type OrmErrorClasses,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import mongoose, { type Connection, type Model, type Schema } from 'mongoose';
@@ -42,6 +49,13 @@ interface OrmMongooseDriver {
     configure(value: object | string): { readonly $leyyo: { build(): DocumentBase } };
   };
 }
+
+/** The error classes of `@leyyo/document` the errors of MongoDB map to. */
+const MONGO_ERRORS: OrmErrorClasses = {
+  duplicate: DocumentExistsError,
+  unavailable: DocumentUnavailableError,
+  timeout: DocumentUnavailableError,
+};
 
 /** The operations measured: query, document and aggregate middleware of Mongoose. */
 const MEASURED = [
@@ -409,6 +423,17 @@ export class OrmMongoose {
   }
 
   /**
+   * The error of leyyo for an error of Mongoose or MongoDB (`ormErrorMapper.map`): a taken unique
+   * key (11000) is `DocumentExistsError` (409), a lost or unreachable server
+   * `DocumentUnavailableError`; any other error is returned as it is. The operations of the models
+   * that are measured map their errors with it already; others (`insertMany`, `bulkWrite`, the
+   * native driver) are mapped by the application: `throw mongoose.mapError(e)`.
+   */
+  mapError(e: unknown): unknown {
+    return ormErrorMapper.map(e, MONGO_ERRORS);
+  }
+
+  /**
    * Hands every operation of a model to `ormMongooseMetrics`: middleware before and after each
    * query, document and aggregate operation, and after a failed one.
    */
@@ -446,7 +471,8 @@ export class OrmMongoose {
         operation,
         function (this: object, e: unknown, _res: unknown, next: (e?: unknown) => void) {
           done(this, 'error');
-          next(e);
+          // A taken unique key is a 409 of leyyo, not the error 11000 answered as a 500.
+          next(ormErrorMapper.map(e, MONGO_ERRORS));
         },
       );
     }
@@ -461,14 +487,17 @@ export class OrmMongoose {
     if (listing.index === undefined) {
       return;
     }
+    // A failure of the engine is logged, never thrown to the writer (the document is written).
+    // The hooks run after each operation, also inside a transaction of a session, before its
+    // commit: a document of an aborted transaction may reach the index, where reads leave it out.
     const written = async (doc: unknown): Promise<void> => {
       if (doc !== null && typeof doc === 'object') {
-        await listing.indexRows([doc as MongooseRow]);
+        await listing.keepIndexed((l) => l.indexRows([doc as MongooseRow]));
       }
     };
     const removed = async (doc: unknown): Promise<void> => {
       if (doc !== null && typeof doc === 'object') {
-        await listing.removeIds([(doc as MongooseRow).id]);
+        await listing.keepIndexed((l) => l.removeIds([(doc as MongooseRow).id]));
       }
     };
     schema.post('save', written);

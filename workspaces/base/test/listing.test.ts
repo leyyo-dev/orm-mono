@@ -101,6 +101,23 @@ describe('[4.1] pairs', () => {
       code: 'leyyo.orm.no-search',
     });
   });
+  it('[4.1.5] pairs from the database reach every row; only a search stops at its window', async () => {
+    const asked: number[] = [];
+    const many = new OrmListing(Note, {
+      byIds: rows.byIds,
+      page: (offset: number, limit: number) => {
+        asked.push(offset);
+        return Promise.resolve({ rows: NOTES.slice(0, Math.min(limit, 1)), total: 5000 });
+      },
+    });
+    const page = await many.pairs({ offset: 4000, limit: 10 });
+    expect(page.pagination).toEqual({ limit: 10, offset: 4000, total: 5000 });
+    expect(asked).toEqual([4000]);
+    const engine = await memoryEngine();
+    await many.attachSearch(engine);
+    const found = await many.pairs({ query: 'pie', offset: 4000, limit: 10 });
+    expect(found.pagination.offset).toBe(990);
+  });
 });
 
 describe('[4.2] search', () => {

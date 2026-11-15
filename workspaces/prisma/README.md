@@ -158,6 +158,13 @@ hook of Prisma (`$extends`); `connection` is the instance's name, `model` the mo
 
 ## Errors
 
+A failed operation of `native` is mapped to the error classes of leyyo (`mapError`, `@leyyo/orm`'s
+`ormErrorMapper`): a taken key (`P2002`) is `SqlDuplicateError` (409), a foreign key
+`SqlIntegrityError`, `P2034` `SqlDeadlockError`, a lost connection `SqlUnavailableError`
+(`SqlConstraintError` for the first two on an older `@leyyo/sql`). Inside `native.$transaction(...)`
+the rows written are read back and indexed after the commit, and not at all after a rollback; a
+failure of the search engine is logged, never thrown to the writer.
+
 | Key                                | When                                                             |
 | ---------------------------------- | ---------------------------------------------------------------- |
 | `leyyo.orm.prisma.unknown-type`    | `.configure(...)` with a type that is not supported              |

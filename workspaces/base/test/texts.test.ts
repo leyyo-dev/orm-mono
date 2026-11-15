@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getFqn } from '@leyyo/core';
 import {
+  OrmErrorKindItems,
   OrmFieldKindItems,
   OrmIdTypeItems,
   OrmOnDeleteItems,
@@ -24,5 +25,6 @@ describe('[5.1] en texts', () => {
     check('leyyo.orm.OrmFieldKind', OrmFieldKindItems);
     check('leyyo.orm.OrmOnDelete', OrmOnDeleteItems);
     check('leyyo.orm.OrmRelationKind', OrmRelationKindItems);
+    check('leyyo.orm.OrmErrorKind', OrmErrorKindItems);
   });
 });

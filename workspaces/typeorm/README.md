@@ -164,6 +164,13 @@ query):
 
 ## Errors
 
+TypeORM wraps every error of the driver in its own `QueryFailedError` and has no hook to replace it,
+so the application maps it: `throw item.mapError(e)` gives `SqlDuplicateError` (409) for a taken
+key, `SqlIntegrityError`, `SqlDeadlockError` or `SqlUnavailableError` (the driver's `mapError`;
+`SqlConstraintError` on an older `@leyyo/sql`). The index is written after the transaction of a
+write commits, never after a rollback; a failure of the search engine is logged, never thrown to the
+writer.
+
 | Key                                | When                                                              |
 | ---------------------------------- | ----------------------------------------------------------------- |
 | `leyyo.orm.typeorm.not-an-entity`  | a class of `.entities(...)` without `@TypeormEntity`              |

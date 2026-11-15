@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { config, envSource, Injectable, type DeveloperError } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import {
@@ -231,6 +231,54 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
       );
       await notes.deleteMany({});
     } finally {
+      await host.close();
+    }
+  });
+
+  it('[2.2.6] the index follows a commit, never a rollback, and its failure never fails the write', async () => {
+    const engine = SearchMemory.create().configure({}).attach();
+    await engine.connect();
+    const item = OrmPrisma.create()
+      .configure('postgres', options)
+      .client(PrismaClient)
+      .listings({
+        ormPrismaNote: { pair: { name: 'title' }, search: { title: 'high' }, idType: 'number' },
+      })
+      .search()
+      .attach();
+    const host = new OrmPrismaHost();
+    await host.resolve();
+    const notes = item.native.ormPrismaNote;
+    try {
+      await item.native.$executeRawUnsafe(
+        'CREATE TABLE IF NOT EXISTS orm_prisma_note (id SERIAL PRIMARY KEY, title TEXT NOT NULL)',
+      );
+      await notes.deleteMany({});
+      await expect(
+        item.native.$transaction(async (tx) => {
+          await tx.ormPrismaNote.create({ data: { title: 'Rolled back' } });
+          throw new Error('roll back');
+        }),
+      ).rejects.toThrow('roll back');
+      expect((await item.pairs('ormPrismaNote', { query: 'rolled' })).pagination.total).toBe(0);
+      // A row created in the transaction is read back and indexed once the transaction commits.
+      const created = await item.native.$transaction(async (tx) => {
+        const note = await tx.ormPrismaNote.create({ data: { title: 'Committed' } });
+        await tx.ormPrismaNote.update({
+          where: { id: note.id },
+          data: { title: 'Committed twice' },
+        });
+        return note;
+      });
+      expect((await item.pairs('ormPrismaNote', { query: 'twice' })).items).toEqual([
+        { id: String(created.id), name: 'Committed twice' },
+      ]);
+      vi.spyOn(engine, 'upsert').mockRejectedValue(new Error('engine down'));
+      const down = await notes.create({ data: { title: 'While down' } });
+      expect(await notes.findUnique({ where: { id: down.id } })).not.toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+      await notes.deleteMany({});
       await host.close();
     }
   });

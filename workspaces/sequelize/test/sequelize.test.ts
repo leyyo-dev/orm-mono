@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { config, envSource, Field, Injectable } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import { InPair, Search } from '@leyyo/orm';
@@ -177,5 +177,41 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
       await host.close();
     }
     expect(testTool.codeOf(() => item.native)).toBe('leyyo.orm.not-resolved');
+  });
+
+  it('[2.3.2] the index follows a commit, never a rollback, and its failure never fails the write', async () => {
+    const engine = SearchMemory.create().configure({}).attach();
+    await engine.connect();
+    const item = OrmSequelize.create()
+      .configure('postgres', options)
+      .models(OrmSequelizeShelf, OrmSequelizeItem)
+      .search()
+      .attach();
+    const host = new OrmSequelizeHost();
+    await host.resolve();
+    const shelves = item.model(OrmSequelizeShelf);
+    try {
+      const tables = item.native.getQueryInterface();
+      await tables.dropTable('orm_sequelize_item', {});
+      await tables.dropTable('orm_sequelize_shelf', {});
+      await item.native.sync();
+      await expect(
+        item.native.transaction(async (transaction) => {
+          await shelves.create({ label: 'Rolled back' }, { transaction });
+          throw new Error('roll back');
+        }),
+      ).rejects.toThrow('roll back');
+      expect((await item.pairs(OrmSequelizeShelf, { query: 'rolled' })).pagination.total).toBe(0);
+      await item.native.transaction(async (transaction) => {
+        await shelves.create({ label: 'Committed' }, { transaction });
+      });
+      expect((await item.pairs(OrmSequelizeShelf, { query: 'committed' })).items).toHaveLength(1);
+      vi.spyOn(engine, 'upsert').mockRejectedValue(new Error('engine down'));
+      await shelves.create({ label: 'While down' });
+      expect(await shelves.count({ where: { label: 'While down' } })).toBe(1);
+    } finally {
+      vi.restoreAllMocks();
+      await host.close();
+    }
   });
 });

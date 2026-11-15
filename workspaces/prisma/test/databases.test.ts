@@ -4,6 +4,9 @@ import { testTool } from '@leyyo/core/testing';
 import { vitestKit } from '@leyyo/test/vitest';
 import { OrmPrisma, OrmPrismaHost, prismas } from '@leyyo/orm-prisma';
 import { SearchMemory, searches } from '@leyyo/search';
+import * as leyyoSql from '@leyyo/sql';
+import { ormErrorMapper } from '@leyyo/orm';
+
 import { PrismaClient as MssqlClient } from './fixture/client-sqlserver/client.ts';
 import { PrismaClient as MysqlClient } from './fixture/client-mysql/client.ts';
 import { PrismaClient as SqliteClient } from './fixture/client-sqlite/client.ts';
@@ -99,5 +102,28 @@ describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.3] SQL Se
       "IF OBJECT_ID('orm_prisma_note') IS NOT NULL DROP TABLE orm_prisma_note",
     );
     await host.close();
+  });
+});
+
+describe('[3.4] database errors', () => {
+  it('[3.4.1] a taken key is the duplicate class of @leyyo/sql, not P2002 of Prisma', async () => {
+    const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
+    const folder = vitestKit.tempFolder({});
+    const { item, host } = await start('sqlite', { file: folder.pathOf('keys.db') }, SqliteClient);
+    try {
+      const client = item.native as unknown as NoteClient;
+      await client.$executeRawUnsafe(
+        'CREATE TABLE orm_prisma_note (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL)',
+      );
+      await client.$executeRawUnsafe(
+        'CREATE UNIQUE INDEX ix_orm_prisma_note ON orm_prisma_note (title)',
+      );
+      await client.ormPrismaNote.create({ data: { title: 'once' } });
+      await expect(client.ormPrismaNote.create({ data: { title: 'once' } })).rejects.toBeInstanceOf(
+        duplicate,
+      );
+    } finally {
+      await host.close();
+    }
   });
 });

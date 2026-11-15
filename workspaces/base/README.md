@@ -40,6 +40,19 @@ an adapter (`@leyyo/orm-prisma`, ...), which builds on it.
   out the ids the key cannot hold (`OrmIdType`: `number`, `bigint`, `uuid`, `object-id`; by the
   `@Field` of the id, or what the adapter knows), so they never reach the database.
   `ormSearchEngines.resolve(ref)` finds an engine by name or takes it as it is.
+- `OrmListing.keepIndexed(work)`: an index write that follows a database write; a failure of the
+  engine is logged, never thrown to the writer (whose row is written already and who would write
+  it twice on a retry). There is no outbox: `reindex` brings a missed write back. The adapters
+  index after the commit where the ORM tells it (TypeORM's `afterTransactionCommit`, Sequelize's
+  `transaction.afterCommit`, Prisma's `$transaction`); MikroORM and Mongoose index inside the
+  transaction, so a rolled-back row may reach the index, where reads leave it out.
+- `ormErrorMapper.map(e, classes, database?)`: the error class of leyyo for an error of an ORM
+  (`OrmErrorKind`: `duplicate`, `integrity`, `deadlock`, `unavailable`, `timeout`), from the codes
+  and classes the ORMs give (Prisma's `P2002`, Sequelize's and MikroORM's classes, MongoDB's
+  `11000`, better-sqlite3's codes), else from the library error inside the ORM's error, mapped by
+  the leyyo connection (`SqlBase.mapError`); other errors stay as they are. `sqlClassesOf(sql)`
+  takes the newest classes of the installed `@leyyo/sql` (`SqlDuplicateError`, else
+  `SqlConstraintError`). Each adapter has `mapError(e)`.
 - The metric types an adapter's metrics take from `@leyyo/app-infra` (`OrmMetricFactory`).
 - What the adapters share instead of copying it (`mon.3.11`): `ormRelational.create(...)` makes
   the decorators of the TypeORM and MikroORM adapters (entity, `@PrimaryKey`, `@Index`, the four

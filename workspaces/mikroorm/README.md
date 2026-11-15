@@ -127,6 +127,13 @@ types is measured on its Kysely connection, by its first keyword (never the quer
 
 ## Errors
 
+MikroORM turns every error of the driver into its own exception and has no hook to replace it, so
+the application maps it: `throw item.mapError(e)` gives `SqlDuplicateError` (409) for
+`UniqueConstraintViolationException`, `SqlIntegrityError`, `SqlDeadlockError`, `SqlUnavailableError`
+(`SqlConstraintError` on an older `@leyyo/sql`). A failure of the search engine is logged, never
+thrown to the flush; the hooks run inside the flush's transaction, so a rolled-back row may reach
+the index, where reads leave it out.
+
 | Key                                 | When                                                  |
 | ----------------------------------- | ----------------------------------------------------- |
 | `leyyo.orm.mikroorm.not-an-entity`  | a class of `.entities(...)` without `@MikroormEntity` |

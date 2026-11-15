@@ -12,6 +12,9 @@ import {
   type OrmTypeormType,
 } from '@leyyo/orm-typeorm';
 import { MaxLength } from '@leyyo/rule-validator';
+import * as leyyoSql from '@leyyo/sql';
+import { ormErrorMapper } from '@leyyo/orm';
+
 import { serverOf } from '../../../test/support.ts';
 
 class Meta {
@@ -130,5 +133,27 @@ describe.skipIf(testTool.envOf('SQL_ORACLE')['host'] === undefined)('[3.5] Oracl
   it('[3.5.1] writes and reads every kind of column', async () => {
     expect.hasAssertions();
     await roundTrip('oracle', serverOf('SQL_ORACLE'));
+  });
+});
+
+describe('[3.6] database errors', () => {
+  it('[3.6.1] a taken key maps to the duplicate class of @leyyo/sql, not QueryFailedError', async () => {
+    const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
+    const item = OrmTypeorm.create()
+      .configure('sqlite', { file: vitestKit.tempFolder({}).pathOf('keys.db') })
+      .entities(OrmTypeormDbNote)
+      .attach();
+    const host = new OrmTypeormHost();
+    await host.resolve();
+    try {
+      await item.native.query('CREATE TABLE orm_typeorm_key (id INTEGER PRIMARY KEY)');
+      await item.native.query('INSERT INTO orm_typeorm_key (id) VALUES (1)');
+      const error: unknown = await item.native
+        .query('INSERT INTO orm_typeorm_key (id) VALUES (1)')
+        .catch((e: unknown) => e);
+      expect(item.mapError(error)).toBeInstanceOf(duplicate);
+    } finally {
+      await host.close();
+    }
   });
 });

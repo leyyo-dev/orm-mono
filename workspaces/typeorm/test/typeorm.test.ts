@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { config, envSource, Field, Injectable, type DeveloperError } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import {
@@ -288,5 +288,42 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
         'typeorm_queries_total connection=main,statement=select,result=error',
       ]),
     );
+  });
+
+  it('[2.3.4] the index follows a commit, never a rollback, and its failure never fails the write', async () => {
+    const engine = SearchMemory.create().configure({}).attach();
+    await engine.connect();
+    const item = OrmTypeorm.create()
+      .configure('postgres', options)
+      .entities(OrmTypeormMemo)
+      .native({ synchronize: true })
+      .search()
+      .attach();
+    const host = new OrmTypeormHost();
+    await host.resolve();
+    const memos = item.repository(OrmTypeormMemo);
+    try {
+      await memos.clear();
+      await expect(
+        item.native.transaction(async (manager) => {
+          await manager.save(
+            manager.create(OrmTypeormMemo, { title: 'Rolled back', level: 'low' }),
+          );
+          throw new Error('roll back');
+        }),
+      ).rejects.toThrow('roll back');
+      expect((await item.pairs(OrmTypeormMemo, { query: 'rolled' })).pagination.total).toBe(0);
+      await item.native.transaction(async (manager) => {
+        await manager.save(manager.create(OrmTypeormMemo, { title: 'Committed', level: 'low' }));
+      });
+      expect((await item.pairs(OrmTypeormMemo, { query: 'committed' })).items).toHaveLength(1);
+      vi.spyOn(engine, 'upsert').mockRejectedValue(new Error('engine down'));
+      const saved = await memos.save(memos.create({ title: 'While down', level: 'low' }));
+      expect(await memos.findOneBy({ id: saved.id })).not.toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+      await memos.clear();
+      await host.close();
+    }
   });
 });

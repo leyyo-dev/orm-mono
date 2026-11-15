@@ -77,3 +77,11 @@ export {
   type OrmSqlTypeEntry,
   type OrmSqlTypeTool,
 } from './sql-type.ts';
+export { OrmErrorKindItems, type OrmErrorKind } from './orm-error-kind.ts';
+export {
+  ormErrorMapper,
+  type OrmErrorClass,
+  type OrmErrorClasses,
+  type OrmErrorDatabase,
+  type OrmErrorMapper,
+} from './error-mapper.ts';

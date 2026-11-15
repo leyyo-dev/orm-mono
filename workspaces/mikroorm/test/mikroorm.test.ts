@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { config, envSource, Field, Injectable } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import {
@@ -226,5 +226,32 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     const database = item.database;
     await host.close();
     await expect(database.ping()).rejects.toBeDefined();
+  });
+
+  it('[2.3.3] a failure of the search engine never fails the flush', async () => {
+    const engine = SearchMemory.create().configure({}).attach();
+    await engine.connect();
+    const item = OrmMikroorm.create()
+      .configure('postgres', options)
+      .entities(OrmMikroormBook, OrmMikroormAuthor)
+      .search()
+      .attach();
+    const host = new OrmMikroormHost();
+    await host.resolve();
+    const connection = item.fork().getConnection();
+    const drop = 'DROP TABLE IF EXISTS orm_mikroorm_book, orm_mikroorm_author CASCADE';
+    try {
+      await connection.execute(drop);
+      await connection.execute(await item.native.schema.getCreateSchemaSQL({ wrap: false }));
+      vi.spyOn(engine, 'upsert').mockRejectedValue(new Error('engine down'));
+      const em = item.fork();
+      const author = em.create(OrmMikroormAuthor, { name: 'While down' });
+      await em.flush();
+      expect(await item.fork().count(OrmMikroormAuthor, { id: author.id })).toBe(1);
+    } finally {
+      vi.restoreAllMocks();
+      await connection.execute(drop);
+      await host.close();
+    }
   });
 });

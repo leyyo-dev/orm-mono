@@ -13,9 +13,11 @@ import {
   type OrmSqlDriver,
   ormSqlType,
   type OrmSqlTypeAsker,
+  ormErrorMapper,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase, type SqlServerOptions } from '@leyyo/sql';
+import * as leyyoSql from '@leyyo/sql';
 import { sqlKyselyTypes, type SqlKyselyType } from '@leyyo/sql-kysely';
 import type { SqlMssqlOptions } from '@leyyo/sql-mssql';
 import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
@@ -94,6 +96,9 @@ type OrmMikroormTypeEntry = {
   | { readonly dialect: SqlKyselyType; readonly optionsFrom?: never }
   | { readonly optionsFrom: (settings: object) => Partial<Options>; readonly dialect?: never }
 );
+
+/** The error classes of `@leyyo/sql` the errors of the ORM map to. */
+const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
 /** The adapter, for the errors of `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
@@ -446,6 +451,19 @@ export class OrmMikroorm {
   }
 
   /**
+   * The error of leyyo for an error this instance's ORM threw (`ormErrorMapper.map`): a taken
+   * unique key is `SqlDuplicateError` (409), a foreign key or not-null failure
+   * `SqlIntegrityError`, a deadlock `SqlDeadlockError`, a lost connection `SqlUnavailableError`
+   * (`SqlConstraintError` for both on an older `@leyyo/sql`); any other error is returned as it
+   * is. MikroORM turns every error of the driver into its own exception and has no hook to
+   * replace it, so the application maps them: `throw mikroorm.mapError(e)`, or in its error
+   * handler.
+   */
+  mapError(e: unknown): unknown {
+    return ormErrorMapper.map(e, SQL_ERRORS, this._database);
+  }
+
+  /**
    * Closes MikroORM and the connection the instance owns; a shared connection is closed by its
    * own lifecycle.
    */
@@ -546,9 +564,12 @@ export class OrmMikroorm {
     }
     const listingOf = (args: EventArgs<object>): OrmListing<MikroormRow> | undefined =>
       byClass.get(args.entity.constructor);
-    const written = async (args: EventArgs<object>): Promise<void> => {
-      await listingOf(args)?.indexRows([args.entity as MikroormRow]);
-    };
+    // A failure of the engine is logged, never thrown to the flush (the rows are written).
+    // MikroORM runs these hooks inside the flush's transaction, before its commit: a rolled-back
+    // row may reach the index, where reads leave it out as it has no row.
+    const written = (args: EventArgs<object>): Promise<void> =>
+      listingOf(args)?.keepIndexed((l) => l.indexRows([args.entity as MikroormRow])) ??
+      Promise.resolve();
     return [
       {
         afterCreate: written,
@@ -560,7 +581,7 @@ export class OrmMikroorm {
             mikroormSchemas.primaryOf(args.entity.constructor as AnyClass)
           ];
           if (listing !== undefined && (typeof id === 'string' || typeof id === 'number')) {
-            await listing.removeIds([String(id)]);
+            await listing.keepIndexed((l) => l.removeIds([String(id)]));
           }
         },
       },

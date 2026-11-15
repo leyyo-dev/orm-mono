@@ -1,7 +1,7 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { config, envSource, Field, Injectable, type DeveloperError } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
-import { documents } from '@leyyo/document';
+import { DocumentExistsError, documents } from '@leyyo/document';
 import {
   DocumentMongodb,
   DocumentMongodbConfig,
@@ -307,6 +307,41 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
       ]);
       await memos.deleteMany({});
     } finally {
+      await host.close();
+    }
+  });
+
+  it('[2.3.7] a taken unique key is DocumentExistsError, not the error 11000 of MongoDB', async () => {
+    const item = OrmMongoose.create().configure(options).models(Author).attach();
+    const host = new OrmMongooseHost();
+    await host.resolve();
+    try {
+      const authors = item.model(Author);
+      await authors.init();
+      const name = `dup-${String(Date.now())}`;
+      await authors.create({ name });
+      await expect(authors.create({ name })).rejects.toBeInstanceOf(DocumentExistsError);
+      await authors.deleteMany({ name });
+    } finally {
+      await host.close();
+    }
+  });
+
+  it('[2.3.8] a failure of the search engine never fails the write', async () => {
+    const engine = SearchMemory.create().configure({}).attach();
+    await engine.connect();
+    const item = OrmMongoose.create().configure(options).models(Memo).search().attach();
+    const host = new OrmMongooseHost();
+    await host.resolve();
+    const memos = item.model(Memo);
+    try {
+      await memos.deleteMany({});
+      vi.spyOn(engine, 'upsert').mockRejectedValue(new Error('engine down'));
+      const memo = await memos.create({ title: 'While down', level: 'low' });
+      expect(await memos.countDocuments({ _id: memo._id })).toBe(1);
+    } finally {
+      vi.restoreAllMocks();
+      await memos.deleteMany({});
       await host.close();
     }
   });

@@ -8,10 +8,15 @@ import {
   OrmDrizzle,
   OrmDrizzleHost,
   pg,
+  sqlite,
 } from '@leyyo/orm-drizzle';
 import { SearchMemory, searches } from '@leyyo/search';
 import { sqls } from '@leyyo/sql';
+import * as leyyoSql from '@leyyo/sql';
+import { ormErrorMapper } from '@leyyo/orm';
+
 import { SqlPostgres, SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
+import { SqlSqlite } from '@leyyo/sql-sqlite';
 
 const notes = pg.pgTable('orm_drizzle_note', {
   id: pg.serial().primaryKey(),
@@ -143,5 +148,131 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
     const database = item.database;
     await host.close();
     await expect(database.ping()).rejects.toBeDefined();
+  });
+});
+
+const memos = sqlite.sqliteTable('orm_drizzle_memo', {
+  id: sqlite.integer().primaryKey(),
+  title: sqlite.text().notNull(),
+});
+
+/** Lets the other waiting work run. */
+function tick(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 5));
+}
+
+/** A Drizzle instance on an in-memory SQLite database of its own, with the memo table. */
+async function memoDatabase(): Promise<OrmDrizzle<{ memos: typeof memos }, 'sqlite'>> {
+  const item = OrmDrizzle.create()
+    .configure('sqlite', { file: ':memory:' })
+    .schema({ memos })
+    .attach();
+  await new OrmDrizzleHost().resolve();
+  await item.native.run(
+    drizzle.sql.raw('CREATE TABLE orm_drizzle_memo (id INTEGER PRIMARY KEY, title TEXT NOT NULL)'),
+  );
+  return item;
+}
+
+describe('[2.3] SQLite', () => {
+  it('[2.3.1] a rolled-back transaction never takes another write of the connection with it', async () => {
+    const item = await memoDatabase();
+    const db = item.native;
+    try {
+      let open: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      const done = db.transaction(async (tx) => {
+        await tx.insert(memos).values({ id: 1, title: 'tx' });
+        await gate;
+        throw new Error('roll back');
+      });
+      await tick();
+      // Another request writes while the transaction is open: it waits for the transaction.
+      const other = db.insert(memos).values({ id: 2, title: 'other' }).run();
+      await tick();
+      open();
+      await expect(done).rejects.toThrow('roll back');
+      await other;
+      const rows = await db.select().from(memos);
+      expect(rows.map((r) => r.id)).toEqual([2]);
+    } finally {
+      await item.close();
+    }
+  });
+
+  it('[2.3.2] two concurrent transactions both commit, one after the other', async () => {
+    const item = await memoDatabase();
+    const db = item.native;
+    try {
+      const write = (id: number) =>
+        db.transaction(async (tx) => {
+          await tx.insert(memos).values({ id, title: `t${String(id)}` });
+          await tick();
+          await tx
+            .update(memos)
+            .set({ title: `u${String(id)}` })
+            .where(drizzle.eq(memos.id, id));
+        });
+      await Promise.all([write(1), write(2)]);
+      const rows = await db.select().from(memos).orderBy(memos.id);
+      expect(rows).toEqual([
+        { id: 1, title: 'u1' },
+        { id: 2, title: 'u2' },
+      ]);
+    } finally {
+      await item.close();
+    }
+  });
+
+  it('[2.3.3] the statements of the work and a nested transaction run on the held connection', async () => {
+    const item = await memoDatabase();
+    const db = item.native;
+    try {
+      await db.transaction(async (tx) => {
+        await tx.insert(memos).values({ id: 1, title: 'outer' });
+        await expect(
+          tx.transaction(async (inner) => {
+            await inner.insert(memos).values({ id: 2, title: 'inner' });
+            throw new Error('roll back the savepoint');
+          }),
+        ).rejects.toThrow('roll back the savepoint');
+        expect(await tx.select().from(memos)).toEqual([{ id: 1, title: 'outer' }]);
+      });
+      expect(await db.select().from(memos)).toEqual([{ id: 1, title: 'outer' }]);
+    } finally {
+      await item.close();
+    }
+  });
+
+  it('[2.3.4] shares the driver queue of an attached connection when the driver has one', async () => {
+    const database = SqlSqlite.create().configure({ file: ':memory:' }).attach();
+    await database.connect();
+    try {
+      const item = await memoDatabase();
+      expect(item.isOwned).toBe(false);
+      expect(await item.native.select().from(memos)).toEqual([]);
+    } finally {
+      await database.close();
+    }
+  });
+});
+
+describe('[2.4] database errors', () => {
+  it('[2.4.1] a taken key maps to the duplicate class of @leyyo/sql, not DrizzleQueryError', async () => {
+    const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
+    const item = await memoDatabase();
+    try {
+      await item.native.insert(memos).values({ id: 1, title: 'once' });
+      const error: unknown = await item.native
+        .insert(memos)
+        .values({ id: 1, title: 'again' })
+        .run()
+        .catch((e: unknown) => e);
+      expect(item.mapError(error)).toBeInstanceOf(duplicate);
+    } finally {
+      await item.close();
+    }
   });
 });

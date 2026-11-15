@@ -12,6 +12,9 @@ import {
   type OrmMikroormType,
 } from '@leyyo/orm-mikroorm';
 import { sqls } from '@leyyo/sql';
+import * as leyyoSql from '@leyyo/sql';
+import { ormErrorMapper } from '@leyyo/orm';
+
 import { SqlSqlite } from '@leyyo/sql-sqlite';
 import { metricsRecorder, serverOf } from '../../../test/support.ts';
 
@@ -111,5 +114,28 @@ describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.3] SQL Se
       "IF OBJECT_ID('orm_mikroorm_db_note') IS NOT NULL DROP TABLE orm_mikroorm_db_note",
     );
     expect(item.isOwned).toBe(true);
+  });
+});
+
+describe('[3.4] database errors', () => {
+  it('[3.4.1] a taken key maps to the duplicate class of @leyyo/sql, not the MikroORM exception', async () => {
+    const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
+    const item = OrmMikroorm.create()
+      .configure('sqlite', { file: vitestKit.tempFolder({}).pathOf('keys.db') })
+      .entities(OrmMikroormDbNote)
+      .attach();
+    const host = new OrmMikroormHost();
+    await host.resolve();
+    try {
+      const connection = item.native.em.getConnection();
+      await connection.execute('CREATE TABLE orm_mikroorm_key (id INTEGER PRIMARY KEY)');
+      await connection.execute('INSERT INTO orm_mikroorm_key (id) VALUES (1)');
+      const error: unknown = await connection
+        .execute('INSERT INTO orm_mikroorm_key (id) VALUES (1)')
+        .catch((e: unknown) => e);
+      expect(item.mapError(error)).toBeInstanceOf(duplicate);
+    } finally {
+      await host.close();
+    }
   });
 });

@@ -15,11 +15,13 @@ import {
   type OrmSqlDriver,
   ormSqlType,
   type OrmSqlTypeAsker,
+  ormErrorMapper,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase } from '@leyyo/sql';
+import * as leyyoSql from '@leyyo/sql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import type { SQLInputValue } from 'node:sqlite';
 import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
 import type { SqlSqliteOptions } from '@leyyo/sql-sqlite';
 import {
@@ -33,6 +35,7 @@ import {
 import { drizzle as mysqlDrizzle, type MySql2Database } from 'drizzle-orm/mysql2';
 import { drizzle as pgDrizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { drizzle as sqliteDrizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
+import { SqliteHold } from './sqlite-hold.ts';
 
 /** The database types a Drizzle instance runs on, with the options of their SQL driver. */
 export interface OrmDrizzleTypes {
@@ -94,30 +97,52 @@ interface OrmDrizzleTypeEntry {
 }
 
 /**
- * Drizzle's SQLite proxy over a `node:sqlite` database: each statement is prepared and run there,
- * rows as arrays, as the proxy takes them.
+ * Drizzle's SQLite proxy over a leyyo SQLite connection: each statement is prepared and run on its
+ * `node:sqlite` database while the statement holds the connection (`SqliteHold`), rows as arrays,
+ * as the proxy takes them.
  */
 function sqliteProxyOf(
-  database: DatabaseSync,
+  hold: SqliteHold,
 ): (
   sql: string,
   params: unknown[],
   method: 'run' | 'all' | 'values' | 'get',
 ) => Promise<{ rows: unknown[] }> {
-  return (sql, params, method) => {
-    const statement = database.prepare(sql);
-    const args = params as SQLInputValue[];
-    if (method === 'run') {
-      statement.run(...args);
-      return Promise.resolve({ rows: [] });
-    }
-    statement.setReturnArrays(true);
-    if (method === 'get') {
-      return Promise.resolve({ rows: (statement.get(...args) as unknown[] | undefined) ?? [] });
-    }
-    return Promise.resolve({ rows: statement.all(...args) });
-  };
+  return (sql, params, method) =>
+    hold.run((database) => {
+      const statement = database.prepare(sql);
+      const args = params as SQLInputValue[];
+      if (method === 'run') {
+        statement.run(...args);
+        return { rows: [] };
+      }
+      statement.setReturnArrays(true);
+      if (method === 'get') {
+        return { rows: (statement.get(...args) as unknown[] | undefined) ?? [] };
+      }
+      return { rows: statement.all(...args) };
+    });
 }
+
+/**
+ * Drizzle on a leyyo SQLite connection. The proxy sends `begin`, the work's statements and
+ * `commit` as separate statements, so a transaction holds the connection from `begin` to its end:
+ * the statements of other requests wait instead of running inside it (and being rolled back with
+ * it), and a second transaction waits instead of failing to begin.
+ */
+function sqliteDatabaseOf(
+  database: SqlBase,
+  config: DrizzleConfig<OrmDrizzleSchema>,
+): SqliteRemoteDatabase<OrmDrizzleSchema> {
+  const hold = SqliteHold.of(database as unknown as Parameters<typeof SqliteHold.of>[0]);
+  const db = sqliteDrizzle(sqliteProxyOf(hold), config);
+  const transaction = db.transaction.bind(db);
+  db.transaction = (work, options) => hold.run(() => transaction(work, options));
+  return db;
+}
+
+/** The error classes of `@leyyo/sql` the errors of the ORM map to. */
+const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
 /** The adapter, for the errors of `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
@@ -150,8 +175,7 @@ const TYPES: Readonly<Record<OrmDrizzleType, OrmDrizzleTypeEntry>> = {
     config: 'leyyo.sql.sqlite.SqlSqliteConfig',
     load: async () => (await import('@leyyo/sql-sqlite')).SqlSqlite,
     // Drizzle has no `node:sqlite` driver; its SQLite proxy runs on the leyyo driver's database.
-    databaseOf: (database, config) =>
-      sqliteDrizzle(sqliteProxyOf(database.native as DatabaseSync), config),
+    databaseOf: sqliteDatabaseOf,
   },
 };
 
@@ -447,6 +471,19 @@ export class OrmDrizzle<
       this._listings.set(key, listing);
     }
     return listing;
+  }
+
+  /**
+   * The error of leyyo for an error this instance's ORM threw (`ormErrorMapper.map`): a taken
+   * unique key is `SqlDuplicateError` (409), a foreign key or not-null failure
+   * `SqlIntegrityError`, a deadlock `SqlDeadlockError`, a lost connection `SqlUnavailableError`
+   * (`SqlConstraintError` for both on an older `@leyyo/sql`); any other error is returned as it
+   * is. Drizzle has no hooks and wraps every error of the driver in its own
+   * `DrizzleQueryError`, so the application maps them: `throw drizzle.mapError(e)`, or in its
+   * error handler.
+   */
+  mapError(e: unknown): unknown {
+    return ormErrorMapper.map(e, SQL_ERRORS, this._database);
   }
 
   /**

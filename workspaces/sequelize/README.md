@@ -127,6 +127,13 @@ is `ok` or `error`.
 
 ## Errors
 
+Sequelize's own code catches its error classes (`findOrCreate` waits for `UniqueConstraintError`),
+so they are not replaced inside it; the application maps them: `throw item.mapError(e)` gives
+`SqlDuplicateError` (409) for `SequelizeUniqueConstraintError`, `SqlIntegrityError`,
+`SqlUnavailableError` (`SqlConstraintError` on an older `@leyyo/sql`). The index is written after
+the transaction of a write commits (`transaction.afterCommit`), never after a rollback; a failure of
+the search engine is logged, never thrown to the writer.
+
 | Key                                  | When                                                |
 | ------------------------------------ | --------------------------------------------------- |
 | `leyyo.orm.sequelize.not-a-model`    | a class of `.models(...)` without `@SequelizeModel` |

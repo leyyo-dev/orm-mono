@@ -34,5 +34,12 @@
     "one-to-many": "One to many",
     "many-to-many": "Many to many",
     "one-to-one": "One to one"
+  },
+  "leyyo.orm.OrmErrorKind": {
+    "duplicate": "Taken key",
+    "integrity": "Broken reference or missing value",
+    "deadlock": "Deadlock",
+    "unavailable": "Database unavailable",
+    "timeout": "Timed out"
   }
 }
