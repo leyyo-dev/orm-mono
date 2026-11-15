@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-sequelize",
-  "version": "0.1.33",
+  "version": "2.0.0",
   "description": "Sequelize models defined from @Field (define(), no decorators), on the config of a Leyyo SQL driver",
   "keywords": [
     "leyyo",
@@ -56,32 +56,32 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/app-infra": "^0.1.14",
-    "@leyyo/core": "^4.1.127",
-    "@leyyo/orm": "^0.1.3",
-    "@leyyo/sql": "^4.1.37",
-    "@leyyo/sql-postgres": "^4.1.23",
-    "@leyyo/search": "^4.1.20",
-    "@leyyo/sql-mysql": "^4.1.23",
-    "@leyyo/sql-mssql": "^4.1.23",
-    "@leyyo/sql-oracle": "^4.1.23",
-    "@leyyo/sql-sqlite": "^4.1.23"
+    "@leyyo/app-infra": "^2.0.0",
+    "@leyyo/core": "^2.0.0",
+    "@leyyo/orm": "^2.0.0",
+    "@leyyo/sql": "^2.0.0",
+    "@leyyo/sql-postgres": "^2.0.0",
+    "@leyyo/search": "^2.0.0",
+    "@leyyo/sql-mysql": "^2.0.0",
+    "@leyyo/sql-mssql": "^2.0.0",
+    "@leyyo/sql-oracle": "^2.0.0",
+    "@leyyo/sql-sqlite": "^2.0.0"
   },
   "devDependencies": {
-    "@leyyo/app-infra": "^0.1.14",
-    "@leyyo/core": "^4.1.223",
+    "@leyyo/app-infra": "^2.0.0",
+    "@leyyo/core": "^2.0.0",
     "@leyyo/orm": "*",
-    "@leyyo/rule-validator": "^4.1.27",
-    "@leyyo/sql": "^4.1.37",
-    "@leyyo/sql-postgres": "^4.1.23",
-    "@leyyo/search": "^4.1.20",
-    "@leyyo/sql-mysql": "^4.1.23",
-    "@leyyo/sql-mssql": "^4.1.23",
-    "@leyyo/sql-oracle": "^4.1.23",
-    "@leyyo/sql-sqlite": "^4.1.23",
-    "@leyyo/http": "^4.1.34",
-    "@leyyo/server": "^4.1.65",
-    "@leyyo/test": "^0.1.10",
+    "@leyyo/rule-validator": "^2.0.0",
+    "@leyyo/sql": "^2.0.0",
+    "@leyyo/sql-postgres": "^2.0.0",
+    "@leyyo/search": "^2.0.0",
+    "@leyyo/sql-mysql": "^2.0.0",
+    "@leyyo/sql-mssql": "^2.0.0",
+    "@leyyo/sql-oracle": "^2.0.0",
+    "@leyyo/sql-sqlite": "^2.0.0",
+    "@leyyo/http": "^2.0.0",
+    "@leyyo/server": "^2.0.0",
+    "@leyyo/test": "^2.0.0",
     "vitest": "^5.0.5"
   },
   "peerDependenciesMeta": {
@@ -108,7 +108,7 @@
     }
   },
   "dependencies": {
-    "@leyyo/entity-types": "^4.1.101",
+    "@leyyo/entity-types": "^2.0.0",
     "pg-hstore": "^2.3.4",
     "sequelize": "~6.37.8",
     "sqlite3": "^6.0.1",
