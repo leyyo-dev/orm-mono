@@ -57,6 +57,14 @@ export interface OrmSqlTypeTool {
     given: { readonly name: string; readonly type: string; readonly options: object | undefined },
     asker: OrmSqlTypeAsker,
   ): Promise<B>;
+  /**
+   * The settings of a SQL server (they have a `host`) with the default time limits of the SQL
+   * drivers (`SQL_TIMEOUT_DEFAULTS` of `@leyyo/sql`: connect and acquire 10 s, statement 5 min)
+   * where they are missing, so a pool the ORM opens itself waits no longer than the driver's
+   * own would (`dsr.10.3`); a value given, `0` included, stays. Other settings (a file of
+   * SQLite) come back as they are.
+   */
+  timeoutsOf<S extends object>(settings: S): Promise<S>;
 }
 
 class OrmSqlTypeToolImpl implements OrmSqlTypeTool {
@@ -108,6 +116,27 @@ class OrmSqlTypeToolImpl implements OrmSqlTypeTool {
     // to map its errors (`dsr.8`). @leyyo/sql is a peer of every SQL adapter.
     const { sqlLayerConnections } = await import('@leyyo/sql');
     return sqlLayerConnections.build(driver, given.name, given.options ?? entry.config);
+  }
+
+  async timeoutsOf<S extends object>(settings: S): Promise<S> {
+    if (!('host' in settings)) {
+      return settings;
+    }
+    const { SQL_TIMEOUT_DEFAULTS } = await import('@leyyo/sql');
+    const given = settings as {
+      readonly connectTimeoutMs?: number | undefined;
+      readonly statementTimeoutMs?: number | undefined;
+      readonly pool?: { readonly acquireTimeoutMs?: number | undefined } | undefined;
+    };
+    return {
+      ...settings,
+      connectTimeoutMs: given.connectTimeoutMs ?? SQL_TIMEOUT_DEFAULTS.connectMs,
+      statementTimeoutMs: given.statementTimeoutMs ?? SQL_TIMEOUT_DEFAULTS.statementMs,
+      pool: {
+        ...given.pool,
+        acquireTimeoutMs: given.pool?.acquireTimeoutMs ?? SQL_TIMEOUT_DEFAULTS.acquireMs,
+      },
+    };
   }
 }
 

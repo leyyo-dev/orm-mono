@@ -1,4 +1,5 @@
-import { DeveloperError, testResets } from '@leyyo/core';
+import { connections, DeveloperError, logger, testResets } from '@leyyo/core';
+import { OrmUnavailableError } from './orm-unavailable.error.ts';
 
 /** The name of an instance created without one (`prv.7.5`). */
 export const ORM_DEFAULT_NAME = 'main';
@@ -13,6 +14,11 @@ export interface OrmItem {
   resolve(): Promise<void>;
   /** Closes the connection the instance owns; a shared one closes with its own lifecycle. */
   close(): Promise<void>;
+  /**
+   * The health check of the connection; the probe of an instance that is down runs it after
+   * `resolve`. Without it, `resolve` alone tells that the instance is back.
+   */
+  ping?(): Promise<void>;
 }
 
 /**
@@ -20,6 +26,11 @@ export interface OrmItem {
  * @internal
  */
 export interface OrmPoolLeyyo<T extends OrmItem> {
+  /**
+   * The area of the instances in `connections` of `@leyyo/core`: `orm-<kind>`, e.g. `orm-typeorm`,
+   * so instances of two adapters with the same name stay apart.
+   */
+  readonly area: string;
   /** Remembers a setup until it is attached. */
   track(setup: object): void;
   /**
@@ -28,11 +39,16 @@ export interface OrmPoolLeyyo<T extends OrmItem> {
    */
   add(setup: object, item: T): void;
   /**
-   * Attaches every setup left without `.attach()`, then resolves every instance.
+   * Attaches every setup left without `.attach()`, then resolves every instance through
+   * `connections` of `@leyyo/core` (area `orm-<kind>`): a required one that fails stops the start,
+   * an optional one (`.optional()`) is logged as down and tried again in the background.
    * @throws {DeveloperError} the errors of `attach()` and of `resolve`.
    */
   verify(): Promise<void>;
-  /** Closes every instance; one that fails does not keep the others open. */
+  /**
+   * Stops the background tries, then closes every instance; one that fails does not keep the
+   * others open, and its error is logged as a warning.
+   */
   close(): Promise<void>;
 }
 
@@ -71,6 +87,7 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
       this.$testReset();
     });
     this._view = {
+      area: `orm-${kind}`,
       track: (setup) => {
         this._track(setup);
       },
@@ -158,11 +175,35 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
     for (const setup of [...this._pending]) {
       (setup as { attach(): unknown }).attach();
     }
-    await Promise.all(this.list().map((i) => i.resolve()));
+    const area = this._view.area;
+    await Promise.all(
+      this.list().map((i) =>
+        connections.open({
+          area,
+          name: i.name,
+          open: () => i.resolve(),
+          probe: async () => {
+            await i.resolve();
+            await i.ping?.();
+          },
+          unavailable: () => new OrmUnavailableError({ kind: this.kind, name: i.name, op: 'down' }),
+        }),
+      ),
+    );
   }
 
   private async _close(): Promise<void> {
-    await Promise.allSettled(this.list().map((i) => i.close()));
+    connections.stop(this._view.area);
+    const list = this.list();
+    const results = await Promise.allSettled(list.map((i) => i.close()));
+    results.forEach((r, index) => {
+      if (r.status === 'rejected') {
+        logger.named('leyyo.orm').warn('An ORM instance failed to close', r.reason, {
+          kind: this.kind,
+          name: list[index]?.name,
+        });
+      }
+    });
   }
 }
 

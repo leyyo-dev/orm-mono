@@ -1,8 +1,8 @@
-import { describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import type { DeveloperError } from '@leyyo/core';
+import { connections, logger, type DeveloperError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { createOrmPool, OrmSetup, type OrmItem } from '@leyyo/orm';
+import { createOrmPool, OrmSetup, OrmUnavailableError, type OrmItem } from '@leyyo/orm';
 
 /** An instance that records what the pool did with it. */
 class Item implements OrmItem {
@@ -10,7 +10,7 @@ class Item implements OrmItem {
   constructor(readonly name: string) {}
   resolve(): Promise<void> {
     this.calls.push('resolve');
-    return Promise.resolve();
+    return this.name === 'down' ? Promise.reject(new Error('refused')) : Promise.resolve();
   }
   close(): Promise<void> {
     this.calls.push('close');
@@ -38,6 +38,10 @@ class ItemSetup extends OrmSetup<Item> {
     return this.finish(() => new Item(this.name));
   }
 }
+
+afterEach(() => {
+  connections.$testReset();
+});
 
 describe('[2.1] pool', () => {
   test('[2.1.1] keeps the attached instances by name, main by default', () => {
@@ -97,6 +101,55 @@ describe('[2.1] pool', () => {
     testMatch.same(pool.list(), []);
     await assert.doesNotReject(pool.$leyyo.verify());
   });
+
+  test('[2.1.7] verify opens every instance as a required connection of orm-<kind>; one that fails stops the start', async () => {
+    const pool = createOrmPool<Item>('item');
+    new ItemSetup(pool, 'fine').value('x').attach();
+    await pool.$leyyo.verify();
+    const connection = connections.find('orm-item', 'fine');
+    testMatch.like(connection, { area: 'orm-item', name: 'fine', isRequired: true, isUp: true });
+    new ItemSetup(pool, 'down').value('x').attach();
+    const error = await testTool.rejectionOf(pool.$leyyo.verify());
+    assert.equal(error instanceof Error ? error.message : undefined, 'refused');
+  });
+
+  test('[2.1.8] an optional instance that cannot open lets the start go on and is down', async () => {
+    const pool = createOrmPool<Item>('item');
+    new ItemSetup(pool, 'down').value('x').optional().attach();
+    const fine = new ItemSetup(pool, 'fine').value('x').attach();
+    try {
+      await pool.$leyyo.verify();
+      testMatch.same(fine.calls, ['resolve']);
+      const connection = connections.find('orm-item', 'down');
+      testMatch.like(connection, { isRequired: false, isUp: false });
+      const error = testTool.errorOf(() => connection?.assertUp());
+      assert.ok(error instanceof OrmUnavailableError);
+      testMatch.like(error.params, { kind: 'item', name: 'down', op: 'down' });
+    } finally {
+      await pool.$leyyo.close();
+    }
+  });
+
+  test('[2.1.9] close stops the tries and logs an instance that fails to close as a warning', async () => {
+    const pool = createOrmPool<Item>('item');
+    new ItemSetup(pool, 'broken').value('x').attach();
+    const stop = vi.spyOn(connections, 'stop');
+    const warn = vi.fn<(message: string, reason: unknown, fields: object) => void>();
+    vi.spyOn(logger, 'named').mockReturnValue({ warn } as unknown as ReturnType<
+      typeof logger.named
+    >);
+    try {
+      await pool.$leyyo.close();
+    } finally {
+      vi.restoreAllMocks();
+    }
+    testMatch.same(stop.mock.calls, [['orm-item']]);
+    assert.equal(warn.mock.calls.length, 1);
+    const [message, reason, fields] = warn.mock.calls[0] ?? [];
+    assert.equal(message, 'An ORM instance failed to close');
+    assert.ok(reason instanceof Error);
+    testMatch.same(fields, { kind: 'item', name: 'broken' });
+  });
 });
 
 describe('[2.2] setup', () => {
@@ -124,6 +177,22 @@ describe('[2.2] setup', () => {
     );
     assert.equal(
       testTool.codeOf(() => setup.value('y')),
+      'leyyo.orm.attached',
+    );
+  });
+
+  test('[2.2.4] optional() marks the instance optional, once, and only before attach', () => {
+    const pool = createOrmPool<Item>('item');
+    const setup = new ItemSetup(pool, 'opt').value('x').optional();
+    assert.equal(connections.isOptional('orm-item', 'opt'), true);
+    assert.equal(connections.isOptional('orm-item', 'main'), false);
+    assert.equal(
+      testTool.codeOf(() => setup.optional()),
+      'leyyo.orm.repeated-option',
+    );
+    setup.attach();
+    assert.equal(
+      testTool.codeOf(() => setup.optional()),
       'leyyo.orm.attached',
     );
   });

@@ -21,7 +21,15 @@ an adapter (`@leyyo/orm-prisma`, ...), which builds on it.
 - `OrmSetup<T>`: the base of every adapter's setup. Each setup method is called once
   (`leyyo.orm.repeated-option`), required ones are checked at `.attach()`
   (`leyyo.orm.missing-options`), a setup is attached once (`leyyo.orm.attached`), and a setup
-  never attached is attached at the start.
+  never attached is attached at the start. `.optional()` makes the instance optional.
+- The instances are connections of `connections` of `@leyyo/core`, area `orm-<kind>`
+  (e.g. `orm-typeorm`): a required one that cannot open stops the start; an
+  optional one (`.optional()`) is logged as down, once, tried again in the background (its
+  `resolve`, then its `ping` when it has one) and shown as not required by `/infra/ready`;
+  `OrmUnavailableError` (503) is its unavailable error. Its operations run in the ORM's own
+  library, so they are not stopped while it is down; they fail with the library's error, and the
+  instance's `native` is a `DeveloperError` until it opened. At shutdown the tries stop and an
+  instance that fails to close is logged as a warning; the others still close.
 
 - `ormShare.find(own, attached, { kind, name })`: the attached connection of a leyyo data source
   (`sqls`, `documents`) with the same driver and parameters as a connection the adapter built,
@@ -60,7 +68,11 @@ an adapter (`@leyyo/orm-prisma`, ...), which builds on it.
   and their reader (`typeormMeta`); `ormInject.create(prefix, pool)` makes `@Inject{Adapter}`;
   `ormHost.open(...)` / `.close(...)` are the bootstrap and shutdown of the hosts;
   `ormSqlType.entryOf(...)` and `.build(...)` are `.configure(type)` of the SQL adapters
-  (`leyyo.orm.{kind}.unknown-type`, `.missing-driver`).
+  (`leyyo.orm.{kind}.unknown-type`, `.missing-driver`); `ormSqlType.timeoutsOf(settings)` fills the
+  default time limits of the SQL drivers (`SQL_TIMEOUT_DEFAULTS`: connect and acquire 10 s,
+  statement 5 min; a value given, `0` included, stays) into the settings of a server, so a pool
+  that TypeORM, Sequelize, Prisma or MikroORM opens itself is bounded like a leyyo driver's
+  (`dsr.10.3`).
 - The literals the adapters share: `OrmOnDelete` (`CASCADE`, `SET NULL`, `RESTRICT`, `NO ACTION`,
   SQL's referential actions in their own form, the leyyo `lit.2.1`; MikroORM gets them in lower
   case) and `OrmRelationKind` (`many-to-one`, ...), with their texts.

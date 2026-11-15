@@ -571,7 +571,7 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
     const own = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
     if (entry.adapterFrom !== undefined) {
       // Built only to read its settings; Prisma's adapter opens the pool.
-      this._settings = own.$leyyo.options();
+      this._settings = await ormSqlType.timeoutsOf(own.$leyyo.options());
       this._isOwned = true;
       await this._attachSearch();
       return;

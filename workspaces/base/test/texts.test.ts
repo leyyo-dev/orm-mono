@@ -9,6 +9,7 @@ import {
   OrmOnDeleteItems,
   OrmRelationKindItems,
   OrmResultItems,
+  OrmUnavailableError,
 } from '@leyyo/orm';
 import en from '../src/assets/i18n/en.json' with { type: 'json' };
 
@@ -28,5 +29,11 @@ describe('[5.1] en texts', () => {
     check('leyyo.orm.OrmOnDelete', OrmOnDeleteItems);
     check('leyyo.orm.OrmRelationKind', OrmRelationKindItems);
     check('leyyo.orm.OrmErrorKind', OrmErrorKindItems);
+  });
+
+  test('[5.1.2] every error class has a text', () => {
+    testMatch.same(texts['leyyo.orm.error'], {
+      [OrmUnavailableError.name]: 'The {{kind}} instance {{name}} is unavailable ({{op}})',
+    });
   });
 });

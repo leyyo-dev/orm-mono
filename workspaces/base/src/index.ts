@@ -9,6 +9,7 @@ export {
   type OrmPoolLeyyo,
 } from './pool.ts';
 export { OrmSetup } from './setup.ts';
+export { OrmUnavailableError } from './orm-unavailable.error.ts';
 export {
   OrmMetricsImpl,
   type OrmMetricConfig,

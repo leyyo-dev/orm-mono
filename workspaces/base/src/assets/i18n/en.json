@@ -41,5 +41,8 @@
     "deadlock": "Deadlock",
     "unavailable": "Database unavailable",
     "timeout": "Timed out"
+  },
+  "leyyo.orm.error": {
+    "OrmUnavailableError": "The {{kind}} instance {{name}} is unavailable ({{op}})"
   }
 }

@@ -1,4 +1,4 @@
-import { attachGuard, DeveloperError } from '@leyyo/core';
+import { attachGuard, connections, DeveloperError } from '@leyyo/core';
 import { ORM_DEFAULT_NAME, type OrmItem, type OrmPool } from './pool.ts';
 
 /**
@@ -11,6 +11,7 @@ export abstract class OrmSetup<T extends OrmItem> {
   protected readonly name: string;
   private readonly _pool: OrmPool<T>;
   private _isUsed = false;
+  private _isOptional: true | undefined;
 
   /** Takes the adapter's pool and the name given to `create`. */
   protected constructor(pool: OrmPool<T>, name: string | undefined) {
@@ -19,6 +20,22 @@ export abstract class OrmSetup<T extends OrmItem> {
     // Where the setup is created: the adapter's `create` is skipped, its caller must be the app.
     attachGuard.check({ kind: pool.kind, name: this.name, owner: '@leyyo/orm', skipCreator: true });
     pool.$leyyo.track(this);
+  }
+
+  /**
+   * Makes the instance optional: the application starts without it. When its connection cannot
+   * open, it is logged as down, once, and tried again in the background (`connections` of
+   * `@leyyo/core`, area `orm-<kind>`); `/infra/ready` of `@leyyo/app-infra` shows it as not
+   * required. Every instance is required otherwise.
+   * @throws {DeveloperError} `leyyo.orm.repeated-option` when called twice, `leyyo.orm.attached`
+   * after `.attach()`.
+   */
+  optional(): this {
+    this.assertOpen();
+    this.assertOnce(this._isOptional, 'optional');
+    this._isOptional = true;
+    connections.markOptional(this._pool.$leyyo.area, this.name);
+    return this;
   }
 
   /**

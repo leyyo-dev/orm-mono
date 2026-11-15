@@ -403,7 +403,7 @@ export class OrmMikroorm {
     let connect: Partial<Options>;
     if (entry.dialect === undefined) {
       // Built only to read its settings; MikroORM opens the pool.
-      connect = entry.optionsFrom(own.$leyyo.options());
+      connect = entry.optionsFrom(await ormSqlType.timeoutsOf(own.$leyyo.options()));
       this._isOwned = true;
     } else {
       const shared = ormShare.find(own, sqls.list(), { kind: 'mikroorm', name: this.name });

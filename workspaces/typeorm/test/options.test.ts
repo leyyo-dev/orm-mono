@@ -83,12 +83,12 @@ describe('[4.1] options of the leyyo driver that reach the database library', ()
     testMatch.same(record.statements, ['SET SESSION max_execution_time = 1500']);
   });
 
-  test('[4.1.2] MySQL: the TLS details of .native({ ssl }) stay; without the options nothing is added', async () => {
+  test('[4.1.2] MySQL: the TLS details of .native({ ssl }) stay; without the options the 5-minute default limits every session', async () => {
     const tls = { ca: 'CA', rejectUnauthorized: true };
     const first = fakeMysql();
     await resolve('mysql', { ssl: true }, { driver: first.driver, ssl: tls });
     testMatch.same(first.record.pools[0]?.['ssl'], tls);
-    testMatch.same(first.record.statements, []);
+    testMatch.same(first.record.statements, ['SET SESSION max_execution_time = 300000']);
     typeorms.$testReset();
     const second = fakeMysql();
     await resolve('mysql', { ssl: false }, { driver: second.driver, ssl: tls });
@@ -110,11 +110,17 @@ describe('[4.1] options of the leyyo driver that reach the database library', ()
     assert.equal(done.mock.calls.length, 1);
   });
 
-  test('[4.1.4] Oracle: without ssl the service name is used over TCP', async () => {
+  test('[4.1.4] Oracle: without ssl the service name is used over TCP; the default statement limit is the call timeout', async () => {
     await resolve('oracle', {});
     const options = seen.oracle[0] ?? {};
     assert.ok(String(options['connectString']).includes('(PROTOCOL=TCP)'));
     assert.ok(String(options['connectString']).includes('(SERVICE_NAME=shop)'));
-    assert.equal(options['sessionCallback'], undefined);
+    const session = { callTimeout: 0 };
+    (options['sessionCallback'] as (c: object, tag: string, done: () => void) => void)(
+      session,
+      '',
+      () => undefined,
+    );
+    assert.equal(session.callTimeout, 300_000);
   });
 });

@@ -505,7 +505,7 @@ export class OrmTypeorm {
     // Built only to read its settings and to map the errors of its library; it is never opened.
     const built = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
     this._errors = built;
-    const settings = built.$leyyo.options();
+    const settings = await ormSqlType.timeoutsOf(built.$leyyo.options());
     const library = await entry.libraryOf?.(settings, this._given.native);
     const source = new DataSource({
       ...this._given.native,

@@ -47,9 +47,9 @@ describe('[4.1] options of the leyyo driver that reach the database library', ()
     testMatch.same(config['sessionVariables'], { max_execution_time: 1500 });
   });
 
-  test('[4.1.2] MySQL: without the options nothing is added', async () => {
+  test('[4.1.2] MySQL: without the options no TLS, and the 5-minute default limits every session', async () => {
     const config = await configOf({});
     assert.ok(!('ssl' in (config ?? {})));
-    assert.ok(!('sessionVariables' in (config ?? {})));
+    testMatch.same(config?.['sessionVariables'], { max_execution_time: 300_000 });
   });
 });
