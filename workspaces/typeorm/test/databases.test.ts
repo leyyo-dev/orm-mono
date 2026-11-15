@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { Field } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { vitestKit } from '@leyyo/test/vitest';
 import {
   OrmTypeorm,
@@ -66,7 +67,7 @@ async function roundTrip(type: OrmTypeormType, options: object): Promise<void> {
       }),
     );
     const found = await notes.findOneByOrFail({ id: saved.id });
-    expect(found).toMatchObject({
+    testMatch.like(found, {
       title: 'Every column',
       body: null,
       state: 'open',
@@ -76,7 +77,7 @@ async function roundTrip(type: OrmTypeormType, options: object): Promise<void> {
       tags: ['a', 'b'],
       meta: { source: 'test' },
     });
-    expect(found.at.getTime()).toBe(at.getTime());
+    assert.equal(found.at.getTime(), at.getTime());
   } finally {
     const runner = item.native.createQueryRunner();
     await runner.dropTable('orm_typeorm_db_note', true);
@@ -86,7 +87,7 @@ async function roundTrip(type: OrmTypeormType, options: object): Promise<void> {
 }
 
 describe('[3.1] column types', () => {
-  it('[3.1.1] are written for each database', () => {
+  test('[3.1.1] are written for each database', () => {
     const column = (type: OrmTypeormType, name: string): unknown => {
       const columns: Readonly<Record<string, unknown>> = typeormSchemas.options(
         OrmTypeormDbNote,
@@ -94,50 +95,47 @@ describe('[3.1] column types', () => {
       ).columns;
       return columns[name];
     };
-    expect(column('postgres', 'tags')).toMatchObject({ type: 'text', array: true });
-    expect(column('mysql', 'tags')).toMatchObject({ type: 'json' });
-    expect(column('mssql', 'body')).toMatchObject({ type: 'nvarchar', length: 'MAX' });
-    expect(column('oracle', 'isPinned')).toMatchObject({ type: 'number', precision: 1 });
-    expect(column('sqlite', 'state')).toMatchObject({
+    testMatch.like(column('postgres', 'tags'), { type: 'text', array: true });
+    testMatch.like(column('mysql', 'tags'), { type: 'json' });
+    testMatch.like(column('mssql', 'body'), { type: 'nvarchar', length: 'MAX' });
+    testMatch.like(column('oracle', 'isPinned'), { type: 'number', precision: 1 });
+    testMatch.like(column('sqlite', 'state'), {
       type: 'simple-enum',
       enum: ['open', 'done'],
     });
-    expect(typeormSchemas.of(OrmTypeormDbNote, 'mysql')).not.toBe(
+    assert.notEqual(
+      typeormSchemas.of(OrmTypeormDbNote, 'mysql'),
       typeormSchemas.of(OrmTypeormDbNote),
     );
   });
 });
 
 describe('[3.2] SQLite', () => {
-  it('[3.2.1] runs on better-sqlite3 with every kind of column', async () => {
-    expect.hasAssertions();
+  test('[3.2.1] runs on better-sqlite3 with every kind of column', async () => {
     await roundTrip('sqlite', { file: vitestKit.tempFolder({}).pathOf('notes.db') });
   });
 });
 
 describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.3] MySQL server', () => {
-  it('[3.3.1] writes and reads every kind of column', async () => {
-    expect.hasAssertions();
+  test('[3.3.1] writes and reads every kind of column', async () => {
     await roundTrip('mysql', serverOf('SQL_MYSQL'));
   });
 });
 
 describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.4] SQL Server', () => {
-  it('[3.4.1] writes and reads every kind of column', async () => {
-    expect.hasAssertions();
+  test('[3.4.1] writes and reads every kind of column', async () => {
     await roundTrip('mssql', serverOf('SQL_MSSQL'));
   });
 });
 
 describe.skipIf(testTool.envOf('SQL_ORACLE')['host'] === undefined)('[3.5] Oracle server', () => {
-  it('[3.5.1] writes and reads every kind of column', async () => {
-    expect.hasAssertions();
+  test('[3.5.1] writes and reads every kind of column', async () => {
     await roundTrip('oracle', serverOf('SQL_ORACLE'));
   });
 });
 
 describe('[3.6] database errors', () => {
-  it('[3.6.1] a taken key maps to the duplicate class of @leyyo/sql, not QueryFailedError', async () => {
+  test('[3.6.1] a taken key maps to the duplicate class of @leyyo/sql, not QueryFailedError', async () => {
     const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
     const item = OrmTypeorm.create()
       .configure('sqlite', { file: vitestKit.tempFolder({}).pathOf('keys.db') })
@@ -151,7 +149,11 @@ describe('[3.6] database errors', () => {
       const error: unknown = await item.native
         .query('INSERT INTO orm_typeorm_key (id) VALUES (1)')
         .catch((e: unknown) => e);
-      expect(item.mapError(error)).toBeInstanceOf(duplicate);
+      // The classes of the mapper are typed by their `from` only; they are classes all the same.
+      assert.ok(
+        item.mapError(error) instanceof
+          (duplicate as unknown as abstract new (...args: never[]) => object),
+      );
     } finally {
       await host.close();
     }

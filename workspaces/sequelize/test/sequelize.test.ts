@@ -1,6 +1,7 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, envSource, Field, Injectable } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { InPair, Search } from '@leyyo/orm';
 import {
   BelongsTo,
@@ -56,55 +57,63 @@ afterEach(() => {
 });
 
 describe('[2.1] models', () => {
-  it('[2.1.1] builds the attributes with the validations, the indexes and the table', () => {
+  test('[2.1.1] builds the attributes with the validations, the indexes and the table', () => {
     const { name, attributes, options } = sequelizeModels.definition(OrmSequelizeItem);
     const attrs = attributes as unknown as Record<string, Record<string, unknown>>;
-    expect(name).toBe('OrmSequelizeItem');
-    expect(options.tableName).toBe('orm_sequelize_item');
-    expect(attrs['id']).toMatchObject({ primaryKey: true, autoIncrement: true, allowNull: false });
-    expect(attrs['name']).toMatchObject({ allowNull: false, validate: { len: [0, 60] } });
-    expect(attrs['qty']).toMatchObject({ validate: { min: 0, max: 100, isInt: true } });
-    expect(attrs['note']).toMatchObject({ allowNull: true });
-    expect(attrs['shelf']).toBeUndefined();
-    expect(String(attrs['kind']?.['type'])).toBe('ENUM');
-    expect(options.indexes).toEqual([{ fields: ['kind', 'qty'] }]);
+    assert.equal(name, 'OrmSequelizeItem');
+    assert.equal(options.tableName, 'orm_sequelize_item');
+    testMatch.like(attrs['id'], { primaryKey: true, autoIncrement: true, allowNull: false });
+    testMatch.like(attrs['name'], { allowNull: false, validate: { len: [0, 60] } });
+    testMatch.like(attrs['qty'], { validate: { min: 0, max: 100, isInt: true } });
+    testMatch.like(attrs['note'], { allowNull: true });
+    assert.equal(attrs['shelf'], undefined);
+    assert.equal(String(attrs['kind']?.['type']), 'ENUM');
+    testMatch.same(options.indexes, [{ fields: ['kind', 'qty'] }]);
   });
 
-  it('[2.1.2] refuses a class without a primary key', () => {
-    expect(testTool.codeOf(() => sequelizeModels.definition(NoKey))).toBe(
+  test('[2.1.2] refuses a class without a primary key', () => {
+    assert.equal(
+      testTool.codeOf(() => sequelizeModels.definition(NoKey)),
       'leyyo.orm.sequelize.no-primary-key',
     );
   });
 });
 
 describe('[2.2] setup', () => {
-  it('[2.2.1] attaches an instance, checks its models and is read through the pool', () => {
+  test('[2.2.1] attaches an instance, checks its models and is read through the pool', () => {
     const item = OrmSequelize.create()
       .configure('postgres', OPTIONS)
       .models(OrmSequelizeShelf, OrmSequelizeItem)
       .attach();
-    expect(sequelizes.get()).toBe(item);
-    expect(testTool.codeOf(() => item.native)).toBe('leyyo.orm.not-resolved');
+    assert.equal(sequelizes.get(), item);
+    assert.equal(
+      testTool.codeOf(() => item.native),
+      'leyyo.orm.not-resolved',
+    );
     sequelizes.$testReset();
-    expect(
+    assert.equal(
       testTool.codeOf(() =>
         OrmSequelize.create().configure('postgres', OPTIONS).models(NoKey).attach(),
       ),
-    ).toBe('leyyo.orm.sequelize.no-primary-key');
+      'leyyo.orm.sequelize.no-primary-key',
+    );
   });
 
-  it('[2.2.2] @InjectSequelize reads the pool on every access', () => {
+  test('[2.2.2] @InjectSequelize reads the pool on every access', () => {
     @Injectable()
     class Store {
       @InjectSequelize('store') accessor db!: OrmSequelize;
     }
     const store = new Store();
-    expect(testTool.codeOf(() => store.db)).toBe('leyyo.orm.not-found');
+    assert.equal(
+      testTool.codeOf(() => store.db),
+      'leyyo.orm.not-found',
+    );
     const item = OrmSequelize.create('store')
       .configure('postgres', OPTIONS)
       .models(OrmSequelizeShelf, OrmSequelizeItem)
       .attach();
-    expect(store.db).toBe(item);
+    assert.equal(store.db, item);
   });
 });
 
@@ -120,7 +129,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     options = config.get(SqlPostgresConfig);
   });
 
-  it('[2.3.1] defines the models, writes, reads with associations, validates and searches', async () => {
+  test('[2.3.1] defines the models, writes, reads with associations, validates and searches', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmSequelize.create()
@@ -148,38 +157,43 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
         shelfId: shelf.id,
       });
       const found = await items.findByPk(drill.id, { include: 'shelf' });
-      expect(found?.get({ plain: true })).toMatchObject({
+      testMatch.like(found?.get({ plain: true }), {
         name: 'Cordless drill',
         tags: ['power'],
         shelf: { label: 'Garage' },
       });
-      await expect(
+      await assert.rejects(
         items.create({ name: 'Too many', qty: 101, kind: 'part', tags: [], note: null }),
-      ).rejects.toBeInstanceOf(sequelize.ValidationError);
-      expect((await item.pairs(OrmSequelizeItem, { query: 'drill' })).items).toEqual([
+        sequelize.ValidationError,
+      );
+      testMatch.same((await item.pairs(OrmSequelizeItem, { query: 'drill' })).items, [
         { id: String(drill.id), name: 'Cordless drill' },
       ]);
       drill.name = 'Hammer drill';
       await drill.save();
-      expect(
+      testMatch.same(
         (await item.pairs(OrmSequelizeItem, { query: 'hammer' })).items.map((p) => p.id),
-      ).toEqual([String(drill.id)]);
+        [String(drill.id)],
+      );
       await items.bulkCreate([
         { name: 'Wood screws', qty: 50, kind: 'part', tags: [], note: null },
       ]);
-      expect((await item.search(OrmSequelizeItem, { query: 'screws' })).items).toHaveLength(1);
+      assert.equal((await item.search(OrmSequelizeItem, { query: 'screws' })).items.length, 1);
       await drill.destroy();
-      expect((await item.pairs(OrmSequelizeItem, { query: 'hammer' })).items).toEqual([]);
-      expect(await item.reindex(OrmSequelizeShelf)).toBe(1);
+      testMatch.same((await item.pairs(OrmSequelizeItem, { query: 'hammer' })).items, []);
+      assert.equal(await item.reindex(OrmSequelizeShelf), 1);
       await db.getQueryInterface().dropTable('orm_sequelize_item', {});
       await db.getQueryInterface().dropTable('orm_sequelize_shelf', {});
     } finally {
       await host.close();
     }
-    expect(testTool.codeOf(() => item.native)).toBe('leyyo.orm.not-resolved');
+    assert.equal(
+      testTool.codeOf(() => item.native),
+      'leyyo.orm.not-resolved',
+    );
   });
 
-  it('[2.3.2] the index follows a commit, never a rollback, and its failure never fails the write', async () => {
+  test('[2.3.2] the index follows a commit, never a rollback, and its failure never fails the write', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmSequelize.create()
@@ -195,20 +209,21 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
       await tables.dropTable('orm_sequelize_item', {});
       await tables.dropTable('orm_sequelize_shelf', {});
       await item.native.sync();
-      await expect(
+      await assert.rejects(
         item.native.transaction(async (transaction) => {
           await shelves.create({ label: 'Rolled back' }, { transaction });
           throw new Error('roll back');
         }),
-      ).rejects.toThrow('roll back');
-      expect((await item.pairs(OrmSequelizeShelf, { query: 'rolled' })).pagination.total).toBe(0);
+        { message: /roll back/ },
+      );
+      assert.equal((await item.pairs(OrmSequelizeShelf, { query: 'rolled' })).pagination.total, 0);
       await item.native.transaction(async (transaction) => {
         await shelves.create({ label: 'Committed' }, { transaction });
       });
-      expect((await item.pairs(OrmSequelizeShelf, { query: 'committed' })).items).toHaveLength(1);
+      assert.equal((await item.pairs(OrmSequelizeShelf, { query: 'committed' })).items.length, 1);
       vi.spyOn(engine, 'upsert').mockRejectedValue(new Error('engine down'));
       await shelves.create({ label: 'While down' });
-      expect(await shelves.count({ where: { label: 'While down' } })).toBe(1);
+      assert.equal(await shelves.count({ where: { label: 'While down' } }), 1);
     } finally {
       vi.restoreAllMocks();
       await host.close();

@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { createOrmPool, OrmSetup, type OrmItem } from '@leyyo/orm';
 
 /** An instance that records what the pool did with it. */
@@ -39,80 +40,91 @@ class ItemSetup extends OrmSetup<Item> {
 }
 
 describe('[2.1] pool', () => {
-  it('[2.1.1] keeps the attached instances by name, main by default', () => {
+  test('[2.1.1] keeps the attached instances by name, main by default', () => {
     const pool = createOrmPool<Item>('item');
     const main = new ItemSetup(pool).value('x').attach();
     const reports = new ItemSetup(pool, 'reports').value('x').attach();
-    expect(pool.get()).toBe(main);
-    expect(pool.get('reports')).toBe(reports);
-    expect(pool.find('none')).toBeUndefined();
-    expect(pool.list()).toEqual([main, reports]);
-    expect(pool.kind).toBe('item');
+    assert.equal(pool.get(), main);
+    assert.equal(pool.get('reports'), reports);
+    assert.equal(pool.find('none'), undefined);
+    testMatch.same(pool.list(), [main, reports]);
+    assert.equal(pool.kind, 'item');
   });
 
-  it('[2.1.2] get of a missing name throws not-found with the kind', () => {
+  test('[2.1.2] get of a missing name throws not-found with the kind', () => {
     const error = testTool.errorOf(() => createOrmPool<Item>('item').get('none')) as DeveloperError;
-    expect(error.code).toBe('leyyo.orm.not-found');
-    expect(error.params).toMatchObject({ kind: 'item', name: 'none' });
+    assert.equal(error.code, 'leyyo.orm.not-found');
+    testMatch.like(error.params, { kind: 'item', name: 'none' });
   });
 
-  it('[2.1.3] refuses a second instance of a name and a name that is not kebab-case', () => {
+  test('[2.1.3] refuses a second instance of a name and a name that is not kebab-case', () => {
     const pool = createOrmPool<Item>('item');
     new ItemSetup(pool).value('x').attach();
-    expect(testTool.codeOf(() => new ItemSetup(pool).value('x').attach())).toBe(
+    assert.equal(
+      testTool.codeOf(() => new ItemSetup(pool).value('x').attach()),
       'leyyo.orm.duplicate-name',
     );
-    expect(testTool.codeOf(() => new ItemSetup(pool, 'Bad_Name').value('x').attach())).toBe(
+    assert.equal(
+      testTool.codeOf(() => new ItemSetup(pool, 'Bad_Name').value('x').attach()),
       'leyyo.orm.invalid-name',
     );
   });
 
-  it('[2.1.4] verify attaches a setup left without attach(), then resolves every instance', async () => {
+  test('[2.1.4] verify attaches a setup left without attach(), then resolves every instance', async () => {
     const pool = createOrmPool<Item>('item');
     new ItemSetup(pool).value('x');
     await pool.$leyyo.verify();
-    expect(pool.list().map((i) => i.calls)).toEqual([['resolve']]);
+    testMatch.same(
+      pool.list().map((i) => i.calls),
+      [['resolve']],
+    );
   });
 
-  it('[2.1.5] close closes every instance, also after one fails', async () => {
+  test('[2.1.5] close closes every instance, also after one fails', async () => {
     const pool = createOrmPool<Item>('item');
     const broken = new ItemSetup(pool, 'broken').value('x').attach();
     const fine = new ItemSetup(pool, 'fine').value('x').attach();
     await pool.$leyyo.close();
-    expect(broken.calls).toEqual(['close']);
-    expect(fine.calls).toEqual(['close']);
+    testMatch.same(broken.calls, ['close']);
+    testMatch.same(fine.calls, ['close']);
   });
 
-  it('[2.1.6] $testReset forgets instances and setups', async () => {
+  test('[2.1.6] $testReset forgets instances and setups', async () => {
     const pool = createOrmPool<Item>('item');
     new ItemSetup(pool).value('x').attach();
     new ItemSetup(pool, 'pending');
     pool.$testReset();
-    expect(pool.list()).toEqual([]);
-    await expect(pool.$leyyo.verify()).resolves.toBeUndefined();
+    testMatch.same(pool.list(), []);
+    await assert.doesNotReject(pool.$leyyo.verify());
   });
 });
 
 describe('[2.2] setup', () => {
-  it('[2.2.1] a setup method is called once', () => {
+  test('[2.2.1] a setup method is called once', () => {
     const setup = new ItemSetup(createOrmPool<Item>('item')).value('x');
     const error = testTool.errorOf(() => setup.value('y')) as DeveloperError;
-    expect(error.code).toBe('leyyo.orm.repeated-option');
-    expect(error.params).toMatchObject({ kind: 'item', method: 'value' });
+    assert.equal(error.code, 'leyyo.orm.repeated-option');
+    testMatch.like(error.params, { kind: 'item', method: 'value' });
   });
 
-  it('[2.2.2] attach needs the required options', () => {
+  test('[2.2.2] attach needs the required options', () => {
     const error = testTool.errorOf(() =>
       new ItemSetup(createOrmPool<Item>('item')).attach(),
     ) as DeveloperError;
-    expect(error.code).toBe('leyyo.orm.missing-options');
-    expect(error.params).toMatchObject({ method: 'value' });
+    assert.equal(error.code, 'leyyo.orm.missing-options');
+    testMatch.like(error.params, { method: 'value' });
   });
 
-  it('[2.2.3] a setup is attached once and refuses changes afterwards', () => {
+  test('[2.2.3] a setup is attached once and refuses changes afterwards', () => {
     const setup = new ItemSetup(createOrmPool<Item>('item')).value('x');
     setup.attach();
-    expect(testTool.codeOf(() => setup.attach())).toBe('leyyo.orm.attached');
-    expect(testTool.codeOf(() => setup.value('y'))).toBe('leyyo.orm.attached');
+    assert.equal(
+      testTool.codeOf(() => setup.attach()),
+      'leyyo.orm.attached',
+    );
+    assert.equal(
+      testTool.codeOf(() => setup.value('y')),
+      'leyyo.orm.attached',
+    );
   });
 });

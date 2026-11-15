@@ -1,6 +1,7 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, envSource, Field, Injectable, type DeveloperError } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   Column,
   Index,
@@ -74,104 +75,116 @@ afterEach(() => {
 });
 
 describe('[2.1] entity schema', () => {
-  it('[2.1.1] builds the columns of the fields with the limits of their validators', () => {
+  test('[2.1.1] builds the columns of the fields with the limits of their validators', () => {
     const { columns, tableName, name } = typeormSchemas.options(OrmTypeormNote);
-    expect(name).toBe('OrmTypeormNote');
-    expect(tableName).toBe('orm_typeorm_note');
-    expect(columns['id']).toMatchObject({ type: 'integer', primary: true, generated: 'increment' });
-    expect(columns['title']).toMatchObject({ type: 'varchar', length: 20 });
-    expect(columns['title']?.nullable).toBeUndefined();
-    expect(columns['status']).toMatchObject({ type: 'varchar', enum: ['draft', 'sent'] });
-    expect(columns['body']).toMatchObject({ type: 'text', nullable: true });
-    expect(columns['tags']).toMatchObject({ type: 'text', array: true });
-    expect(columns['address']).toMatchObject({ type: 'jsonb' });
-    expect(columns['views']).toMatchObject({ type: 'bigint', default: 0 });
-    expect(columns['createdAt']).toMatchObject({ type: 'timestamptz', createDate: true });
-    expect(columns['author']).toBeUndefined();
+    assert.equal(name, 'OrmTypeormNote');
+    assert.equal(tableName, 'orm_typeorm_note');
+    testMatch.like(columns['id'], { type: 'integer', primary: true, generated: 'increment' });
+    testMatch.like(columns['title'], { type: 'varchar', length: 20 });
+    assert.equal(columns['title']?.nullable, undefined);
+    testMatch.like(columns['status'], { type: 'varchar', enum: ['draft', 'sent'] });
+    testMatch.like(columns['body'], { type: 'text', nullable: true });
+    testMatch.like(columns['tags'], { type: 'text', array: true });
+    testMatch.like(columns['address'], { type: 'jsonb' });
+    testMatch.like(columns['views'], { type: 'bigint', default: 0 });
+    testMatch.like(columns['createdAt'], { type: 'timestamptz', createDate: true });
+    assert.equal(columns['author'], undefined);
   });
 
-  it('[2.1.2] builds the relations and the indexes', () => {
+  test('[2.1.2] builds the relations and the indexes', () => {
     const note = typeormSchemas.options(OrmTypeormNote);
     const noteRelations: Readonly<Record<string, unknown>> = note.relations ?? {};
-    expect(noteRelations['author']).toMatchObject({
+    testMatch.like(noteRelations['author'], {
       type: 'many-to-one',
       target: 'OrmTypeormAuthor',
       inverseSide: 'notes',
       onDelete: 'CASCADE',
       joinColumn: true,
     });
-    expect(note.indices).toEqual([{ columns: ['status', 'score'] }]);
+    testMatch.same(note.indices, [{ columns: ['status', 'score'] }]);
     const author = typeormSchemas.options(OrmTypeormAuthor);
     const authorRelations: Readonly<Record<string, unknown>> = author.relations ?? {};
-    expect(authorRelations['notes']).toMatchObject({
+    testMatch.like(authorRelations['notes'], {
       type: 'one-to-many',
       inverseSide: 'author',
     });
-    expect(author.indices).toEqual([{ columns: ['name'], unique: true }]);
+    testMatch.same(author.indices, [{ columns: ['name'], unique: true }]);
   });
 
-  it('[2.1.3] refuses a class without @TypeormEntity or without a primary key', () => {
-    expect(testTool.codeOf(() => typeormSchemas.options(Plain))).toBe(
+  test('[2.1.3] refuses a class without @TypeormEntity or without a primary key', () => {
+    assert.equal(
+      testTool.codeOf(() => typeormSchemas.options(Plain)),
       'leyyo.orm.typeorm.not-an-entity',
     );
-    expect(testTool.codeOf(() => typeormSchemas.options(NoKey))).toBe(
+    assert.equal(
+      testTool.codeOf(() => typeormSchemas.options(NoKey)),
       'leyyo.orm.typeorm.no-primary-key',
     );
   });
 });
 
 describe('[2.2] setup', () => {
-  it('[2.2.1] attaches an instance with its entities, main by default', () => {
+  test('[2.2.1] attaches an instance with its entities, main by default', () => {
     const main = OrmTypeorm.create()
       .configure('postgres', OPTIONS)
       .entities(OrmTypeormNote, OrmTypeormAuthor)
       .attach();
-    expect(main.name).toBe('main');
-    expect(typeorms.get()).toBe(main);
-    expect(testTool.codeOf(() => main.native)).toBe('leyyo.orm.not-resolved');
+    assert.equal(main.name, 'main');
+    assert.equal(typeorms.get(), main);
+    assert.equal(
+      testTool.codeOf(() => main.native),
+      'leyyo.orm.not-resolved',
+    );
   });
 
-  it('[2.2.2] needs .configure(...) and entities, each once, and a known type', () => {
-    expect(
+  test('[2.2.2] needs .configure(...) and entities, each once, and a known type', () => {
+    testMatch.like(
       (
         testTool.errorOf(() =>
           OrmTypeorm.create().entities(OrmTypeormNote).attach(),
         ) as DeveloperError
       ).params,
-    ).toMatchObject({
-      method: 'configure',
-    });
+      {
+        method: 'configure',
+      },
+    );
     typeorms.$testReset();
-    expect(testTool.codeOf(() => OrmTypeorm.create('empty').entities())).toBe(
+    assert.equal(
+      testTool.codeOf(() => OrmTypeorm.create('empty').entities()),
       'leyyo.orm.typeorm.no-entities',
     );
-    expect(
+    assert.equal(
       testTool.codeOf(() =>
         OrmTypeorm.create('spanner').configure('spanner' as 'postgres', OPTIONS),
       ),
-    ).toBe('leyyo.orm.typeorm.unknown-type');
+      'leyyo.orm.typeorm.unknown-type',
+    );
   });
 
-  it('[2.2.3] an entity class is checked at attach', () => {
-    expect(
+  test('[2.2.3] an entity class is checked at attach', () => {
+    assert.equal(
       testTool.codeOf(() =>
         OrmTypeorm.create().configure('postgres', OPTIONS).entities(NoKey).attach(),
       ),
-    ).toBe('leyyo.orm.typeorm.no-primary-key');
+      'leyyo.orm.typeorm.no-primary-key',
+    );
   });
 
-  it('[2.2.4] @InjectTypeorm reads the pool on every access', () => {
+  test('[2.2.4] @InjectTypeorm reads the pool on every access', () => {
     @Injectable()
     class Notes {
       @InjectTypeorm('notes') accessor db!: OrmTypeorm;
     }
     const notes = new Notes();
-    expect(testTool.codeOf(() => notes.db)).toBe('leyyo.orm.not-found');
+    assert.equal(
+      testTool.codeOf(() => notes.db),
+      'leyyo.orm.not-found',
+    );
     const item = OrmTypeorm.create('notes')
       .configure('postgres', OPTIONS)
       .entities(OrmTypeormNote, OrmTypeormAuthor)
       .attach();
-    expect(notes.db).toBe(item);
+    assert.equal(notes.db, item);
   });
 });
 
@@ -187,7 +200,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     options = config.get(SqlPostgresConfig);
   });
 
-  it('[2.3.1] opens a data source, writes and reads entities with relations, and closes', async () => {
+  test('[2.3.1] opens a data source, writes and reads entities with relations, and closes', async () => {
     const item = OrmTypeorm.create()
       .configure('postgres', options)
       .entities(OrmTypeormNote, OrmTypeormAuthor)
@@ -213,24 +226,27 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
         }),
       );
       const found = await notes.findOne({ where: { id: saved.id }, relations: { author: true } });
-      expect(found).toBeInstanceOf(OrmTypeormNote);
-      expect(found).toMatchObject({
+      assert.ok(found instanceof OrmTypeormNote);
+      testMatch.like(found, {
         title: 'typeorm',
         tags: ['x', 'y'],
         address: { city: 'Izmir' },
         views: 7n,
         author: { name: author.name },
       });
-      expect(found?.createdAt).toBeInstanceOf(Date);
+      assert.ok(found.createdAt instanceof Date);
       await authors.delete({ id: author.id });
-      expect(await notes.findOneBy({ id: saved.id })).toBeNull();
+      assert.equal(await notes.findOneBy({ id: saved.id }), null);
     } finally {
       await host.close();
     }
-    expect(testTool.codeOf(() => item.native)).toBe('leyyo.orm.not-resolved');
+    assert.equal(
+      testTool.codeOf(() => item.native),
+      'leyyo.orm.not-resolved',
+    );
   });
 
-  it('[2.3.2] keeps the search index of an entity current and answers pairs from it', async () => {
+  test('[2.3.2] keeps the search index of an entity current and answers pairs from it', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmTypeorm.create()
@@ -247,27 +263,34 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
       const first = await memos.save(memos.create({ title: 'Buy apples', level: 'low' }));
       const second = await memos.save(memos.create({ title: 'Fix the car', level: 'high' }));
       const found = await item.pairs(OrmTypeormMemo, { query: 'apples' });
-      expect(found.items).toEqual([{ id: String(first.id), name: 'Buy apples' }]);
+      testMatch.same(found.items, [{ id: String(first.id), name: 'Buy apples' }]);
       const high = await item.search(OrmTypeormMemo, {
         where: [{ name: 'level', op: 'eq', values: ['high'] }],
       });
-      expect(high.items.map((m) => m.title)).toEqual(['Fix the car']);
+      testMatch.same(
+        high.items.map((m) => m.title),
+        ['Fix the car'],
+      );
       second.title = 'Fix the bike';
       await memos.save(second);
-      expect((await item.pairs(OrmTypeormMemo, { query: 'bike' })).items.map((p) => p.id)).toEqual([
-        String(second.id),
-      ]);
+      testMatch.same(
+        (await item.pairs(OrmTypeormMemo, { query: 'bike' })).items.map((p) => p.id),
+        [String(second.id)],
+      );
       await memos.remove(second);
-      expect((await item.pairs(OrmTypeormMemo, { query: 'bike' })).items).toEqual([]);
-      expect((await item.pairs(OrmTypeormMemo)).items.map((p) => p.name)).toEqual(['Buy apples']);
-      expect(await item.reindex(OrmTypeormMemo)).toBe(1);
+      testMatch.same((await item.pairs(OrmTypeormMemo, { query: 'bike' })).items, []);
+      testMatch.same(
+        (await item.pairs(OrmTypeormMemo)).items.map((p) => p.name),
+        ['Buy apples'],
+      );
+      assert.equal(await item.reindex(OrmTypeormMemo), 1);
       await memos.clear();
     } finally {
       await host.close();
     }
   });
 
-  it('[2.3.3] measures the queries by their first keyword, failed ones too', async () => {
+  test('[2.3.3] measures the queries by their first keyword, failed ones too', async () => {
     const { factory, counted } = metricsRecorder();
     ormTypeormMetrics.attach(factory);
     const item = OrmTypeorm.create()
@@ -278,19 +301,20 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     await host.resolve();
     try {
       await item.native.query('SELECT 1');
-      await expect(item.native.query('SELECT * FROM no_such_table')).rejects.toBeDefined();
+      await assert.rejects(item.native.query('SELECT * FROM no_such_table'));
     } finally {
       await host.close();
     }
-    expect(counted).toEqual(
-      expect.arrayContaining([
+    testMatch.same(
+      counted,
+      testMatch.someOf([
         'typeorm_queries_total connection=main,statement=select,result=ok',
         'typeorm_queries_total connection=main,statement=select,result=error',
       ]),
     );
   });
 
-  it('[2.3.4] the index follows a commit, never a rollback, and its failure never fails the write', async () => {
+  test('[2.3.4] the index follows a commit, never a rollback, and its failure never fails the write', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmTypeorm.create()
@@ -304,22 +328,23 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     const memos = item.repository(OrmTypeormMemo);
     try {
       await memos.clear();
-      await expect(
+      await assert.rejects(
         item.native.transaction(async (manager) => {
           await manager.save(
             manager.create(OrmTypeormMemo, { title: 'Rolled back', level: 'low' }),
           );
           throw new Error('roll back');
         }),
-      ).rejects.toThrow('roll back');
-      expect((await item.pairs(OrmTypeormMemo, { query: 'rolled' })).pagination.total).toBe(0);
+        { message: /roll back/ },
+      );
+      assert.equal((await item.pairs(OrmTypeormMemo, { query: 'rolled' })).pagination.total, 0);
       await item.native.transaction(async (manager) => {
         await manager.save(manager.create(OrmTypeormMemo, { title: 'Committed', level: 'low' }));
       });
-      expect((await item.pairs(OrmTypeormMemo, { query: 'committed' })).items).toHaveLength(1);
+      assert.equal((await item.pairs(OrmTypeormMemo, { query: 'committed' })).items.length, 1);
       vi.spyOn(engine, 'upsert').mockRejectedValue(new Error('engine down'));
       const saved = await memos.save(memos.create({ title: 'While down', level: 'low' }));
-      expect(await memos.findOneBy({ id: saved.id })).not.toBeNull();
+      assert.notEqual(await memos.findOneBy({ id: saved.id }), null);
     } finally {
       vi.restoreAllMocks();
       await memos.clear();

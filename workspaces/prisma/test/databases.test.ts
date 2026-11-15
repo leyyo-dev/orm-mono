@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import type { DeveloperError } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { vitestKit } from '@leyyo/test/vitest';
 import { OrmPrisma, OrmPrismaHost, prismas } from '@leyyo/orm-prisma';
 import { SearchMemory, searches } from '@leyyo/search';
@@ -33,8 +33,11 @@ async function roundTrip(item: OrmPrisma, create: string, drop: string): Promise
   await client.$executeRawUnsafe(drop);
   await client.$executeRawUnsafe(create);
   const note = await client.ormPrismaNote.create({ data: { title: 'Pick up milk' } });
-  expect((await client.ormPrismaNote.findMany()).map((n) => n.title)).toEqual(['Pick up milk']);
-  expect((await item.pairs('ormPrismaNote', { query: 'milk' })).items).toEqual([
+  testMatch.same(
+    (await client.ormPrismaNote.findMany()).map((n) => n.title),
+    ['Pick up milk'],
+  );
+  testMatch.same((await item.pairs('ormPrismaNote', { query: 'milk' })).items, [
     { id: String(note.id), name: 'Pick up milk' },
   ]);
   await item.ping();
@@ -63,13 +66,11 @@ async function start(
 }
 
 describe('[3.1] SQLite', () => {
-  it('[3.1.1] opens a database of its own through better-sqlite3 and has no leyyo connection', async () => {
+  test('[3.1.1] opens a database of its own through better-sqlite3 and has no leyyo connection', async () => {
     const folder = vitestKit.tempFolder({});
     const { item, host } = await start('sqlite', { file: folder.pathOf('notes.db') }, SqliteClient);
-    expect(item.isOwned).toBe(true);
-    expect(() => item.database).toThrow(
-      expect.objectContaining({ code: 'leyyo.orm.prisma.own-pool' }) as DeveloperError,
-    );
+    assert.equal(item.isOwned, true);
+    assert.throws(() => item.database, testMatch.error({ code: 'leyyo.orm.prisma.own-pool' }));
     await roundTrip(
       item,
       'CREATE TABLE orm_prisma_note (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL)',
@@ -80,9 +81,9 @@ describe('[3.1] SQLite', () => {
 });
 
 describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.2] MySQL server', () => {
-  it('[3.2.1] opens a pool of its own through mariadb from the driver settings', async () => {
+  test('[3.2.1] opens a pool of its own through mariadb from the driver settings', async () => {
     const { item, host } = await start('mysql', serverOf('SQL_MYSQL'), MysqlClient);
-    expect(item.isOwned).toBe(true);
+    assert.equal(item.isOwned, true);
     await roundTrip(
       item,
       'CREATE TABLE orm_prisma_note (id INT AUTO_INCREMENT PRIMARY KEY, title TEXT NOT NULL)',
@@ -93,9 +94,9 @@ describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.2] MySQL 
 });
 
 describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.3] SQL Server', () => {
-  it('[3.3.1] opens a pool of its own through mssql from the driver settings', async () => {
+  test('[3.3.1] opens a pool of its own through mssql from the driver settings', async () => {
     const { item, host } = await start('mssql', serverOf('SQL_MSSQL'), MssqlClient);
-    expect(item.isOwned).toBe(true);
+    assert.equal(item.isOwned, true);
     await roundTrip(
       item,
       'CREATE TABLE orm_prisma_note (id INT IDENTITY(1,1) PRIMARY KEY, title NVARCHAR(400) NOT NULL)',
@@ -106,7 +107,7 @@ describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.3] SQL Se
 });
 
 describe('[3.4] database errors', () => {
-  it('[3.4.1] a taken key is the duplicate class of @leyyo/sql, not P2002 of Prisma', async () => {
+  test('[3.4.1] a taken key is the duplicate class of @leyyo/sql, not P2002 of Prisma', async () => {
     const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
     const folder = vitestKit.tempFolder({});
     const { item, host } = await start('sqlite', { file: folder.pathOf('keys.db') }, SqliteClient);
@@ -119,9 +120,8 @@ describe('[3.4] database errors', () => {
         'CREATE UNIQUE INDEX ix_orm_prisma_note ON orm_prisma_note (title)',
       );
       await client.ormPrismaNote.create({ data: { title: 'once' } });
-      await expect(client.ormPrismaNote.create({ data: { title: 'once' } })).rejects.toBeInstanceOf(
-        duplicate,
-      );
+      assert.ok(duplicate !== undefined);
+      await assert.rejects(client.ormPrismaNote.create({ data: { title: 'once' } }), duplicate);
     } finally {
       await host.close();
     }

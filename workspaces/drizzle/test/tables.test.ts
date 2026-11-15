@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { Field } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { vitestKit } from '@leyyo/test/vitest';
 import {
   drizzle,
@@ -81,15 +82,18 @@ async function roundTrip(type: OrmDrizzleType, options: object): Promise<void> {
       note: null,
     });
     const [task] = await db.select().from(tasks);
-    expect(task).toMatchObject({
+    testMatch.like(task, {
       title: 'Built from @Field',
       state: 'open',
       isPinned: true,
       tags: ['a'],
       note: null,
     });
-    expect((task?.['dueAt'] as Date).getTime()).toBe(dueAt.getTime());
-    expect((await item.pairs('tasks')).items.map((p) => p.name)).toEqual(['Built from @Field']);
+    assert.equal((task?.['dueAt'] as Date).getTime(), dueAt.getTime());
+    testMatch.same(
+      (await item.pairs('tasks')).items.map((p) => p.name),
+      ['Built from @Field'],
+    );
     await exec('DROP TABLE orm_drizzle_task');
   } finally {
     await host.close();
@@ -97,22 +101,25 @@ async function roundTrip(type: OrmDrizzleType, options: object): Promise<void> {
 }
 
 describe('[3.1] tables from @Field', () => {
-  it('[3.1.1] are built for each type, once per type', () => {
-    expect(drizzleTables.of(OrmDrizzleTask, 'mysql')).toBe(
+  test('[3.1.1] are built for each type, once per type', () => {
+    assert.equal(
+      drizzleTables.of(OrmDrizzleTask, 'mysql'),
       drizzleTables.of(OrmDrizzleTask, 'mysql'),
     );
-    expect(drizzleTables.of(OrmDrizzleTask, 'mysql')).not.toBe(drizzleTables.of(OrmDrizzleTask));
-    expect(testTool.codeOf(() => drizzleTables.of(Plain))).toBe('leyyo.orm.drizzle.not-a-table');
+    assert.notEqual(drizzleTables.of(OrmDrizzleTask, 'mysql'), drizzleTables.of(OrmDrizzleTask));
+    assert.equal(
+      testTool.codeOf(() => drizzleTables.of(Plain)),
+      'leyyo.orm.drizzle.not-a-table',
+    );
   });
 
-  it('[3.1.2] run on SQLite through the proxy over the leyyo driver, shared', async () => {
-    expect.hasAssertions();
+  test('[3.1.2] run on SQLite through the proxy over the leyyo driver, shared', async () => {
     const file = vitestKit.tempFolder({}).pathOf('tasks.db');
     const database = SqlSqlite.create().configure({ file }).attach();
     await database.connect();
     try {
       await roundTrip('sqlite', { file });
-      await expect(database.ping()).resolves.toBeUndefined();
+      await assert.doesNotReject(database.ping());
     } finally {
       await database.close();
     }
@@ -122,16 +129,14 @@ describe('[3.1] tables from @Field', () => {
 describe.skipIf(testTool.envOf('SQL_POSTGRES')['host'] === undefined)(
   '[3.2] PostgreSQL server',
   () => {
-    it('[3.2.1] runs a table built from @Field', async () => {
-      expect.hasAssertions();
+    test('[3.2.1] runs a table built from @Field', async () => {
       await roundTrip('postgres', serverOf('SQL_POSTGRES'));
     });
   },
 );
 
 describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.3] MySQL server', () => {
-  it('[3.3.1] runs a table built from @Field on the leyyo driver pool', async () => {
-    expect.hasAssertions();
+  test('[3.3.1] runs a table built from @Field on the leyyo driver pool', async () => {
     await roundTrip('mysql', serverOf('SQL_MYSQL'));
   });
 });

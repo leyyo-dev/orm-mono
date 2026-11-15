@@ -34,6 +34,10 @@ text with the prefix `leyyo.orm` (`leyyo.orm.TypeormEntity`); no package has a `
 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
   (`[1.1.2] ...`).
+- `describe`/`test` are imported from `vitest` (never `it`); assertions use `node:assert`
+  (`import { strict as assert } from 'node:assert'`), and `testMatch` of `@leyyo/core/testing`
+  where it has no form (`same`, `like`, `error`, `anyOf`, `text`, `someOf`). Never Vitest's
+  `expect`; ESLint asks for `test` and for an assertion in every test.
 - Helpers the workspaces' tests share (`metricsRecorder`, `serverOf`) are in the root's
   `test/support.ts`. The common ones come from the registry: `testTool` of `@leyyo/core/testing`
   (`codeOf`, `errorOf`, `envOf` for the server keys), `guardSuite` of `@leyyo/test/vitest` for

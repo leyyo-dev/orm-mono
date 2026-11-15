@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import {
   OrmTypeorm,
   OrmTypeormHost,
@@ -44,7 +46,7 @@ async function resolve(type: 'mysql' | 'oracle', options: object, native: object
     .entities(OrmTypeormOptionNote)
     .native(native)
     .attach();
-  await expect(new OrmTypeormHost().resolve()).rejects.toThrow();
+  await assert.rejects(new OrmTypeormHost().resolve());
 }
 
 /** mysql2 (callback API) that records its pool options and the statements of new connections. */
@@ -74,29 +76,29 @@ function fakeMysql() {
 }
 
 describe('[4.1] options of the leyyo driver that reach the database library', () => {
-  it('[4.1.1] MySQL: ssl turns TLS on, the statement timeout limits every new session', async () => {
+  test('[4.1.1] MySQL: ssl turns TLS on, the statement timeout limits every new session', async () => {
     const { driver, record } = fakeMysql();
     await resolve('mysql', { ssl: true, statementTimeoutMs: 1500 }, { driver });
-    expect(record.pools[0]?.['ssl']).toEqual({});
-    expect(record.statements).toEqual(['SET SESSION max_execution_time = 1500']);
+    testMatch.same(record.pools[0]?.['ssl'], {});
+    testMatch.same(record.statements, ['SET SESSION max_execution_time = 1500']);
   });
 
-  it('[4.1.2] MySQL: the TLS details of .native({ ssl }) stay; without the options nothing is added', async () => {
+  test('[4.1.2] MySQL: the TLS details of .native({ ssl }) stay; without the options nothing is added', async () => {
     const tls = { ca: 'CA', rejectUnauthorized: true };
     const first = fakeMysql();
     await resolve('mysql', { ssl: true }, { driver: first.driver, ssl: tls });
-    expect(first.record.pools[0]?.['ssl']).toEqual(tls);
-    expect(first.record.statements).toEqual([]);
+    testMatch.same(first.record.pools[0]?.['ssl'], tls);
+    testMatch.same(first.record.statements, []);
     typeorms.$testReset();
     const second = fakeMysql();
     await resolve('mysql', { ssl: false }, { driver: second.driver, ssl: tls });
-    expect(second.record.pools[0]?.['ssl']).toBeUndefined();
+    assert.equal(second.record.pools[0]?.['ssl'], undefined);
   });
 
-  it('[4.1.3] Oracle: ssl connects over tcps, the statement timeout is the call timeout of a session', async () => {
+  test('[4.1.3] Oracle: ssl connects over tcps, the statement timeout is the call timeout of a session', async () => {
     await resolve('oracle', { ssl: true, statementTimeoutMs: 2500 });
     const options = seen.oracle[0] ?? {};
-    expect(options['connectString']).toBe('tcps://db.test:4406/shop');
+    assert.equal(options['connectString'], 'tcps://db.test:4406/shop');
     const session = { callTimeout: 0 };
     const done = vi.fn();
     (options['sessionCallback'] as (c: object, tag: string, done: () => void) => void)(
@@ -104,15 +106,15 @@ describe('[4.1] options of the leyyo driver that reach the database library', ()
       '',
       done,
     );
-    expect(session.callTimeout).toBe(2500);
-    expect(done).toHaveBeenCalledOnce();
+    assert.equal(session.callTimeout, 2500);
+    assert.equal(done.mock.calls.length, 1);
   });
 
-  it('[4.1.4] Oracle: without ssl the service name is used over TCP', async () => {
+  test('[4.1.4] Oracle: without ssl the service name is used over TCP', async () => {
     await resolve('oracle', {});
     const options = seen.oracle[0] ?? {};
-    expect(String(options['connectString'])).toContain('(PROTOCOL=TCP)');
-    expect(String(options['connectString'])).toContain('(SERVICE_NAME=shop)');
-    expect(options['sessionCallback']).toBeUndefined();
+    assert.ok(String(options['connectString']).includes('(PROTOCOL=TCP)'));
+    assert.ok(String(options['connectString']).includes('(SERVICE_NAME=shop)'));
+    assert.equal(options['sessionCallback'], undefined);
   });
 });

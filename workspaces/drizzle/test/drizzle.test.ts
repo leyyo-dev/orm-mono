@@ -1,6 +1,7 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, envSource, Injectable, type DeveloperError } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   drizzle,
   drizzles,
@@ -36,38 +37,46 @@ afterEach(() => {
 });
 
 describe('[2.1] setup', () => {
-  it('[2.1.1] needs .configure(...) and .schema(...), and is read through the pool', () => {
-    expect(
+  test('[2.1.1] needs .configure(...) and .schema(...), and is read through the pool', () => {
+    testMatch.like(
       (testTool.errorOf(() => OrmDrizzle.create().schema(schema).attach()) as DeveloperError)
         .params,
-    ).toMatchObject({
-      method: 'configure',
-    });
+      {
+        method: 'configure',
+      },
+    );
     drizzles.$testReset();
-    expect(
+    testMatch.like(
       (
         testTool.errorOf(() =>
           OrmDrizzle.create().configure('postgres', OPTIONS).attach(),
         ) as DeveloperError
       ).params,
-    ).toMatchObject({
-      method: 'schema',
-    });
+      {
+        method: 'schema',
+      },
+    );
     drizzles.$testReset();
     const item = OrmDrizzle.create().configure('postgres', OPTIONS).schema(schema).attach();
-    expect(drizzles.get()).toBe(item);
-    expect(testTool.codeOf(() => item.native)).toBe('leyyo.orm.not-resolved');
+    assert.equal(drizzles.get(), item);
+    assert.equal(
+      testTool.codeOf(() => item.native),
+      'leyyo.orm.not-resolved',
+    );
   });
 
-  it('[2.1.2] @InjectDrizzle reads the pool on every access', () => {
+  test('[2.1.2] @InjectDrizzle reads the pool on every access', () => {
     @Injectable()
     class Notes {
       @InjectDrizzle('notes') accessor db!: OrmDrizzle<typeof schema>;
     }
     const injected = new Notes();
-    expect(testTool.codeOf(() => injected.db)).toBe('leyyo.orm.not-found');
+    assert.equal(
+      testTool.codeOf(() => injected.db),
+      'leyyo.orm.not-found',
+    );
     const item = OrmDrizzle.create('notes').configure('postgres', OPTIONS).schema(schema).attach();
-    expect(injected.db).toBe(item);
+    assert.equal(injected.db, item);
   });
 });
 
@@ -83,7 +92,7 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
     options = config.get(SqlPostgresConfig);
   });
 
-  it('[2.2.1] shares an attached pool, queries with the schema and indexes what it is told', async () => {
+  test('[2.2.1] shares an attached pool, queries with the schema and indexes what it is told', async () => {
     const database = SqlPostgres.create().configure(options).attach();
     await database.connect();
     const engine = SearchMemory.create().configure({}).attach();
@@ -104,8 +113,8 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
         .attach();
       const host = new OrmDrizzleHost();
       await host.resolve();
-      expect(item.isOwned).toBe(false);
-      expect(item.database).toBe(database);
+      assert.equal(item.isOwned, false);
+      assert.equal(item.database, database);
       const db = item.native;
       await db.execute(
         'CREATE TABLE IF NOT EXISTS orm_drizzle_note (id SERIAL PRIMARY KEY, title TEXT NOT NULL, body TEXT, stars INTEGER NOT NULL DEFAULT 0)',
@@ -117,37 +126,38 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
         .returning();
       await item.written('notes', made);
       const [apples, car] = made;
-      expect((await item.pairs('notes', { query: 'apples' })).items).toEqual([
+      testMatch.same((await item.pairs('notes', { query: 'apples' })).items, [
         { id: String(apples?.id), name: 'Buy apples' },
       ]);
-      expect((await item.search('notes', { query: 'green' })).items.map((n) => n['id'])).toEqual([
-        apples?.id,
-      ]);
-      expect((await item.pairs('notes', { query: 'green' })).items).toEqual([]);
+      testMatch.same(
+        (await item.search('notes', { query: 'green' })).items.map((n) => n['id']),
+        [apples?.id],
+      );
+      testMatch.same((await item.pairs('notes', { query: 'green' })).items, []);
       const read = await db.query.notes.findFirst({ where: drizzle.eq(notes.id, car?.id ?? 0) });
-      expect(read?.title).toBe('Fix the car');
+      assert.equal(read?.title, 'Fix the car');
       await db.delete(notes).where(drizzle.eq(notes.id, car?.id ?? 0));
       await item.removed('notes', [car?.id ?? 0]);
-      expect((await item.pairs('notes')).pagination.total).toBe(1);
-      expect(await item.reindex('notes')).toBe(1);
+      assert.equal((await item.pairs('notes')).pagination.total, 1);
+      assert.equal(await item.reindex('notes'), 1);
       await db.delete(notes);
       await host.close();
-      await expect(database.ping()).resolves.toBeUndefined();
+      await assert.doesNotReject(database.ping());
     } finally {
       await database.close();
     }
   });
 
-  it('[2.2.2] opens a connection of its own and closes it', async () => {
+  test('[2.2.2] opens a connection of its own and closes it', async () => {
     const item = OrmDrizzle.create().configure('postgres', options).schema(schema).attach();
     const host = new OrmDrizzleHost();
     await host.resolve();
-    expect(item.isOwned).toBe(true);
+    assert.equal(item.isOwned, true);
     const result = await item.native.execute('SELECT 1 AS one');
-    expect(result.rows).toEqual([{ one: 1 }]);
+    testMatch.same(result.rows, [{ one: 1 }]);
     const database = item.database;
     await host.close();
-    await expect(database.ping()).rejects.toBeDefined();
+    await assert.rejects(database.ping());
   });
 });
 
@@ -175,7 +185,7 @@ async function memoDatabase(): Promise<OrmDrizzle<{ memos: typeof memos }, 'sqli
 }
 
 describe('[2.3] SQLite', () => {
-  it('[2.3.1] a rolled-back transaction never takes another write of the connection with it', async () => {
+  test('[2.3.1] a rolled-back transaction never takes another write of the connection with it', async () => {
     const item = await memoDatabase();
     const db = item.native;
     try {
@@ -193,16 +203,19 @@ describe('[2.3] SQLite', () => {
       const other = db.insert(memos).values({ id: 2, title: 'other' }).run();
       await tick();
       open();
-      await expect(done).rejects.toThrow('roll back');
+      await assert.rejects(done, { message: /roll back/ });
       await other;
       const rows = await db.select().from(memos);
-      expect(rows.map((r) => r.id)).toEqual([2]);
+      testMatch.same(
+        rows.map((r) => r.id),
+        [2],
+      );
     } finally {
       await item.close();
     }
   });
 
-  it('[2.3.2] two concurrent transactions both commit, one after the other', async () => {
+  test('[2.3.2] two concurrent transactions both commit, one after the other', async () => {
     const item = await memoDatabase();
     const db = item.native;
     try {
@@ -217,7 +230,7 @@ describe('[2.3] SQLite', () => {
         });
       await Promise.all([write(1), write(2)]);
       const rows = await db.select().from(memos).orderBy(memos.id);
-      expect(rows).toEqual([
+      testMatch.same(rows, [
         { id: 1, title: 'u1' },
         { id: 2, title: 'u2' },
       ]);
@@ -226,33 +239,34 @@ describe('[2.3] SQLite', () => {
     }
   });
 
-  it('[2.3.3] the statements of the work and a nested transaction run on the held connection', async () => {
+  test('[2.3.3] the statements of the work and a nested transaction run on the held connection', async () => {
     const item = await memoDatabase();
     const db = item.native;
     try {
       await db.transaction(async (tx) => {
         await tx.insert(memos).values({ id: 1, title: 'outer' });
-        await expect(
+        await assert.rejects(
           tx.transaction(async (inner) => {
             await inner.insert(memos).values({ id: 2, title: 'inner' });
             throw new Error('roll back the savepoint');
           }),
-        ).rejects.toThrow('roll back the savepoint');
-        expect(await tx.select().from(memos)).toEqual([{ id: 1, title: 'outer' }]);
+          { message: /roll back the savepoint/ },
+        );
+        testMatch.same(await tx.select().from(memos), [{ id: 1, title: 'outer' }]);
       });
-      expect(await db.select().from(memos)).toEqual([{ id: 1, title: 'outer' }]);
+      testMatch.same(await db.select().from(memos), [{ id: 1, title: 'outer' }]);
     } finally {
       await item.close();
     }
   });
 
-  it('[2.3.4] shares the driver queue of an attached connection when the driver has one', async () => {
+  test('[2.3.4] shares the driver queue of an attached connection when the driver has one', async () => {
     const database = SqlSqlite.create().configure({ file: ':memory:' }).attach();
     await database.connect();
     try {
       const item = await memoDatabase();
-      expect(item.isOwned).toBe(false);
-      expect(await item.native.select().from(memos)).toEqual([]);
+      assert.equal(item.isOwned, false);
+      testMatch.same(await item.native.select().from(memos), []);
     } finally {
       await database.close();
     }
@@ -260,7 +274,7 @@ describe('[2.3] SQLite', () => {
 });
 
 describe('[2.4] database errors', () => {
-  it('[2.4.1] a taken key maps to the duplicate class of @leyyo/sql, not DrizzleQueryError', async () => {
+  test('[2.4.1] a taken key maps to the duplicate class of @leyyo/sql, not DrizzleQueryError', async () => {
     const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
     const item = await memoDatabase();
     try {
@@ -270,7 +284,11 @@ describe('[2.4] database errors', () => {
         .values({ id: 1, title: 'again' })
         .run()
         .catch((e: unknown) => e);
-      expect(item.mapError(error)).toBeInstanceOf(duplicate);
+      // The classes of the mapper are typed by their `from` only; they are classes all the same.
+      assert.ok(
+        item.mapError(error) instanceof
+          (duplicate as unknown as abstract new (...args: never[]) => object),
+      );
     } finally {
       await item.close();
     }

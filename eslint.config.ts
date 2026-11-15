@@ -126,8 +126,22 @@ export default defineConfig(
     // Every describe/it/test title starts with its id, e.g. `[1.4]` or `[1.4.2]`.
     files: ['**/test/**/*.ts'],
     rules: {
-      // The second argument is the message shown on failure.
-      'vitest/valid-expect': ['error', { maxArgs: 2 }],
+      // Tests assert with node:assert and testMatch of @leyyo/core/testing (the leyyo `tst` rule).
+      'vitest/expect-expect': [
+        'error',
+        {
+          assertFunctionNames: [
+            'assert',
+            'assert.*',
+            'testMatch.*',
+            'testKit.assert*',
+            'expectTypeOf',
+            // roundTrip of the ORM tests asserts what a database wrote and read.
+            'roundTrip',
+          ],
+        },
+      ],
+      'vitest/consistent-test-it': ['error', { fn: 'test', withinDescribe: 'test' }],
       'vitest/valid-title': [
         'error',
         {

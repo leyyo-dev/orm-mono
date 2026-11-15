@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { testResets } from '@leyyo/core';
 import '@leyyo/orm-mikroorm';
 import { guardSuite } from '@leyyo/test/vitest';
@@ -6,7 +7,7 @@ import { guardSuite } from '@leyyo/test/vitest';
 guardSuite(1, '@leyyo/orm-mikroorm', () => import('@leyyo/orm-mikroorm'));
 
 describe('[1.2] test resets', () => {
-  it('[1.2.1] the metrics register their reset under the name of this package', () => {
-    expect(testResets.names).toContain('leyyo.orm-mikroorm.metrics');
+  test('[1.2.1] the metrics register their reset under the name of this package', () => {
+    assert.ok(testResets.names.includes('leyyo.orm-mikroorm.metrics'));
   });
 });

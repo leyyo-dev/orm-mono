@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { Field } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { InPair, OrmListing, ormSearchEngines, Search, SearchIndex } from '@leyyo/orm';
 import { SearchMemory, searches } from '@leyyo/search';
 
@@ -76,32 +77,41 @@ const memoryEngine = async (): Promise<SearchMemory> => {
 describe('[4.1] pairs', () => {
   const listing = new OrmListing(Note, rows);
 
-  it('[4.1.1] builds the pair of a row from its @InPair fields', () => {
-    expect(listing.pair(NOTES[1])).toEqual({
+  test('[4.1.1] builds the pair of a row from its @InPair fields', () => {
+    testMatch.same(listing.pair(NOTES[1]), {
       id: 'n2',
       name: 'Banana bread',
       color: 'sent',
       icon: 'cake',
     });
-    expect(new OrmListing(Plain, rows).pair(NOTES[0])).toEqual({ id: 'n1', name: 'n1' });
+    testMatch.same(new OrmListing(Plain, rows).pair(NOTES[0]), { id: 'n1', name: 'n1' });
   });
 
-  it('[4.1.2] pages the pairs without a query and corrects the page', async () => {
+  test('[4.1.2] pages the pairs without a query and corrects the page', async () => {
     const page = await listing.pairs({ offset: 1, limit: 500 });
-    expect(page.pagination).toEqual({ limit: 100, offset: 1, total: 3 });
-    expect(page.items.map((p) => p.id)).toEqual(['n2', 'n3']);
+    testMatch.same(page.pagination, { limit: 100, offset: 1, total: 3 });
+    testMatch.same(
+      page.items.map((p) => p.id),
+      ['n2', 'n3'],
+    );
   });
 
-  it('[4.1.3] gives the pairs of ids in their order', async () => {
-    expect((await listing.pairsOf(['n3', 'x', 'n1'])).map((p) => p.id)).toEqual(['n3', 'n1']);
+  test('[4.1.3] gives the pairs of ids in their order', async () => {
+    testMatch.same(
+      (await listing.pairsOf(['n3', 'x', 'n1'])).map((p) => p.id),
+      ['n3', 'n1'],
+    );
   });
 
-  it('[4.1.4] a query needs a search index', async () => {
-    await expect(listing.pairs({ query: 'pie' })).rejects.toMatchObject({
-      code: 'leyyo.orm.no-search',
-    });
+  test('[4.1.4] a query needs a search index', async () => {
+    await assert.rejects(
+      listing.pairs({ query: 'pie' }),
+      testMatch.error({
+        code: 'leyyo.orm.no-search',
+      }),
+    );
   });
-  it('[4.1.5] pairs from the database reach every row; only a search stops at its window', async () => {
+  test('[4.1.5] pairs from the database reach every row; only a search stops at its window', async () => {
     const asked: number[] = [];
     const many = new OrmListing(Note, {
       byIds: rows.byIds,
@@ -111,20 +121,20 @@ describe('[4.1] pairs', () => {
       },
     });
     const page = await many.pairs({ offset: 4000, limit: 10 });
-    expect(page.pagination).toEqual({ limit: 10, offset: 4000, total: 5000 });
-    expect(asked).toEqual([4000]);
+    testMatch.same(page.pagination, { limit: 10, offset: 4000, total: 5000 });
+    testMatch.same(asked, [4000]);
     const engine = await memoryEngine();
     await many.attachSearch(engine);
     const found = await many.pairs({ query: 'pie', offset: 4000, limit: 10 });
-    expect(found.pagination.offset).toBe(990);
+    assert.equal(found.pagination.offset, 990);
   });
 });
 
 describe('[4.2] search', () => {
-  it('[4.2.1] builds the specs and the documents of the @Search fields and the other texts', () => {
+  test('[4.2.1] builds the specs and the documents of the @Search fields and the other texts', () => {
     const listing = new OrmListing(Note, rows);
-    expect(listing.index).toBe('notes');
-    expect(listing.spec()).toEqual({
+    assert.equal(listing.index, 'notes');
+    testMatch.same(listing.spec(), {
       fields: {
         title: { type: 'text' },
         status: { type: 'keyword' },
@@ -134,9 +144,9 @@ describe('[4.2] search', () => {
         low: { type: 'text', isArray: true },
       },
     });
-    expect(listing.suggestSpec()).toEqual({ fields: { title: { type: 'text' } } });
-    expect(listing.suggestDocument(NOTES[1])).toEqual({ id: 'n2', title: 'Banana bread' });
-    expect(listing.document(NOTES[0])).toEqual({
+    testMatch.same(listing.suggestSpec(), { fields: { title: { type: 'text' } } });
+    testMatch.same(listing.suggestDocument(NOTES[1]), { id: 'n2', title: 'Banana bread' });
+    testMatch.same(listing.document(NOTES[0]), {
       id: 'n1',
       title: 'Apple pie',
       status: 'draft',
@@ -144,50 +154,68 @@ describe('[4.2] search', () => {
       tags: ['food'],
       at: '1970-01-01T00:00:00.000Z',
     });
-    expect(new OrmListing(Plain, rows).index).toBeUndefined();
+    assert.equal(new OrmListing(Plain, rows).index, undefined);
   });
 
-  it('[4.2.2] refuses a @Search field no search type holds', () => {
-    expect(testTool.codeOf(() => new OrmListing(Bad, rows))).toBe('leyyo.orm.search-type');
+  test('[4.2.2] refuses a @Search field no search type holds', () => {
+    assert.equal(
+      testTool.codeOf(() => new OrmListing(Bad, rows)),
+      'leyyo.orm.search-type',
+    );
   });
 
-  it('[4.2.3] indexes, searches, removes and reindexes in an engine', async () => {
+  test('[4.2.3] indexes, searches, removes and reindexes in an engine', async () => {
     await memoryEngine();
     const listing = new OrmListing(Note, rows);
     await listing.attachSearch(await ormSearchEngines.resolve('main'));
     await listing.indexRows(NOTES);
     const found = await listing.pairs({ query: 'bread' });
-    expect(found.items.map((p) => p.name)).toEqual(['Banana bread']);
-    expect(found.pagination.total).toBe(1);
+    testMatch.same(
+      found.items.map((p) => p.name),
+      ['Banana bread'],
+    );
+    assert.equal(found.pagination.total, 1);
     const sent = await listing.search({
       where: [{ name: 'status', op: 'eq', values: ['sent'] }],
       orderBy: [{ name: 'score', direction: 'desc' }],
     });
-    expect(sent.items.map((n) => n.id)).toEqual(['n2', 'n3']);
+    testMatch.same(
+      sent.items.map((n) => n.id),
+      ['n2', 'n3'],
+    );
     await listing.removeIds(['n2']);
-    expect((await listing.search({ query: 'bread' })).items).toEqual([]);
-    expect(await listing.reindex(2)).toBe(3);
-    expect((await listing.search({ query: 'bread' })).items.map((n) => n.id)).toEqual(['n2']);
+    testMatch.same((await listing.search({ query: 'bread' })).items, []);
+    assert.equal(await listing.reindex(2), 3);
+    testMatch.same(
+      (await listing.search({ query: 'bread' })).items.map((n) => n.id),
+      ['n2'],
+    );
   });
 
-  it('[4.2.4] an engine is used as it is, an unknown name fails', async () => {
+  test('[4.2.4] an engine is used as it is, an unknown name fails', async () => {
     const engine = await memoryEngine();
-    expect(await ormSearchEngines.resolve(engine)).toBe(engine);
-    await expect(ormSearchEngines.resolve('none')).rejects.toMatchObject({
-      code: 'leyyo.search.not-found',
-    });
+    assert.equal(await ormSearchEngines.resolve(engine), engine);
+    await assert.rejects(
+      ormSearchEngines.resolve('none'),
+      testMatch.error({
+        code: 'leyyo.search.not-found',
+      }),
+    );
   });
 
-  it('[4.2.5] the pair search looks at high and middle texts, a search at every text', async () => {
+  test('[4.2.5] the pair search looks at high and middle texts, a search at every text', async () => {
     await memoryEngine();
     const listing = new OrmListing(Note, rows);
     await listing.attachSearch(await ormSearchEngines.resolve('main'));
     await listing.indexRows(NOTES);
-    expect((await listing.search({ query: 'cake' })).items.map((n) => n.id)).toEqual(['n2']);
-    expect((await listing.pairs({ query: 'cake' })).items).toEqual([]);
+    testMatch.same(
+      (await listing.search({ query: 'cake' })).items.map((n) => n.id),
+      ['n2'],
+    );
+    testMatch.same((await listing.pairs({ query: 'cake' })).items, []);
   });
 
-  it('[4.2.6] takes a model described without a class', () => {
+  test('[4.2.6] takes a model described without a class', () => {
     const listing = new OrmListing(
       {
         name: 'OrderLine',
@@ -197,22 +225,23 @@ describe('[4.2] search', () => {
       },
       rows,
     );
-    expect(listing.index).toBe('order_line');
-    expect(listing.spec()).toEqual({
+    assert.equal(listing.index, 'order_line');
+    testMatch.same(listing.spec(), {
       fields: {
         title: { type: 'text' },
         tags: { type: 'keyword', isArray: true },
         low: { type: 'text', isArray: true },
       },
     });
-    expect(listing.pair(NOTES[0])).toEqual({ id: 'n1', name: 'Apple pie' });
-    expect(
+    testMatch.same(listing.pair(NOTES[0]), { id: 'n1', name: 'Apple pie' });
+    assert.throws(
       () =>
         new OrmListing(
           { name: 'Bad', search: { at: { level: 'high', type: 'date', isArray: true } } },
           rows,
         ),
-    ).toThrow(/only text, keyword and number/);
+      { message: /only text, keyword and number/ },
+    );
   });
 });
 
@@ -237,18 +266,19 @@ const asked = (): { ids: string[][]; rows: typeof rows } => {
 };
 
 describe('[4.3] ids of pairs', () => {
-  it('[4.3.1] ids a number key cannot hold never reach the rows', async () => {
+  test('[4.3.1] ids a number key cannot hold never reach the rows', async () => {
     const { ids, rows: counted } = asked();
     const listing = new OrmListing<object>(Counted, counted);
-    expect(
+    testMatch.same(
       await listing.pairsOf(['7', 'abc', '1.5', '', '1e3', '007', '-3', '9007199254740993']),
-    ).toEqual([]);
-    expect(ids).toEqual([['7', '-3']]);
-    expect(await listing.pairsOf(['x', 'NaN'])).toEqual([]);
-    expect(ids).toHaveLength(1);
+      [],
+    );
+    testMatch.same(ids, [['7', '-3']]);
+    testMatch.same(await listing.pairsOf(['x', 'NaN']), []);
+    assert.equal(ids.length, 1);
   });
 
-  it('[4.3.2] the id type of a description or of an adapter is checked the same way', async () => {
+  test('[4.3.2] the id type of a description or of an adapter is checked the same way', async () => {
     const check = async (
       idType: 'string' | 'bigint' | 'uuid' | 'object-id',
       given: string[],
@@ -256,7 +286,7 @@ describe('[4.3] ids of pairs', () => {
     ): Promise<void> => {
       const { ids, rows: some } = asked();
       await new OrmListing<object>({ name: 'Thing' }, some, 'id', idType).pairsOf(given);
-      expect(ids.flat(), idType).toEqual(expected);
+      testMatch.same(ids.flat(), expected, idType);
     };
     await check('string', ['a', 'b'], ['a', 'b']);
     await check('bigint', ['12345678901234567890', '1n', 'x'], ['12345678901234567890']);
@@ -270,14 +300,14 @@ describe('[4.3] ids of pairs', () => {
       ['65a1b2c3d4e5f6a7b8c9d0e1', '65a1b2c3', 'zza1b2c3d4e5f6a7b8c9d0e1'],
       ['65a1b2c3d4e5f6a7b8c9d0e1'],
     );
-    expect(OrmListing.idTypeOf(Counted, 'id')).toBe('number');
-    expect(OrmListing.idTypeOf(Note, 'id')).toBe('string');
+    assert.equal(OrmListing.idTypeOf(Counted, 'id'), 'number');
+    assert.equal(OrmListing.idTypeOf(Note, 'id'), 'string');
   });
 
-  it('[4.3.3] an id is handed to the key as its type takes it', () => {
-    expect(OrmListing.idValueOf('7', 'number')).toBe(7);
-    expect(OrmListing.idValueOf('9007199254740993', 'bigint')).toBe(9007199254740993n);
-    expect(OrmListing.idValueOf('a1', 'string')).toBe('a1');
-    expect(OrmListing.idValueOf('a1', undefined)).toBe('a1');
+  test('[4.3.3] an id is handed to the key as its type takes it', () => {
+    assert.equal(OrmListing.idValueOf('7', 'number'), 7);
+    assert.equal(OrmListing.idValueOf('9007199254740993', 'bigint'), 9007199254740993n);
+    assert.equal(OrmListing.idValueOf('a1', 'string'), 'a1');
+    assert.equal(OrmListing.idValueOf('a1', undefined), 'a1');
   });
 });

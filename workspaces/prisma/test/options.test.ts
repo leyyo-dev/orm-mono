@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { OrmPrisma, OrmPrismaHost, prismas } from '@leyyo/orm-prisma';
 
 // Prisma's MariaDB adapter, recording the configs it was made with.
@@ -34,20 +36,20 @@ async function configOf(options: object): Promise<Record<string, unknown> | unde
     .client(FakeClient as never)
     .attach();
   await new OrmPrismaHost().resolve();
-  expect(item.native).toBeDefined();
+  assert.notEqual(item.native, undefined);
   return seen.PrismaMariaDb.mock.calls[0]?.[0] as Record<string, unknown> | undefined;
 }
 
 describe('[4.1] options of the leyyo driver that reach the database library', () => {
-  it('[4.1.1] MySQL: ssl turns TLS on, the statement timeout limits every session', async () => {
+  test('[4.1.1] MySQL: ssl turns TLS on, the statement timeout limits every session', async () => {
     const config = await configOf({ ssl: true, statementTimeoutMs: 1500 });
-    expect(config?.['ssl']).toBe(true);
-    expect(config?.['sessionVariables']).toEqual({ max_execution_time: 1500 });
+    assert.equal(config?.['ssl'], true);
+    testMatch.same(config['sessionVariables'], { max_execution_time: 1500 });
   });
 
-  it('[4.1.2] MySQL: without the options nothing is added', async () => {
+  test('[4.1.2] MySQL: without the options nothing is added', async () => {
     const config = await configOf({});
-    expect(config).not.toHaveProperty('ssl');
-    expect(config).not.toHaveProperty('sessionVariables');
+    assert.ok(!('ssl' in (config ?? {})));
+    assert.ok(!('sessionVariables' in (config ?? {})));
   });
 });

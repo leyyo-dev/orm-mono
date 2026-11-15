@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { arrayType, classNode, Field } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { ormModel } from '@leyyo/orm';
 import { Matches, Max, MaxLength, Min } from '@leyyo/rule-validator';
 
@@ -30,39 +31,42 @@ class Empty {
 describe('[3.1] model of a DTO class', () => {
   const byName = new Map(ormModel.fields(Person).map((f) => [f.name, f]));
 
-  it('[3.1.1] reads the kinds of the built-in types', () => {
-    expect(byName.get('name')?.kind).toBe('string');
-    expect(byName.get('age')?.kind).toBe('integer');
-    expect(byName.get('score')?.kind).toBe('number');
-    expect(byName.get('isActive')?.kind).toBe('boolean');
-    expect(byName.get('bornAt')?.kind).toBe('date');
-    expect(byName.get('balance')?.kind).toBe('bigint');
-    expect(byName.get('extra')?.kind).toBe('unknown');
+  test('[3.1.1] reads the kinds of the built-in types', () => {
+    assert.equal(byName.get('name')?.kind, 'string');
+    assert.equal(byName.get('age')?.kind, 'integer');
+    assert.equal(byName.get('score')?.kind, 'number');
+    assert.equal(byName.get('isActive')?.kind, 'boolean');
+    assert.equal(byName.get('bornAt')?.kind, 'date');
+    assert.equal(byName.get('balance')?.kind, 'bigint');
+    assert.equal(byName.get('extra')?.kind, 'unknown');
   });
 
-  it('[3.1.2] tells required, optional and nullable fields apart', () => {
-    expect(byName.get('name')).toMatchObject({ isRequired: true, isNullable: false });
-    expect(byName.get('score')).toMatchObject({ isRequired: false, isNullable: false });
-    expect(byName.get('isActive')).toMatchObject({ isRequired: false, isNullable: true });
+  test('[3.1.2] tells required, optional and nullable fields apart', () => {
+    testMatch.like(byName.get('name'), { isRequired: true, isNullable: false });
+    testMatch.like(byName.get('score'), { isRequired: false, isNullable: false });
+    testMatch.like(byName.get('isActive'), { isRequired: false, isNullable: true });
   });
 
-  it('[3.1.3] takes the limits of the validators', () => {
-    expect(byName.get('name')).toMatchObject({ maxLength: 100, pattern: '^[A-Z]' });
-    expect(byName.get('age')).toMatchObject({ minimum: 0, maximum: 150 });
+  test('[3.1.3] takes the limits of the validators', () => {
+    testMatch.like(byName.get('name'), { maxLength: 100, pattern: '^[A-Z]' });
+    testMatch.like(byName.get('age'), { minimum: 0, maximum: 150 });
   });
 
-  it('[3.1.4] reads literal values, collections, maps and embedded classes', () => {
-    expect(byName.get('status')).toMatchObject({ kind: 'string', values: ['draft', 'sent'] });
-    expect(byName.get('tags')).toMatchObject({ kind: 'array', item: { kind: 'string' } });
-    expect(byName.get('counts')).toMatchObject({ kind: 'map', item: { kind: 'integer' } });
-    expect(byName.get('address')).toMatchObject({ kind: 'embedded', target: Address });
-    expect(byName.get('history')).toMatchObject({
+  test('[3.1.4] reads literal values, collections, maps and embedded classes', () => {
+    testMatch.like(byName.get('status'), { kind: 'string', values: ['draft', 'sent'] });
+    testMatch.like(byName.get('tags'), { kind: 'array', item: { kind: 'string' } });
+    testMatch.like(byName.get('counts'), { kind: 'map', item: { kind: 'integer' } });
+    testMatch.like(byName.get('address'), { kind: 'embedded', target: Address });
+    testMatch.like(byName.get('history'), {
       kind: 'array',
       item: { kind: 'embedded', target: Address },
     });
   });
 
-  it('[3.1.5] a class without @Field is a developer error', () => {
-    expect(testTool.codeOf(() => ormModel.fields(Empty))).toBe('leyyo.orm.no-fields');
+  test('[3.1.5] a class without @Field is a developer error', () => {
+    assert.equal(
+      testTool.codeOf(() => ormModel.fields(Empty)),
+      'leyyo.orm.no-fields',
+    );
   });
 });

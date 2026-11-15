@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { BaseError, ConflictError, ServiceUnavailableError } from '@leyyo/core';
 import { ormErrorMapper, type OrmErrorClasses, type OrmErrorDatabase } from '@leyyo/orm';
 
@@ -43,8 +45,8 @@ const drizzleError = (cause: unknown): Error => {
 };
 
 describe('[8.1] errors of the ORMs', () => {
-  it('[8.1.1] the codes and classes the ORMs give map to the classes of their kind', () => {
-    const cases: [Error, unknown][] = [
+  test('[8.1.1] the codes and classes the ORMs give map to the classes of their kind', () => {
+    const cases: [Error, abstract new (...args: never[]) => object][] = [
       [libraryError('PrismaClientKnownRequestError', { code: 'P2002' }), DuplicateError],
       [libraryError('PrismaClientKnownRequestError', { code: 'P2003' }), IntegrityError],
       [libraryError('PrismaClientKnownRequestError', { code: 'P2034' }), DeadlockError],
@@ -67,12 +69,12 @@ describe('[8.1] errors of the ORMs', () => {
     ];
     for (const [error, cls] of cases) {
       const mapped = ormErrorMapper.map(error, CLASSES);
-      expect(mapped, error.name).toBeInstanceOf(cls);
-      expect((mapped as BaseError).cause ?? (mapped as Error).stack).toBeDefined();
+      assert.ok(mapped instanceof cls, error.name);
+      assert.notEqual((mapped as BaseError).cause ?? (mapped as Error).stack, undefined);
     }
   });
 
-  it('[8.1.2] the error of the library inside an ORM error is mapped by the leyyo connection', () => {
+  test('[8.1.2] the error of the library inside an ORM error is mapped by the leyyo connection', () => {
     const pg = libraryError('error', { code: '23505' });
     const cases: [Error, unknown][] = [
       [libraryError('QueryFailedError', { driverError: pg }), pg],
@@ -81,36 +83,36 @@ describe('[8.1] errors of the ORMs', () => {
     ];
     for (const [error, cause] of cases) {
       const db = database();
-      expect(ormErrorMapper.map(error, CLASSES, db), error.name).toBeInstanceOf(MappedError);
-      expect(db.seen).toEqual([cause]);
+      assert.ok(ormErrorMapper.map(error, CLASSES, db) instanceof MappedError, error.name);
+      testMatch.same(db.seen, [cause]);
     }
   });
 
-  it('[8.1.3] errors of leyyo and errors of no database stay as they are', () => {
+  test('[8.1.3] errors of leyyo and errors of no database stay as they are', () => {
     const own = new MappedError('own');
     const plain = libraryError('TypeError');
     const validation = libraryError('SequelizeValidationError');
     const db = database();
-    expect(ormErrorMapper.map(own, CLASSES, db)).toBe(own);
-    expect(ormErrorMapper.map(plain, CLASSES, db)).toBe(plain);
-    expect(ormErrorMapper.map(validation, CLASSES, db)).toBe(validation);
-    expect(ormErrorMapper.map('text', CLASSES, db)).toBe('text');
-    expect(db.seen).toEqual([]);
+    assert.equal(ormErrorMapper.map(own, CLASSES, db), own);
+    assert.equal(ormErrorMapper.map(plain, CLASSES, db), plain);
+    assert.equal(ormErrorMapper.map(validation, CLASSES, db), validation);
+    assert.equal(ormErrorMapper.map('text', CLASSES, db), 'text');
+    testMatch.same(db.seen, []);
     // A kind without a class goes to the connection, or stays.
     const timeout = libraryError('PrismaClientKnownRequestError', { code: 'P2024' });
-    expect(ormErrorMapper.map(timeout, {})).toBe(timeout);
+    assert.equal(ormErrorMapper.map(timeout, {}), timeout);
   });
 
-  it('[8.1.4] the classes of @leyyo/sql are the newest the installed version has', () => {
+  test('[8.1.4] the classes of @leyyo/sql are the newest the installed version has', () => {
     class SqlConstraintError extends ConflictError {}
     class SqlDuplicateError extends ConflictError {}
     class SqlUnavailableError extends ServiceUnavailableError {}
     const old = ormErrorMapper.sqlClassesOf({ SqlConstraintError, SqlUnavailableError });
-    expect(old.duplicate).toBe(SqlConstraintError);
-    expect(old.integrity).toBe(SqlConstraintError);
-    expect(old.timeout).toBe(SqlUnavailableError);
-    expect(old.deadlock).toBeUndefined();
+    assert.equal(old.duplicate, SqlConstraintError);
+    assert.equal(old.integrity, SqlConstraintError);
+    assert.equal(old.timeout, SqlUnavailableError);
+    assert.equal(old.deadlock, undefined);
     const fresh = ormErrorMapper.sqlClassesOf({ SqlConstraintError, SqlDuplicateError });
-    expect(fresh.duplicate).toBe(SqlDuplicateError);
+    assert.equal(fresh.duplicate, SqlDuplicateError);
   });
 });

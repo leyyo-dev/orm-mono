@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { Field } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { vitestKit } from '@leyyo/test/vitest';
 import {
   ormSequelizeMetrics,
@@ -62,7 +63,7 @@ async function roundTrip(type: OrmSequelizeType, options: object): Promise<void>
     });
     const record = await notes.findOne({ where: { title: 'Every column' } });
     const found = record?.toJSON<Record<string, unknown>>();
-    expect(found).toMatchObject({
+    testMatch.like(found, {
       title: 'Every column',
       body: null,
       state: 'open',
@@ -70,8 +71,8 @@ async function roundTrip(type: OrmSequelizeType, options: object): Promise<void>
       score: 1.5,
     });
     const meta = found?.['meta'];
-    expect(typeof meta === 'string' ? JSON.parse(meta) : meta).toEqual({ source: 'test' });
-    expect(new Date(found?.['at'] as string | Date).getTime()).toBe(at.getTime());
+    testMatch.same(typeof meta === 'string' ? JSON.parse(meta) : meta, { source: 'test' });
+    assert.equal(new Date(found?.['at'] as string | Date).getTime(), at.getTime());
   } finally {
     await notes.drop();
     await host.close();
@@ -84,12 +85,11 @@ async function withSqlite(fn: (options: object) => Promise<void>): Promise<void>
 }
 
 describe('[3.1] SQLite', () => {
-  it('[3.1.1] runs on sqlite3 with every kind of column', async () => {
-    expect.hasAssertions();
+  test('[3.1.1] runs on sqlite3 with every kind of column', async () => {
     await withSqlite((options) => roundTrip('sqlite', options));
   });
 
-  it('[3.1.2] measures the queries by their first keyword, failed ones too', async () => {
+  test('[3.1.2] measures the queries by their first keyword, failed ones too', async () => {
     const { factory, counted } = metricsRecorder();
     ormSequelizeMetrics.attach(factory);
     await withSqlite(async (options) => {
@@ -101,13 +101,14 @@ describe('[3.1] SQLite', () => {
       await host.resolve();
       try {
         await item.native.query('SELECT 1');
-        await expect(item.native.query('SELECT * FROM no_such_table')).rejects.toBeDefined();
+        await assert.rejects(item.native.query('SELECT * FROM no_such_table'));
       } finally {
         await host.close();
       }
     });
-    expect(counted).toEqual(
-      expect.arrayContaining([
+    testMatch.same(
+      counted,
+      testMatch.someOf([
         'sequelize_queries_total connection=main,statement=select,result=ok',
         'sequelize_queries_total connection=main,statement=select,result=error',
       ]),
@@ -116,28 +117,25 @@ describe('[3.1] SQLite', () => {
 });
 
 describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.2] MySQL server', () => {
-  it('[3.2.1] writes and reads every kind of column', async () => {
-    expect.hasAssertions();
+  test('[3.2.1] writes and reads every kind of column', async () => {
     await roundTrip('mysql', serverOf('SQL_MYSQL'));
   });
 });
 
 describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.3] SQL Server', () => {
-  it('[3.3.1] writes and reads every kind of column', async () => {
-    expect.hasAssertions();
+  test('[3.3.1] writes and reads every kind of column', async () => {
     await roundTrip('mssql', serverOf('SQL_MSSQL'));
   });
 });
 
 describe.skipIf(testTool.envOf('SQL_ORACLE')['host'] === undefined)('[3.4] Oracle server', () => {
-  it('[3.4.1] writes and reads every kind of column', async () => {
-    expect.hasAssertions();
+  test('[3.4.1] writes and reads every kind of column', async () => {
     await roundTrip('oracle', serverOf('SQL_ORACLE'));
   });
 });
 
 describe('[3.5] database errors', () => {
-  it('[3.5.1] a taken key maps to the duplicate class of @leyyo/sql, not the library error', async () => {
+  test('[3.5.1] a taken key maps to the duplicate class of @leyyo/sql, not the library error', async () => {
     const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
     await withSqlite(async (options) => {
       const item = OrmSequelize.create()
@@ -152,9 +150,13 @@ describe('[3.5] database errors', () => {
         const error: unknown = await item.native
           .query('INSERT INTO orm_sequelize_key (id) VALUES (1)')
           .catch((e: unknown) => e);
-        expect(item.mapError(error)).toBeInstanceOf(duplicate);
+        // The classes of the mapper are typed by their `from` only; they are classes all the same.
+        assert.ok(
+          item.mapError(error) instanceof
+            (duplicate as unknown as abstract new (...args: never[]) => object),
+        );
         const other = new Error('not of a database');
-        expect(item.mapError(other)).toBe(other);
+        assert.equal(item.mapError(other), other);
       } finally {
         await host.close();
       }

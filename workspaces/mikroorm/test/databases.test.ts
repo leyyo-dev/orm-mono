@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { Field } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { vitestKit } from '@leyyo/test/vitest';
 import {
   MikroormEntity,
@@ -59,7 +60,7 @@ async function roundTrip(
     });
     await em.flush();
     const found = await item.fork().findOneOrFail(OrmMikroormDbNote, note.id);
-    expect(found).toMatchObject({
+    testMatch.like(found, {
       title: 'Every column',
       state: 'open',
       isPinned: true,
@@ -73,7 +74,7 @@ async function roundTrip(
 }
 
 describe('[3.1] SQLite', () => {
-  it('[3.1.1] runs on the node:sqlite database of the leyyo driver, shared, and measures the queries', async () => {
+  test('[3.1.1] runs on the node:sqlite database of the leyyo driver, shared, and measures the queries', async () => {
     const { factory, counted } = metricsRecorder();
     ormMikroormMetrics.attach(factory);
     const file = vitestKit.tempFolder({}).pathOf('notes.db');
@@ -81,13 +82,14 @@ describe('[3.1] SQLite', () => {
     await database.connect();
     try {
       const item = await roundTrip('sqlite', { file }, 'DROP TABLE IF EXISTS orm_mikroorm_db_note');
-      expect(item.isOwned).toBe(false);
-      await expect(database.ping()).resolves.toBeUndefined();
+      assert.equal(item.isOwned, false);
+      await assert.doesNotReject(database.ping());
     } finally {
       await database.close();
     }
-    expect(counted).toEqual(
-      expect.arrayContaining([
+    testMatch.same(
+      counted,
+      testMatch.someOf([
         'mikroorm_queries_total connection=main,statement=insert,result=ok',
         'mikroorm_queries_total connection=main,statement=select,result=ok',
       ]),
@@ -96,29 +98,29 @@ describe('[3.1] SQLite', () => {
 });
 
 describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.2] MySQL server', () => {
-  it('[3.2.1] runs on a pool of the leyyo driver', async () => {
+  test('[3.2.1] runs on a pool of the leyyo driver', async () => {
     const item = await roundTrip(
       'mysql',
       serverOf('SQL_MYSQL'),
       'DROP TABLE IF EXISTS orm_mikroorm_db_note',
     );
-    expect(item.isOwned).toBe(true);
+    assert.equal(item.isOwned, true);
   });
 });
 
 describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.3] SQL Server', () => {
-  it('[3.3.1] opens a pool of its own from the driver settings', async () => {
+  test('[3.3.1] opens a pool of its own from the driver settings', async () => {
     const item = await roundTrip(
       'mssql',
       serverOf('SQL_MSSQL'),
       "IF OBJECT_ID('orm_mikroorm_db_note') IS NOT NULL DROP TABLE orm_mikroorm_db_note",
     );
-    expect(item.isOwned).toBe(true);
+    assert.equal(item.isOwned, true);
   });
 });
 
 describe('[3.4] database errors', () => {
-  it('[3.4.1] a taken key maps to the duplicate class of @leyyo/sql, not the MikroORM exception', async () => {
+  test('[3.4.1] a taken key maps to the duplicate class of @leyyo/sql, not the MikroORM exception', async () => {
     const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
     const item = OrmMikroorm.create()
       .configure('sqlite', { file: vitestKit.tempFolder({}).pathOf('keys.db') })
@@ -133,7 +135,11 @@ describe('[3.4] database errors', () => {
       const error: unknown = await connection
         .execute('INSERT INTO orm_mikroorm_key (id) VALUES (1)')
         .catch((e: unknown) => e);
-      expect(item.mapError(error)).toBeInstanceOf(duplicate);
+      // The classes of the mapper are typed by their `from` only; they are classes all the same.
+      assert.ok(
+        item.mapError(error) instanceof
+          (duplicate as unknown as abstract new (...args: never[]) => object),
+      );
     } finally {
       await host.close();
     }

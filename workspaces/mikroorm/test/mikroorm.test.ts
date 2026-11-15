@@ -1,6 +1,7 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, envSource, Field, Injectable } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   Index,
   InjectMikroorm,
@@ -55,43 +56,44 @@ afterEach(() => {
 });
 
 describe('[2.1] entity schema', () => {
-  it('[2.1.1] builds the properties, the relations and the indexes', () => {
+  test('[2.1.1] builds the properties, the relations and the indexes', () => {
     const meta = mikroormSchemas.metadata(OrmMikroormBook) as unknown as {
       tableName: string;
       properties: Record<string, Record<string, unknown>>;
       indexes: unknown[];
     };
-    expect(meta.tableName).toBe('orm_mikroorm_book');
-    expect(meta.properties['id']).toMatchObject({
+    assert.equal(meta.tableName, 'orm_mikroorm_book');
+    testMatch.like(meta.properties['id'], {
       type: 'integer',
       primary: true,
       autoincrement: true,
     });
-    expect(meta.properties['title']).toMatchObject({ type: 'string', length: 80 });
-    expect(meta.properties['status']).toMatchObject({ enum: true, items: ['draft', 'out'] });
-    expect(meta.properties['tags']).toMatchObject({ type: 'json' });
-    expect(meta.properties['note']).toMatchObject({ type: 'text', nullable: true, default: null });
-    expect(meta.properties['author']).toMatchObject({
+    testMatch.like(meta.properties['title'], { type: 'string', length: 80 });
+    testMatch.like(meta.properties['status'], { enum: true, items: ['draft', 'out'] });
+    testMatch.like(meta.properties['tags'], { type: 'json' });
+    testMatch.like(meta.properties['note'], { type: 'text', nullable: true, default: null });
+    testMatch.like(meta.properties['author'], {
       kind: 'm:1',
       inversedBy: 'books',
       deleteRule: 'cascade',
     });
-    expect(meta.indexes).toEqual([{ properties: ['status', 'pages'] }]);
+    testMatch.same(meta.indexes, [{ properties: ['status', 'pages'] }]);
     const author = mikroormSchemas.metadata(OrmMikroormAuthor) as unknown as {
       properties: Record<string, Record<string, unknown>>;
       uniques: unknown[];
     };
-    expect(author.properties['books']).toMatchObject({ kind: '1:m', mappedBy: 'author' });
-    expect(author.uniques).toEqual([{ properties: ['name'] }]);
+    testMatch.like(author.properties['books'], { kind: '1:m', mappedBy: 'author' });
+    testMatch.same(author.uniques, [{ properties: ['name'] }]);
   });
 
-  it('[2.1.2] refuses a class without a primary key', () => {
-    expect(testTool.codeOf(() => mikroormSchemas.metadata(NoKey))).toBe(
+  test('[2.1.2] refuses a class without a primary key', () => {
+    assert.equal(
+      testTool.codeOf(() => mikroormSchemas.metadata(NoKey)),
       'leyyo.orm.mikroorm.no-primary-key',
     );
   });
 
-  it('[2.1.3] takes the referential actions as SQL writes them, gives them to MikroORM in lower case', () => {
+  test('[2.1.3] takes the referential actions as SQL writes them, gives them to MikroORM in lower case', () => {
     @MikroormEntity()
     class OrmMikroormNote {
       @Field('integer') @PrimaryKey() id!: number;
@@ -105,39 +107,46 @@ describe('[2.1] entity schema', () => {
     const meta = mikroormSchemas.metadata(OrmMikroormNote) as unknown as {
       properties: Record<string, Record<string, unknown>>;
     };
-    expect(meta.properties['author']).toMatchObject({ deleteRule: 'set null' });
-    expect(meta.properties['editor']).toMatchObject({ deleteRule: 'no action' });
+    testMatch.like(meta.properties['author'], { deleteRule: 'set null' });
+    testMatch.like(meta.properties['editor'], { deleteRule: 'no action' });
   });
 });
 
 describe('[2.2] setup', () => {
-  it('[2.2.1] attaches an instance, checks its entities and is read through the pool', () => {
+  test('[2.2.1] attaches an instance, checks its entities and is read through the pool', () => {
     const item = OrmMikroorm.create()
       .configure('postgres', OPTIONS)
       .entities(OrmMikroormBook, OrmMikroormAuthor)
       .attach();
-    expect(mikroorms.get()).toBe(item);
-    expect(testTool.codeOf(() => item.native)).toBe('leyyo.orm.not-resolved');
+    assert.equal(mikroorms.get(), item);
+    assert.equal(
+      testTool.codeOf(() => item.native),
+      'leyyo.orm.not-resolved',
+    );
     mikroorms.$testReset();
-    expect(
+    assert.equal(
       testTool.codeOf(() =>
         OrmMikroorm.create().configure('postgres', OPTIONS).entities(NoKey).attach(),
       ),
-    ).toBe('leyyo.orm.mikroorm.no-primary-key');
+      'leyyo.orm.mikroorm.no-primary-key',
+    );
   });
 
-  it('[2.2.2] @InjectMikroorm reads the pool on every access', () => {
+  test('[2.2.2] @InjectMikroorm reads the pool on every access', () => {
     @Injectable()
     class Books {
       @InjectMikroorm('books') accessor db!: OrmMikroorm;
     }
     const books = new Books();
-    expect(testTool.codeOf(() => books.db)).toBe('leyyo.orm.not-found');
+    assert.equal(
+      testTool.codeOf(() => books.db),
+      'leyyo.orm.not-found',
+    );
     const item = OrmMikroorm.create('books')
       .configure('postgres', OPTIONS)
       .entities(OrmMikroormBook, OrmMikroormAuthor)
       .attach();
-    expect(books.db).toBe(item);
+    assert.equal(books.db, item);
   });
 });
 
@@ -153,7 +162,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     options = config.get(SqlPostgresConfig);
   });
 
-  it('[2.3.1] shares an attached pool, writes, reads, searches, and leaves the pool open', async () => {
+  test('[2.3.1] shares an attached pool, writes, reads, searches, and leaves the pool open', async () => {
     const database = SqlPostgres.create().configure(options).attach();
     await database.connect();
     const engine = SearchMemory.create().configure({}).attach();
@@ -166,8 +175,8 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
         .attach();
       const host = new OrmMikroormHost();
       await host.resolve();
-      expect(item.isOwned).toBe(false);
-      expect(item.database).toBe(database);
+      assert.equal(item.isOwned, false);
+      assert.equal(item.database, database);
       // Only the tables of the test: other test files change the same database meanwhile.
       const connection = item.fork().getConnection();
       const drop = 'DROP TABLE IF EXISTS orm_mikroorm_book, orm_mikroorm_author CASCADE';
@@ -187,48 +196,49 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
       const found = await item
         .fork()
         .findOneOrFail(OrmMikroormBook, book.id, { populate: ['author'] });
-      expect(found).toBeInstanceOf(OrmMikroormBook);
-      expect(found).toMatchObject({
+      assert.ok(found instanceof OrmMikroormBook);
+      testMatch.like(found, {
         title: 'The Dispossessed',
         tags: ['sf'],
         author: { name: 'Ursula' },
       });
-      expect((await item.pairs(OrmMikroormBook, { query: 'dispossessed' })).items).toEqual([
+      testMatch.same((await item.pairs(OrmMikroormBook, { query: 'dispossessed' })).items, [
         { id: String(book.id), name: 'The Dispossessed' },
       ]);
       const em2 = item.fork();
       const again = await em2.findOneOrFail(OrmMikroormBook, book.id);
       again.title = 'The Left Hand';
       await em2.flush();
-      expect((await item.pairs(OrmMikroormBook, { query: 'left' })).items.map((p) => p.id)).toEqual(
+      testMatch.same(
+        (await item.pairs(OrmMikroormBook, { query: 'left' })).items.map((p) => p.id),
         [String(book.id)],
       );
       await em2.remove(again).flush();
-      expect((await item.pairs(OrmMikroormBook, { query: 'left' })).items).toEqual([]);
-      expect(await item.reindex(OrmMikroormAuthor)).toBe(1);
+      testMatch.same((await item.pairs(OrmMikroormBook, { query: 'left' })).items, []);
+      assert.equal(await item.reindex(OrmMikroormAuthor), 1);
       await connection.execute(drop);
       await host.close();
-      await expect(database.ping()).resolves.toBeUndefined();
+      await assert.doesNotReject(database.ping());
     } finally {
       await database.close();
     }
   });
 
-  it('[2.3.2] opens a connection of its own and closes it', async () => {
+  test('[2.3.2] opens a connection of its own and closes it', async () => {
     const item = OrmMikroorm.create()
       .configure('postgres', options)
       .entities(OrmMikroormBook, OrmMikroormAuthor)
       .attach();
     const host = new OrmMikroormHost();
     await host.resolve();
-    expect(item.isOwned).toBe(true);
-    expect(await item.fork().getConnection().execute('SELECT 1 AS one')).toEqual([{ one: 1 }]);
+    assert.equal(item.isOwned, true);
+    testMatch.same(await item.fork().getConnection().execute('SELECT 1 AS one'), [{ one: 1 }]);
     const database = item.database;
     await host.close();
-    await expect(database.ping()).rejects.toBeDefined();
+    await assert.rejects(database.ping());
   });
 
-  it('[2.3.3] a failure of the search engine never fails the flush', async () => {
+  test('[2.3.3] a failure of the search engine never fails the flush', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmMikroorm.create()
@@ -247,7 +257,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
       const em = item.fork();
       const author = em.create(OrmMikroormAuthor, { name: 'While down' });
       await em.flush();
-      expect(await item.fork().count(OrmMikroormAuthor, { id: author.id })).toBe(1);
+      assert.equal(await item.fork().count(OrmMikroormAuthor, { id: author.id }), 1);
     } finally {
       vi.restoreAllMocks();
       await connection.execute(drop);

@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { DeveloperError, Field, Injectable, packageGuard, registry } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   createOrmPool,
   ormHost,
@@ -48,34 +49,34 @@ describe('[7.1] relational decorators', () => {
     @Field('unknown') @decorators.oneToMany(() => Row, 'parent') children!: Row[];
   }
 
-  it('[7.1.1] keeps what the decorators say under the names of the adapter', () => {
+  test('[7.1.1] keeps what the decorators say under the names of the adapter', () => {
     const { meta } = decorators;
-    expect(meta.entity(Row)).toEqual({ schema: 'public', table: 'rows' });
-    expect(meta.primaryKey(Row, 'id')).toEqual({ generated: 'increment' });
-    expect(meta.indexes(Row)).toEqual([{ fields: ['a', 'b'], isUnique: true }]);
-    expect(meta.indexes(Row, 'a')).toEqual([{}]);
-    expect(meta.own(Row, 'a')).toEqual({ width: 3 });
-    expect(meta.own(Row, 'b')).toBeUndefined();
-    expect(meta.relation(Row, 'parent')).toMatchObject({
+    testMatch.same(meta.entity(Row), { schema: 'public', table: 'rows' });
+    testMatch.same(meta.primaryKey(Row, 'id'), { generated: 'increment' });
+    testMatch.same(meta.indexes(Row), [{ fields: ['a', 'b'], isUnique: true }]);
+    testMatch.same(meta.indexes(Row, 'a'), [{}]);
+    testMatch.same(meta.own(Row, 'a'), { width: 3 });
+    assert.equal(meta.own(Row, 'b'), undefined);
+    testMatch.like(meta.relation(Row, 'parent'), {
       kind: 'many-to-one',
       onDelete: 'SET NULL',
     });
-    expect(meta.relation(Row, 'children')).toMatchObject({
+    testMatch.like(meta.relation(Row, 'children'), {
       kind: 'one-to-many',
       inverse: 'parent',
     });
-    expect(registry.get(decorators.entity).fqn).toBe('leyyo.orm.SampleEntity');
-    expect(registry.get(decorators.own).fqn).toBe('leyyo.orm.SampleCell');
+    assert.equal(registry.get(decorators.entity).fqn, 'leyyo.orm.SampleEntity');
+    assert.equal(registry.get(decorators.own).fqn, 'leyyo.orm.SampleCell');
   });
 
-  it('[7.1.2] defines the decorators of a name once per process', () => {
+  test('[7.1.2] defines the decorators of a name once per process', () => {
     const again = ormRelational.create<object>({ prefix: 'Sample', own: 'Cell' });
-    expect(registry.get(again.entity)).toBe(registry.get(decorators.entity));
+    assert.equal(registry.get(again.entity), registry.get(decorators.entity));
   });
 });
 
 describe('[7.2] injection', () => {
-  it('[7.2.1] @Inject{prefix} reads the pool on every access', async () => {
+  test('[7.2.1] @Inject{prefix} reads the pool on every access', async () => {
     const pool = createOrmPool<Item>('sample');
     const InjectSample = ormInject.create('Sample', pool);
     @Injectable()
@@ -83,17 +84,17 @@ describe('[7.2] injection', () => {
       @InjectSample('reports') accessor item!: Item;
     }
     const reader = new Reader();
-    expect(await testTool.rejectionCodeOf(() => reader.item)).toBe('leyyo.orm.not-found');
+    assert.equal(await testTool.rejectionCodeOf(() => reader.item), 'leyyo.orm.not-found');
     const item = new Item('reports');
     pool.$leyyo.add({}, item);
-    expect(reader.item).toBe(item);
-    expect(registry.get(InjectSample).fqn).toBe('leyyo.orm.InjectSample');
-    expect(registry.get(InjectSample).tags).toEqual(['orm', 'sample']);
+    assert.equal(reader.item, item);
+    assert.equal(registry.get(InjectSample).fqn, 'leyyo.orm.InjectSample');
+    testMatch.same(registry.get(InjectSample).tags, ['orm', 'sample']);
   });
 });
 
 describe('[7.3] host', () => {
-  it('[7.3.1] opens the pool and attaches the infra only when the application has it', async () => {
+  test('[7.3.1] opens the pool and attaches the infra only when the application has it', async () => {
     const pool = createOrmPool<Item>('sample');
     let loads = 0;
     const load = (): Promise<OrmInfra> => {
@@ -101,7 +102,7 @@ describe('[7.3] host', () => {
       return Promise.reject(new Error('not loaded'));
     };
     await ormHost.open(pool, load, () => ({ tech: 'sample', checks: [] }));
-    expect(loads).toBe(packageGuard.has('@leyyo/app-infra') ? 1 : 0);
+    assert.equal(loads, packageGuard.has('@leyyo/app-infra') ? 1 : 0);
     await ormHost.close(pool);
   });
 });
@@ -127,28 +128,30 @@ describe('[7.4] SQL types', () => {
     },
   };
 
-  it('[7.4.1] gives the entry of a known type and refuses another', async () => {
+  test('[7.4.1] gives the entry of a known type and refuses another', async () => {
     const about = { ...ASKER, about: 'a sample driver', usage: '.rows(...)' };
-    expect(ormSqlType.entryOf(TYPES, 'postgres', about)).toBe(TYPES.postgres);
+    assert.equal(ormSqlType.entryOf(TYPES, 'postgres', about), TYPES.postgres);
     for (const type of ['oracle', 'toString']) {
       const error = (await testTool.rejectionOf(() =>
         ormSqlType.entryOf(TYPES, type, about),
       )) as DeveloperError;
-      expect(error).toBeInstanceOf(DeveloperError);
-      expect(error.code).toBe('leyyo.orm.sample.unknown-type');
-      expect(error.params['known']).toEqual(['postgres', 'broken']);
-      expect(String(error.params['fix'])).toContain(
-        "OrmSample.create().configure('postgres').rows(...)",
+      assert.ok(error instanceof DeveloperError);
+      assert.equal(error.code, 'leyyo.orm.sample.unknown-type');
+      testMatch.same(error.params['known'], ['postgres', 'broken']);
+      assert.ok(
+        String(error.params['fix']).includes("OrmSample.create().configure('postgres').rows(...)"),
       );
     }
   });
 
-  it('[7.4.2] builds the driver from the options or its config, and names a missing driver', async () => {
+  test('[7.4.2] builds the driver from the options or its config, and names a missing driver', async () => {
     const given = { name: 'reports', type: 'postgres' };
-    expect(
+    testMatch.same(
       await ormSqlType.build(TYPES.postgres, { ...given, options: { host: 'h' } }, ASKER),
-    ).toEqual({ name: 'reports', value: { host: 'h' } });
-    expect(await ormSqlType.build(TYPES.postgres, { ...given, options: undefined }, ASKER)).toEqual(
+      { name: 'reports', value: { host: 'h' } },
+    );
+    testMatch.same(
+      await ormSqlType.build(TYPES.postgres, { ...given, options: undefined }, ASKER),
       {
         name: 'reports',
         value: 'leyyo.sql.sample.Config',
@@ -157,8 +160,8 @@ describe('[7.4] SQL types', () => {
     const error = (await testTool.rejectionOf(() =>
       ormSqlType.build(TYPES.broken, { ...given, type: 'broken', options: undefined }, ASKER),
     )) as DeveloperError;
-    expect(error.code).toBe('leyyo.orm.sample.missing-driver');
-    expect(error.params).toMatchObject({
+    assert.equal(error.code, 'leyyo.orm.sample.missing-driver');
+    testMatch.like(error.params, {
       name: 'reports',
       type: 'broken',
       packageName: '@leyyo/sql-missing',

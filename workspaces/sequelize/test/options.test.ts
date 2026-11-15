@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { Field } from '@leyyo/core';
 import {
   OrmSequelize,
@@ -54,7 +56,7 @@ async function resolve(type: 'mysql' | 'oracle', options: object, native: object
     .models(OrmSequelizeOptionNote)
     .native(native)
     .attach();
-  await expect(new OrmSequelizeHost().resolve()).rejects.toThrow();
+  await assert.rejects(new OrmSequelizeHost().resolve());
 }
 
 /** mysql2 (callback API) that records its connection options and the SET statements it ran. */
@@ -89,14 +91,14 @@ function fakeMysql() {
 }
 
 describe('[4.1] options of the leyyo driver that reach the database library', () => {
-  it('[4.1.1] MySQL: ssl turns TLS on, the statement timeout limits every new session', async () => {
+  test('[4.1.1] MySQL: ssl turns TLS on, the statement timeout limits every new session', async () => {
     const { dialectModule, record } = fakeMysql();
     await resolve('mysql', { ssl: true, statementTimeoutMs: 1500 }, { dialectModule });
-    expect(record.connections[0]?.['ssl']).toEqual({});
-    expect(record.statements).toContain('SET SESSION max_execution_time = 1500');
+    testMatch.same(record.connections[0]?.['ssl'], {});
+    assert.ok(record.statements.includes('SET SESSION max_execution_time = 1500'));
   });
 
-  it('[4.1.2] MySQL: the TLS details of .native(...) stay; without the options nothing is added', async () => {
+  test('[4.1.2] MySQL: the TLS details of .native(...) stay; without the options nothing is added', async () => {
     const tls = { ca: 'CA' };
     const first = fakeMysql();
     await resolve(
@@ -104,19 +106,22 @@ describe('[4.1] options of the leyyo driver that reach the database library', ()
       { ssl: true },
       { dialectModule: first.dialectModule, dialectOptions: { ssl: tls } },
     );
-    expect(first.record.connections[0]?.['ssl']).toEqual(tls);
-    expect(first.record.statements.filter((s) => s.includes('max_execution_time'))).toEqual([]);
+    testMatch.same(first.record.connections[0]?.['ssl'], tls);
+    testMatch.same(
+      first.record.statements.filter((s) => s.includes('max_execution_time')),
+      [],
+    );
   });
 
-  it('[4.1.3] Oracle: ssl connects over tcps, the statement timeout is the call timeout', async () => {
+  test('[4.1.3] Oracle: ssl connects over tcps, the statement timeout is the call timeout', async () => {
     await resolve('oracle', { ssl: true, statementTimeoutMs: 2500 });
-    expect(seen.oracle[0]?.['connectString']).toBe('tcps://db.test:4406/shop');
-    expect(seen.sessions[0]?.callTimeout).toBe(2500);
+    assert.equal(seen.oracle[0]?.['connectString'], 'tcps://db.test:4406/shop');
+    assert.equal(seen.sessions[0]?.callTimeout, 2500);
   });
 
-  it('[4.1.4] Oracle: without the options, plain TCP and no call timeout', async () => {
+  test('[4.1.4] Oracle: without the options, plain TCP and no call timeout', async () => {
     await resolve('oracle', {});
-    expect(seen.oracle[0]?.['connectString']).toBe('db.test:4406/shop');
-    expect(seen.sessions[0]?.callTimeout).toBe(0);
+    assert.equal(seen.oracle[0]?.['connectString'], 'db.test:4406/shop');
+    assert.equal(seen.sessions[0]?.callTimeout, 0);
   });
 });
