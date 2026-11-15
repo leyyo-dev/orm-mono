@@ -1,4 +1,4 @@
-import type { Dialect, Driver } from 'kysely';
+import type { DatabaseConnection, Dialect, Driver } from 'kysely';
 import { ormMikroormMetrics } from './metrics.ts';
 import { OrmMetricsImpl } from '@leyyo/orm';
 
@@ -16,14 +16,20 @@ const bound = <T extends object>(target: T, override: Partial<Record<keyof T, un
 
 /**
  * The dialect with every query handed to `ormMikroormMetrics`, by its first keyword: its driver's
- * connections time `executeQuery`. Everything else is the dialect's own.
+ * connections time `executeQuery`, and are given back to the driver as it opened them. Everything
+ * else is the dialect's own.
  */
 export function measuredDialect(dialect: Dialect, connection: string): Dialect {
+  // Kysely gives the measured connection back; the driver knows only the one it opened (the
+  // SQLite lease of @leyyo/sql-kysely gives the connection back by it).
+  const openedOf = new WeakMap<object, DatabaseConnection>();
   const measureDriver = (driver: Driver): Driver =>
     bound(driver, {
+      releaseConnection: (measured: DatabaseConnection) =>
+        driver.releaseConnection(openedOf.get(measured) ?? measured),
       acquireConnection: async () => {
         const opened = await driver.acquireConnection();
-        return bound(opened, {
+        const measured = bound(opened, {
           executeQuery: async (query: Parameters<typeof opened.executeQuery>[0]) => {
             const startedAt = performance.now();
             const statement = OrmMetricsImpl.statementOf(query.sql);
@@ -47,6 +53,8 @@ export function measuredDialect(dialect: Dialect, connection: string): Dialect {
             }
           },
         });
+        openedOf.set(measured, opened);
+        return measured;
       },
     });
   return bound(dialect, { createDriver: () => measureDriver(dialect.createDriver()) });

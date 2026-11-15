@@ -104,10 +104,10 @@ class OrmSqlTypeToolImpl implements OrmSqlTypeTool {
         },
       );
     }
-    return driver
-      .create(given.name)
-      .configure(given.options ?? entry.config)
-      .$leyyo.build();
+    // Built outside the pool and never attached: the adapter owns it, to read its settings and
+    // to map its errors (`dsr.8`). @leyyo/sql is a peer of every SQL adapter.
+    const { sqlLayerConnections } = await import('@leyyo/sql');
+    return sqlLayerConnections.build(driver, given.name, given.options ?? entry.config);
   }
 }
 
