@@ -4,6 +4,12 @@ import { OrmUnavailableError } from './orm-unavailable.error.ts';
 /** The name of an instance created without one (`prv.7.5`). */
 export const ORM_DEFAULT_NAME = 'main';
 
+/**
+ * How long the pool waits for an instance to close, in milliseconds: below the 10 seconds core
+ * gives a shutdown hook, so an instance that hangs is named in the log before the hook is given up.
+ */
+export const ORM_CLOSE_TIMEOUT_MS = 8_000;
+
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 /** What every instance of an adapter has, so the pool can open and close it. */
@@ -47,9 +53,11 @@ export interface OrmPoolLeyyo<T extends OrmItem> {
   verify(): Promise<void>;
   /**
    * Stops the background tries, then closes every instance; one that fails does not keep the
-   * others open, and its error is logged as a warning.
+   * others open, and its error is logged as a warning. An instance that has not closed within
+   * `timeoutMs` (`ORM_CLOSE_TIMEOUT_MS` by default; `0` waits without a limit) is logged once as
+   * a warning and goes on closing in the background; a later failure of it is logged too.
    */
-  close(): Promise<void>;
+  close(timeoutMs?: number): Promise<void>;
 }
 
 /** The instances of one adapter, by name: `prismas.get('reports')`. */
@@ -95,7 +103,7 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
         this._add(setup, item);
       },
       verify: () => this._verify(),
-      close: () => this._close(),
+      close: (timeoutMs) => this._close(timeoutMs ?? ORM_CLOSE_TIMEOUT_MS),
     };
   }
 
@@ -192,10 +200,10 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
     );
   }
 
-  private async _close(): Promise<void> {
+  private async _close(timeoutMs: number): Promise<void> {
     connections.stop(this._view.area);
     const list = this.list();
-    const results = await Promise.allSettled(list.map((i) => i.close()));
+    const results = await Promise.allSettled(list.map((i) => this._closeWithin(i, timeoutMs)));
     results.forEach((r, index) => {
       if (r.status === 'rejected') {
         logger.named('leyyo.orm').warn('An ORM instance failed to close', r.reason, {
@@ -204,6 +212,48 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
         });
       }
     });
+  }
+
+  /**
+   * Closes an instance, waiting at most `timeoutMs`; past it the close goes on in the background
+   * and its failure is logged there.
+   */
+  private async _closeWithin(item: T, timeoutMs: number): Promise<void> {
+    const closing = (async () => {
+      await item.close();
+    })();
+    if (timeoutMs <= 0) {
+      await closing;
+      return;
+    }
+    const fields = { kind: this.kind, name: item.name };
+    const state = { isLate: false };
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        state.isLate = true;
+        resolve();
+      }, timeoutMs);
+    });
+    const closed = closing.catch((e: unknown) => {
+      if (!state.isLate) {
+        throw e;
+      }
+      logger.named('leyyo.orm').warn('An ORM instance failed to close', e, fields);
+    });
+    try {
+      await Promise.race([closed, late]);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (state.isLate) {
+      logger
+        .named('leyyo.orm')
+        .warn('An ORM instance did not close in time; it goes on closing in the background', {
+          ...fields,
+          timeoutMs,
+        });
+    }
   }
 }
 

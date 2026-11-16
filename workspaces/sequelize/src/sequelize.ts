@@ -1,6 +1,7 @@
-import { DeveloperError, type AnyClass } from '@leyyo/core';
+import { DeveloperError, logger, type AnyClass } from '@leyyo/core';
 import type { Pair } from '@leyyo/entity-types';
 import {
+  createOrmOpening,
   createOrmPool,
   OrmListing,
   OrmMetricsImpl,
@@ -93,6 +94,8 @@ interface MysqlConnection {
   query(sql: string, callback: (e: Error | null) => void): void;
 }
 
+const log = logger.named('leyyo.orm.sequelize');
+
 /** The connection fields of a server database, from a leyyo driver's options. */
 function server(o: SqlServerOptions): Options {
   return {
@@ -101,11 +104,17 @@ function server(o: SqlServerOptions): Options {
     username: o.user,
     ...(o.password === undefined ? {} : { password: o.password }),
     database: o.database,
-    pool: {
-      ...(o.pool?.max === undefined ? {} : { max: o.pool.max }),
-      ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
-      ...(o.pool?.idleTimeoutMs === undefined ? {} : { idle: o.pool.idleTimeoutMs }),
-    },
+    pool: poolOf(o),
+  };
+}
+
+/** Sequelize's pool from a leyyo driver's options: `acquire` is its wait for a free connection. */
+function poolOf(o: SqlServerOptions): NonNullable<Options['pool']> {
+  return {
+    ...(o.pool?.max === undefined ? {} : { max: o.pool.max }),
+    ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
+    ...(o.pool?.idleTimeoutMs === undefined ? {} : { idle: o.pool.idleTimeoutMs }),
+    ...(o.pool?.acquireTimeoutMs === undefined ? {} : { acquire: o.pool.acquireTimeoutMs }),
   };
 }
 
@@ -135,11 +144,7 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
         username: o.user,
         ...(o.password === undefined ? {} : { password: o.password }),
         database: o.database,
-        pool: {
-          ...(o.pool?.max === undefined ? {} : { max: o.pool.max }),
-          ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
-          ...(o.pool?.idleTimeoutMs === undefined ? {} : { idle: o.pool.idleTimeoutMs }),
-        },
+        pool: poolOf(o),
         dialectOptions: {
           ...(o.ssl === undefined ? {} : { ssl: o.ssl }),
           ...(o.statementTimeoutMs === undefined
@@ -163,15 +168,12 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
       return {
         dialect: 'mysql',
         ...server(o),
-        // As the leyyo driver: TLS with mysql2's defaults, or the details of `.native(...)`.
-        ...(o.ssl === undefined
-          ? {}
-          : {
-              dialectOptions: {
-                ...dialectOptions,
-                ssl: o.ssl ? (dialectOptions.ssl ?? {}) : undefined,
-              },
-            }),
+        dialectOptions: {
+          ...dialectOptions,
+          // As the leyyo driver: TLS with mysql2's defaults, or the details of `.native(...)`.
+          ...(o.ssl === undefined ? {} : { ssl: o.ssl ? (dialectOptions.ssl ?? {}) : undefined }),
+          ...(o.connectTimeoutMs === undefined ? {} : { connectTimeout: o.connectTimeoutMs }),
+        },
       };
     },
     afterConnectOf: (settings) => {
@@ -199,13 +201,19 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
     load: async () => (await import('@leyyo/sql-mssql')).SqlMssql,
     pingSql: 'SELECT 1',
     // Sequelize's SQL Server dialect runs on tedious, which this package installs.
+    // tedious's names: `connectTimeout` and `requestTimeout` (every statement).
     optionsOf: (settings) => {
       const o = settings as SqlServerOptions;
       return {
         dialect: 'mssql',
         ...server(o),
         dialectOptions: {
-          options: { encrypt: o.ssl ?? false, trustServerCertificate: o.ssl !== true },
+          options: {
+            encrypt: o.ssl ?? false,
+            trustServerCertificate: o.ssl !== true,
+            ...(o.connectTimeoutMs === undefined ? {} : { connectTimeout: o.connectTimeoutMs }),
+            ...(o.statementTimeoutMs === undefined ? {} : { requestTimeout: o.statementTimeoutMs }),
+          },
         },
       };
     },
@@ -410,6 +418,7 @@ export class OrmSequelize {
   /** The driver of the type, never opened: it maps the errors of its library (`mapError`). */
   private _errors: SqlBase | undefined;
   private readonly _listings = new Map<AnyClass, OrmListing<SequelizeRow>>();
+  private readonly _opening = createOrmOpening();
 
   /** The setup of a Sequelize instance. */
   static create(name?: string): OrmSequelizeSetup {
@@ -473,11 +482,20 @@ export class OrmSequelize {
   /**
    * Reads the connection's settings from the type's SQL driver, defines the models and their
    * associations and opens the connection. `OrmSequelizeHost` calls it at bootstrap, after the
-   * config is loaded.
+   * config is loaded. A call while one runs waits for it (one connection is opened); a failed one
+   * leaves nothing open.
    * @throws {DeveloperError} `leyyo.orm.sequelize.missing-driver`, the errors of the driver's
    * config, and Sequelize's errors of the connect.
    */
   async resolve(): Promise<void> {
+    if (this._native !== undefined) {
+      return;
+    }
+    await this._opening.run(() => this._open());
+  }
+
+  /** Opens the connection; on a failure after it was made, it is closed again. */
+  private async _open(): Promise<void> {
     if (this._native !== undefined) {
       return;
     }
@@ -507,12 +525,22 @@ export class OrmSequelize {
       } = this._given.hook === undefined ? definition : this._given.hook(definition, cls);
       sequelize.define(name, attributes, modelOptions);
     }
-    for (const cls of this._given.models) {
-      sequelizeModels.associate(sequelize, cls);
+    try {
+      for (const cls of this._given.models) {
+        sequelizeModels.associate(sequelize, cls);
+      }
+      await sequelize.authenticate();
+      this._native = sequelize;
+      await this._attachSearch();
+    } catch (e) {
+      this._native = undefined;
+      await sequelize.close().catch((closing: unknown) => {
+        log.warn('A Sequelize connection that failed to open did not close', closing, {
+          name: this.name,
+        });
+      });
+      throw e;
     }
-    await sequelize.authenticate();
-    this._native = sequelize;
-    await this._attachSearch();
   }
 
   /**
@@ -567,8 +595,9 @@ export class OrmSequelize {
     return ormErrorMapper.map(e, SQL_ERRORS, this._errors);
   }
 
-  /** Closes the connection. */
+  /** Closes the connection; an opening that runs is waited for, then closed. */
   async close(): Promise<void> {
+    await this._opening.settled();
     const sequelize = this._native;
     this._native = undefined;
     await sequelize?.close();

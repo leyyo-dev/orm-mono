@@ -1,4 +1,4 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { Field } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -94,6 +94,26 @@ describe('[3.1] SQLite', () => {
         'mikroorm_queries_total connection=main,statement=select,result=ok',
       ]),
     );
+  });
+
+  test('[3.1.2] a second resolve while one runs opens one connection; a close during it closes that one', async () => {
+    const connect = vi.spyOn(SqlSqlite.prototype, 'connect');
+    const close = vi.spyOn(SqlSqlite.prototype, 'close');
+    try {
+      const item = OrmMikroorm.create()
+        .configure('sqlite', { file: vitestKit.tempFolder({}).pathOf('once.db') })
+        .entities(OrmMikroormDbNote)
+        .attach();
+      await Promise.all([item.resolve(), item.resolve(), item.close()]);
+      assert.equal(connect.mock.calls.length, 1);
+      assert.equal(close.mock.calls.length, 1);
+      assert.equal(
+        testTool.codeOf(() => item.native),
+        'leyyo.orm.not-resolved',
+      );
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
 

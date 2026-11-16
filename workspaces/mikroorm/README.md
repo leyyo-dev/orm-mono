@@ -43,7 +43,7 @@ not a type yet.
 ## Setup
 
 ```bash
-npm install @leyyo/core @leyyo/orm @leyyo/orm-mikroorm @leyyo/sql @leyyo/sql-kysely @leyyo/sql-postgres # or sql-mysql, sql-sqlite, sql-mssql
+npm install @leyyo/core @leyyo/orm @leyyo/entity-types @leyyo/orm-mikroorm @leyyo/sql @leyyo/sql-kysely @leyyo/sql-postgres # or sql-mysql, sql-sqlite, sql-mssql
 ```
 
 MikroORM comes with this package; import it from here (`import { mikroorm } from

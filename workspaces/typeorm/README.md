@@ -31,7 +31,7 @@ pool of its own, since it takes no outside pool.
 ## Setup
 
 ```bash
-npm install @leyyo/core @leyyo/orm @leyyo/orm-typeorm @leyyo/sql @leyyo/sql-postgres
+npm install @leyyo/core @leyyo/orm @leyyo/entity-types @leyyo/orm-typeorm @leyyo/sql @leyyo/sql-postgres
 ```
 
 TypeORM comes with this package; import it from here (`import { typeorm } from

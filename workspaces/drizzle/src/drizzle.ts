@@ -1,6 +1,7 @@
-import { DeveloperError } from '@leyyo/core';
+import { DeveloperError, logger } from '@leyyo/core';
 import type { Pair } from '@leyyo/entity-types';
 import {
+  createOrmOpening,
   createOrmPool,
   type OrmIdType,
   OrmListing,
@@ -36,6 +37,8 @@ import { drizzle as mysqlDrizzle, type MySql2Database } from 'drizzle-orm/mysql2
 import { drizzle as pgDrizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { drizzle as sqliteDrizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 import { SqliteHold } from './sqlite-hold.ts';
+
+const log = logger.named('leyyo.orm.drizzle');
 
 /** The database types a Drizzle instance runs on, with the options of their SQL driver. */
 export interface OrmDrizzleTypes {
@@ -326,6 +329,7 @@ export class OrmDrizzle<
   private _isOwned = false;
   private _native: OrmDrizzleDatabases<S>[T] | undefined;
   private readonly _listings = new Map<string, OrmListing<DrizzleRow>>();
+  private readonly _opening = createOrmOpening();
 
   /** The setup of a Drizzle instance. */
   static create(name?: string): OrmDrizzleSetup {
@@ -373,12 +377,23 @@ export class OrmDrizzle<
    * driver with the same parameters is shared, otherwise the instance opens one of its own.
    * `OrmDrizzleHost` calls it at bootstrap, after the config is loaded.
    * @throws {DeveloperError} `leyyo.orm.drizzle.missing-driver`, `leyyo.orm.ambiguous-share`, the
-   * errors of the driver's config and of its connect.
+   * errors of the driver's config and of its connect. A call while one runs waits for it (one
+   * connection is opened); a failed one leaves nothing open.
    */
   async resolve(): Promise<void> {
     if (this._database !== undefined) {
       return;
     }
+    await this._opening.run(() => this._open());
+  }
+
+  /** Opens or shares the connection; on a failure after it opened one, it is closed again. */
+  private async _open(): Promise<void> {
+    if (this._database !== undefined) {
+      return;
+    }
+    // Set again by this opening: the value of a closed instance stays readable until then.
+    this._isOwned = false;
     const { type, entry, options } = this._given;
     const own = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
     const shared = ormShare.find(own, sqls.list(), { kind: 'drizzle', name: this.name });
@@ -387,21 +402,39 @@ export class OrmDrizzle<
       this._isOwned = true;
     }
     this._database = shared ?? own;
-    const ref = this._given.search;
-    if (ref !== undefined) {
-      const engine = await ormSearchEngines.resolve(ref);
-      for (const key of Object.keys(this._given.listings)) {
-        await this.listing(key).attachSearch(engine);
+    try {
+      const ref = this._given.search;
+      if (ref !== undefined) {
+        const engine = await ormSearchEngines.resolve(ref);
+        for (const key of Object.keys(this._given.listings)) {
+          await this.listing(key).attachSearch(engine);
+        }
       }
+    } catch (e) {
+      await this._forget().catch((closing: unknown) => {
+        log.warn('A Drizzle connection that failed to open did not close', closing, {
+          name: this.name,
+        });
+      });
+      throw e;
     }
   }
 
-  /** Closes the connection the instance owns; a shared one is closed by its own lifecycle. */
+  /**
+   * Closes the connection the instance owns; a shared one is closed by its own lifecycle. An
+   * opening that runs is waited for, then closed.
+   */
   async close(): Promise<void> {
+    await this._opening.settled();
+    await this._forget();
+  }
+
+  /** Closes the connection the instance owns and forgets it, so a next `resolve` opens it again. */
+  private async _forget(): Promise<void> {
+    const database = this._isOwned ? this._database : undefined;
     this._native = undefined;
-    if (this._isOwned) {
-      await this._database?.close();
-    }
+    this._database = undefined;
+    await database?.close();
   }
 
   /**

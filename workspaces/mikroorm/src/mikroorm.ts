@@ -1,6 +1,7 @@
-import { DeveloperError, type AnyClass } from '@leyyo/core';
+import { DeveloperError, logger, type AnyClass } from '@leyyo/core';
 import type { Pair } from '@leyyo/entity-types';
 import {
+  createOrmOpening,
   createOrmPool,
   OrmListing,
   type OrmPage,
@@ -94,11 +95,16 @@ type OrmMikroormTypeEntry = {
   readonly driver: () => Promise<Options['driver']>;
 } & (
   | { readonly dialect: SqlKyselyType; readonly optionsFrom?: never }
-  | { readonly optionsFrom: (settings: object) => Partial<Options>; readonly dialect?: never }
+  | {
+      readonly optionsFrom: (settings: object, native: OrmMikroormNative) => Partial<Options>;
+      readonly dialect?: never;
+    }
 );
 
 /** The error classes of `@leyyo/sql` the errors of the ORM map to. */
 const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
+
+const log = logger.named('leyyo.orm.mikroorm');
 
 /** The adapter, for the errors of `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
@@ -136,8 +142,10 @@ const TYPES: Readonly<Record<OrmMikroormType, OrmMikroormTypeEntry>> = {
     config: 'leyyo.sql.mssql.SqlMssqlConfig',
     load: async () => (await import('@leyyo/sql-mssql')).SqlMssql,
     driver: async () => (await import('@mikro-orm/mssql')).MsSqlDriver,
-    // MikroORM's SQL Server driver runs on tedious, not on the `mssql` pool of the leyyo driver.
-    optionsFrom: (settings) => {
+    // MikroORM's SQL Server driver runs on tedious, not on the `mssql` pool of the leyyo driver;
+    // `driverOptions` reach tedious (`connectTimeout`, `requestTimeout` of every statement), the
+    // pool is tarn's (`acquireTimeoutMillis`, its wait for a free connection).
+    optionsFrom: (settings, native) => {
       const o = settings as SqlServerOptions;
       return {
         host: o.host,
@@ -149,10 +157,20 @@ const TYPES: Readonly<Record<OrmMikroormType, OrmMikroormTypeEntry>> = {
           ? {}
           : {
               pool: {
+                ...native.pool,
                 ...(o.pool.min === undefined ? {} : { min: o.pool.min }),
                 ...(o.pool.max === undefined ? {} : { max: o.pool.max }),
+                ...(o.pool.acquireTimeoutMs === undefined
+                  ? {}
+                  : { acquireTimeoutMillis: o.pool.acquireTimeoutMs }),
               },
             }),
+        driverOptions: {
+          options: {
+            ...(o.connectTimeoutMs === undefined ? {} : { connectTimeout: o.connectTimeoutMs }),
+            ...(o.statementTimeoutMs === undefined ? {} : { requestTimeout: o.statementTimeoutMs }),
+          },
+        },
       };
     },
   },
@@ -316,6 +334,7 @@ export class OrmMikroorm {
   private _isOwned = false;
   private _native: MikroORM | undefined;
   private readonly _listings = new Map<AnyClass, OrmListing<MikroormRow>>();
+  private readonly _opening = createOrmOpening();
 
   /** The setup of a MikroORM instance. */
   static create(name?: string): OrmMikroormSetup {
@@ -392,27 +411,52 @@ export class OrmMikroorm {
    * Opens or shares the connection and starts MikroORM. `OrmMikroormHost` calls it at bootstrap,
    * after the config is loaded.
    * @throws {DeveloperError} `leyyo.orm.mikroorm.missing-driver`, `leyyo.orm.ambiguous-share`,
-   * the errors of the driver's config and connect, and MikroORM's errors of its start.
+   * the errors of the driver's config and connect, and MikroORM's errors of its start. A call
+   * while one runs waits for it (one connection is opened); a failed one leaves nothing open.
    */
   async resolve(): Promise<void> {
     if (this._native !== undefined) {
       return;
     }
+    await this._opening.run(async () => {
+      try {
+        await this._open();
+      } catch (e) {
+        await this._forget().catch((closing: unknown) => {
+          log.warn('A MikroORM connection that failed to open did not close', closing, {
+            name: this.name,
+          });
+        });
+        throw e;
+      }
+    });
+  }
+
+  /** Opens or shares the connection and starts MikroORM. */
+  private async _open(): Promise<void> {
+    if (this._native !== undefined) {
+      return;
+    }
+    // Set again by this opening: the value of a closed instance stays readable until then.
+    this._isOwned = false;
     const { type, entry, options } = this._given;
     const own = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
     let connect: Partial<Options>;
     if (entry.dialect === undefined) {
       // Built only to read its settings; MikroORM opens the pool.
-      connect = entry.optionsFrom(await ormSqlType.timeoutsOf(own.$leyyo.options()));
+      connect = entry.optionsFrom(
+        await ormSqlType.timeoutsOf(own.$leyyo.options()),
+        this._given.native,
+      );
       this._isOwned = true;
     } else {
       const shared = ormShare.find(own, sqls.list(), { kind: 'mikroorm', name: this.name });
-      if (shared === undefined) {
-        await own.connect();
-        this._isOwned = true;
-      }
       const database = shared ?? own;
       this._database = database;
+      if (shared === undefined) {
+        this._isOwned = true;
+        await own.connect();
+      }
       const dialect = sqlKyselyTypes.find(entry.dialect)?.dialectOf(database);
       if (dialect === undefined) {
         throw new DeveloperError(
@@ -468,11 +512,23 @@ export class OrmMikroorm {
    * own lifecycle.
    */
   async close(): Promise<void> {
+    await this._opening.settled();
+    await this._forget();
+  }
+
+  /**
+   * Closes MikroORM and the connection the instance owns and forgets them, so a next `resolve`
+   * opens them again; a failing MikroORM close still closes the connection.
+   */
+  private async _forget(): Promise<void> {
     const native = this._native;
+    const database = this._isOwned ? this._database : undefined;
     this._native = undefined;
-    await native?.close();
-    if (this._isOwned) {
-      await this._database?.close();
+    this._database = undefined;
+    try {
+      await native?.close();
+    } finally {
+      await database?.close();
     }
   }
 

@@ -52,4 +52,11 @@ describe('[4.1] options of the leyyo driver that reach the database library', ()
     assert.ok(!('ssl' in (config ?? {})));
     testMatch.same(config?.['sessionVariables'], { max_execution_time: 300_000 });
   });
+
+  test('[4.1.3] MySQL: the pool waits for a free connection at most pool.acquireTimeoutMs, 10 s by default', async () => {
+    assert.equal((await configOf({}))?.['acquireTimeout'], 10_000);
+    prismas.$testReset();
+    seen.PrismaMariaDb.mockClear();
+    assert.equal((await configOf({ pool: { acquireTimeoutMs: 500 } }))?.['acquireTimeout'], 500);
+  });
 });

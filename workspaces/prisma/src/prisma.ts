@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { DeveloperError } from '@leyyo/core';
+import { DeveloperError, logger } from '@leyyo/core';
 import type { Pair } from '@leyyo/entity-types';
 import {
+  createOrmOpening,
   createOrmPool,
   type OrmIdType,
   OrmListing,
@@ -31,6 +32,7 @@ import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { PrismaMssql } from '@prisma/adapter-mssql';
 import { ormPrismaMetrics } from './metrics.ts';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaSqliteSerial } from './sqlite-serial.ts';
 
 /** The database types a Prisma instance runs on, with the options of their SQL driver. */
 export interface OrmPrismaTypes {
@@ -89,6 +91,8 @@ type OrmPrismaTypeEntry = {
   | { readonly adapterFrom: (settings: object) => OrmPrismaAdapter; readonly adapterOf?: never }
 );
 
+const log = logger.named('leyyo.orm.prisma');
+
 /** The error classes of `@leyyo/sql` the errors of the ORM map to. */
 const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
@@ -124,6 +128,10 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
         database: o.database,
         ...(o.pool?.max === undefined ? {} : { connectionLimit: o.pool.max }),
         ...(o.connectTimeoutMs === undefined ? {} : { connectTimeout: o.connectTimeoutMs }),
+        // The wait of the pool for a free connection.
+        ...(o.pool?.acquireTimeoutMs === undefined
+          ? {}
+          : { acquireTimeout: o.pool.acquireTimeoutMs }),
         // TLS with the defaults of `mariadb` (the certificate is verified).
         ...(o.ssl === undefined ? {} : { ssl: o.ssl }),
         // MySQL's limit of the session (it applies to SELECT); `queryTimeout` of `mariadb` works
@@ -155,6 +163,9 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
         pool: {
           ...(o.pool?.max === undefined ? {} : { max: o.pool.max }),
           ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
+          ...(o.pool?.acquireTimeoutMs === undefined
+            ? {}
+            : { acquireTimeoutMillis: o.pool.acquireTimeoutMs }),
         },
         ...(o.connectTimeoutMs === undefined ? {} : { connectionTimeout: o.connectTimeoutMs }),
         ...(o.statementTimeoutMs === undefined ? {} : { requestTimeout: o.statementTimeoutMs }),
@@ -168,10 +179,13 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
     // Prisma's SQLite adapter runs on better-sqlite3, not on the `node:sqlite` of the leyyo driver.
     adapterFrom: (settings) => {
       const o = settings as SqlFileOptions;
-      return new PrismaBetterSqlite3({
-        url: o.file,
-        ...(o.isReadOnly === true ? { readonly: true } : {}),
-      });
+      // Statements outside a transaction wait for it (`PrismaSqliteSerial`).
+      return PrismaSqliteSerial.of(
+        new PrismaBetterSqlite3({
+          url: o.file,
+          ...(o.isReadOnly === true ? { readonly: true } : {}),
+        }),
+      );
     },
   },
 };
@@ -363,6 +377,7 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
   private readonly _deferred = new AsyncLocalStorage<(() => Promise<void>)[]>();
   private readonly _listingsGiven: OrmPrismaListings;
   private readonly _listings = new Map<string, OrmListing<PrismaRow>>();
+  private readonly _opening = createOrmOpening();
 
   /** The setup of a Prisma instance. */
   static create(name?: string): OrmPrismaSetup {
@@ -561,31 +576,47 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
    * `OrmPrismaHost` calls it at bootstrap, after the config is loaded.
    * @throws {DeveloperError} `leyyo.orm.prisma.missing-driver` when the driver is not installed,
    * `leyyo.orm.ambiguous-share` when several attached connections match, the errors of the
-   * driver's config and of its connect.
+   * driver's config and of its connect. A call while one runs waits for it (one connection is
+   * opened); a failed one leaves nothing open.
    */
   async resolve(): Promise<void> {
     if (this._database !== undefined || this._settings !== undefined) {
       return;
     }
+    await this._opening.run(() => this._open());
+  }
+
+  /** Makes the connection; on a failure after it opened one, it is closed again. */
+  private async _open(): Promise<void> {
+    if (this._database !== undefined || this._settings !== undefined) {
+      return;
+    }
+    // Set again by this opening: the value of a closed instance stays readable until then.
+    this._isOwned = false;
     const { type, entry, options } = this._given;
     const own = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
     if (entry.adapterFrom !== undefined) {
       // Built only to read its settings; Prisma's adapter opens the pool.
       this._settings = await ormSqlType.timeoutsOf(own.$leyyo.options());
       this._isOwned = true;
-      await this._attachSearch();
-      return;
+    } else {
+      const shared = ormShare.find(own, sqls.list(), { kind: 'prisma', name: this.name });
+      if (shared === undefined) {
+        await own.connect();
+        this._isOwned = true;
+      }
+      this._database = shared ?? own;
     }
-    const shared = ormShare.find(own, sqls.list(), { kind: 'prisma', name: this.name });
-    if (shared !== undefined) {
-      this._database = shared;
+    try {
       await this._attachSearch();
-      return;
+    } catch (e) {
+      await this._forget().catch((closing: unknown) => {
+        log.warn('A Prisma connection that failed to open did not close', closing, {
+          name: this.name,
+        });
+      });
+      throw e;
     }
-    await own.connect();
-    this._database = own;
-    this._isOwned = true;
-    await this._attachSearch();
   }
 
   /**
@@ -762,14 +793,26 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
    * its own lifecycle.
    */
   async close(): Promise<void> {
+    await this._opening.settled();
     const client = this._native;
     this._native = undefined;
     this._raw = undefined;
-    if (client !== undefined) {
-      await client.$disconnect();
+    try {
+      if (client !== undefined) {
+        await client.$disconnect();
+      }
+    } finally {
+      await this._forget();
     }
-    if (this._isOwned) {
-      await this._database?.close();
-    }
+  }
+
+  /**
+   * Closes the connection the instance owns and forgets it, so a next `resolve` opens it again.
+   */
+  private async _forget(): Promise<void> {
+    const database = this._isOwned ? this._database : undefined;
+    this._database = undefined;
+    this._settings = undefined;
+    await database?.close();
   }
 }

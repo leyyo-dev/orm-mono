@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-prisma",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Prisma on a SQL connection of the Leyyo SQL base, shared with an attached one when the parameters match",
   "keywords": [
     "leyyo",
@@ -64,7 +64,8 @@
     "@leyyo/search": "^2.0.0",
     "@leyyo/sql-mysql": "^2.0.0",
     "@leyyo/sql-mssql": "^2.0.0",
-    "@leyyo/sql-sqlite": "^2.0.0"
+    "@leyyo/sql-sqlite": "^2.0.0",
+    "@leyyo/entity-types": "^2.0.0"
   },
   "devDependencies": {
     "@leyyo/core": "^2.0.0",
@@ -80,7 +81,8 @@
     "@leyyo/http": "^2.0.0",
     "@leyyo/server": "^2.0.0",
     "@leyyo/test": "^2.0.0",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "@leyyo/entity-types": "^2.0.0"
   },
   "peerDependenciesMeta": {
     "@leyyo/sql-postgres": {
@@ -105,7 +107,6 @@
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
-    "@leyyo/entity-types": "^2.0.0",
     "@prisma/adapter-mariadb": "7.10.1",
     "@prisma/adapter-mssql": "7.10.1",
     "@prisma/adapter-better-sqlite3": "7.10.1"

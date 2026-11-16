@@ -2,7 +2,13 @@ import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { connections, logger, type DeveloperError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { createOrmPool, OrmSetup, OrmUnavailableError, type OrmItem } from '@leyyo/orm';
+import {
+  createOrmOpening,
+  createOrmPool,
+  OrmSetup,
+  OrmUnavailableError,
+  type OrmItem,
+} from '@leyyo/orm';
 
 /** An instance that records what the pool did with it. */
 class Item implements OrmItem {
@@ -150,6 +156,41 @@ describe('[2.1] pool', () => {
     assert.ok(reason instanceof Error);
     testMatch.same(fields, { kind: 'item', name: 'broken' });
   });
+
+  test('[2.1.10] close waits for a hung instance at most its time limit, says so once, and still closes the others', async () => {
+    const pool = createOrmPool<Item>('item');
+    const hung = new ItemSetup(pool, 'hung').value('x').attach();
+    const fine = new ItemSetup(pool, 'fine').value('x').attach();
+    let fail: (e: unknown) => void = () => undefined;
+    vi.spyOn(hung, 'close').mockReturnValue(
+      new Promise<void>((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    const warn = vi.fn<(message: string, ...args: unknown[]) => void>();
+    vi.spyOn(logger, 'named').mockReturnValue({ warn } as unknown as ReturnType<
+      typeof logger.named
+    >);
+    try {
+      const startedAt = performance.now();
+      await pool.$leyyo.close(50);
+      assert.ok(performance.now() - startedAt < 1_000);
+      testMatch.same(fine.calls, ['close']);
+      testMatch.same(warn.mock.calls, [
+        [
+          'An ORM instance did not close in time; it goes on closing in the background',
+          { kind: 'item', name: 'hung', timeoutMs: 50 },
+        ],
+      ]);
+      // A late failure is logged, never an unhandled rejection.
+      fail(new Error('late close failed'));
+      await testTool.settle(20);
+      assert.equal(warn.mock.calls.length, 2);
+      assert.equal(warn.mock.calls[1]?.[0], 'An ORM instance failed to close');
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
 
 describe('[2.2] setup', () => {
@@ -195,5 +236,60 @@ describe('[2.2] setup', () => {
       testTool.codeOf(() => setup.optional()),
       'leyyo.orm.attached',
     );
+  });
+});
+
+describe('[2.3] opening', () => {
+  test('[2.3.1] a second run while one runs joins it; the work runs once', async () => {
+    const opening = createOrmOpening();
+    let opened = 0;
+    let finish: () => void = () => undefined;
+    const open = (): Promise<void> => {
+      opened += 1;
+      return new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+    };
+    const first = opening.run(open);
+    const second = opening.run(open);
+    finish();
+    await Promise.all([first, second]);
+    assert.equal(opened, 1);
+  });
+
+  test('[2.3.2] a failed run is forgotten: every joined caller gets its error, the next run tries again', async () => {
+    const opening = createOrmOpening();
+    let opened = 0;
+    const refused = (): Promise<void> => {
+      opened += 1;
+      return Promise.reject(new Error('refused'));
+    };
+    const results = await Promise.allSettled([opening.run(refused), opening.run(refused)]);
+    testMatch.same(
+      results.map((r) => r.status),
+      ['rejected', 'rejected'],
+    );
+    await opening.run(() => Promise.resolve());
+    assert.equal(opened, 1);
+    await opening.settled();
+  });
+
+  test('[2.3.3] settled waits for a running opening, also a failing one, and never rejects', async () => {
+    const opening = createOrmOpening();
+    const order: string[] = [];
+    let fail: (e: unknown) => void = () => undefined;
+    const running = opening.run(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          fail = reject;
+        }),
+    );
+    const settled = opening.settled().then(() => order.push('settled'));
+    await testTool.settle(10);
+    order.push('failing');
+    fail(new Error('refused'));
+    await settled;
+    await assert.rejects(running, /refused/);
+    testMatch.same(order, ['failing', 'settled']);
   });
 });

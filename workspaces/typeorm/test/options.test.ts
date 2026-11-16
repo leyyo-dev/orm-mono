@@ -10,6 +10,7 @@ import {
   typeorms,
 } from '@leyyo/orm-typeorm';
 import { Field } from '@leyyo/core';
+import { SqlTimeoutError } from '@leyyo/sql';
 
 // What reached the database libraries: their pool options and what ran on a new connection.
 const seen = vi.hoisted(() => ({
@@ -122,5 +123,85 @@ describe('[4.1] options of the leyyo driver that reach the database library', ()
       () => undefined,
     );
     assert.equal(session.callTimeout, 300_000);
+  });
+
+  test('[4.1.5] MySQL: a pool waits for a free connection at most pool.acquireTimeoutMs; one handed out later goes back at once', async () => {
+    const waiting: ((e: unknown, connection?: object) => void)[] = [];
+    const driver = {
+      createPool: () =>
+        Object.assign(new EventEmitter(), {
+          getConnection(done: (e: unknown, connection?: object) => void) {
+            waiting.push(done);
+          },
+          end(done: () => void) {
+            done();
+          },
+        }),
+    };
+    OrmTypeorm.create()
+      .configure('mysql', { ...SERVER, pool: { acquireTimeoutMs: 50 } })
+      .entities(OrmTypeormOptionNote)
+      .native({ driver })
+      .attach();
+    const error = await new OrmTypeormHost().resolve().then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    assert.ok(error instanceof SqlTimeoutError);
+    testMatch.like(error.params, { op: 'acquire', timeoutMs: 50 });
+    const release = vi.fn();
+    waiting[0]?.(null, { release });
+    assert.equal(release.mock.calls.length, 1);
+  });
+
+  test('[4.1.6] PostgreSQL: every client of the pool keeps an error listener, also while it is checked out', async () => {
+    const clients: EventEmitter[] = [];
+    class Pool extends EventEmitter {
+      connect(done: (e: unknown) => void) {
+        const client = new EventEmitter();
+        clients.push(client);
+        this.emit('connect', client);
+        done(new Error('no server in this test'));
+      }
+      end() {
+        return Promise.resolve();
+      }
+    }
+    OrmTypeorm.create()
+      .configure('postgres', SERVER)
+      .entities(OrmTypeormOptionNote)
+      .native({ driver: { Pool } })
+      .attach();
+    await assert.rejects(new OrmTypeormHost().resolve(), /no server/);
+    const [client] = clients;
+    assert.ok(client !== undefined);
+    assert.equal(client.listenerCount('error'), 1);
+    // The server goes away: logged, never an uncaught error.
+    client.emit('error', new Error('terminating connection'));
+  });
+
+  test('[4.1.7] SQL Server: the time limits and the pool reach the mssql library under its own names', async () => {
+    const seenPools: Record<string, unknown>[] = [];
+    class ConnectionPool extends EventEmitter {
+      constructor(options: Record<string, unknown>) {
+        super();
+        seenPools.push(options);
+      }
+      connect(done: (e: unknown) => void) {
+        done(new Error('no server in this test'));
+        return this;
+      }
+    }
+    OrmTypeorm.create()
+      .configure('mssql', { ...SERVER, connectTimeoutMs: 3000, pool: { max: 4 } })
+      .entities(OrmTypeormOptionNote)
+      .native({ driver: { ConnectionPool } })
+      .attach();
+    await assert.rejects(new OrmTypeormHost().resolve(), /no server/);
+    testMatch.like(seenPools[0], {
+      connectionTimeout: 3000,
+      requestTimeout: 300_000,
+      pool: { max: 4, acquireTimeoutMillis: 10_000 },
+    });
   });
 });

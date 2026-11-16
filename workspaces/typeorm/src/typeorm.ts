@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { DeveloperError, logger, type AnyClass } from '@leyyo/core';
 import type { Pair } from '@leyyo/entity-types';
 import {
+  createOrmOpening,
   createOrmPool,
   OrmListing,
   OrmMetricsImpl,
@@ -41,6 +42,7 @@ import {
 import { typeormMeta } from './decorators.ts';
 import { typeormSchemas } from './entity-schema.ts';
 import { ormTypeormMetrics } from './metrics.ts';
+import { TypeormSqliteSerial } from './sqlite-serial.ts';
 
 /** The database types a TypeORM instance runs on, with the options of their SQL driver. */
 export interface OrmTypeormTypes {
@@ -113,6 +115,8 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
     config: 'leyyo.sql.postgres.SqlPostgresConfig',
     load: async () => (await import('@leyyo/sql-postgres')).SqlPostgres,
     pingSql: 'SELECT 1',
+    libraryOf: (_settings, native) =>
+      Promise.resolve(pgWithErrorListener(native.driver ?? requireOfTypeorm('pg'))),
     optionsOf: (settings) => {
       const o = settings as SqlServerOptions;
       return {
@@ -154,11 +158,12 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
       };
     },
     libraryOf: (settings, native) => {
-      const { statementTimeoutMs } = settings as SqlServerOptions;
+      const { statementTimeoutMs, pool } = settings as SqlServerOptions;
       return Promise.resolve(
-        statementTimeoutMs === undefined
-          ? undefined
-          : mysqlWithTimeout(native.driver ?? requireOfTypeorm('mysql2'), statementTimeoutMs),
+        mysqlWithTimeout(native.driver ?? requireOfTypeorm('mysql2'), {
+          statementMs: statementTimeoutMs,
+          acquireMs: pool?.acquireTimeoutMs,
+        }),
       );
     },
   },
@@ -167,12 +172,25 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
     config: 'leyyo.sql.mssql.SqlMssqlConfig',
     load: async () => (await import('@leyyo/sql-mssql')).SqlMssql,
     pingSql: 'SELECT 1',
-    optionsOf: (settings) => {
+    optionsOf: (settings, native) => {
       const o = settings as SqlServerOptions;
+      const { connectTimeout, poolSize, ...rest } = server(o);
+      // The `mssql` library's names: its pool (tarn) waits `acquireTimeoutMillis` for a connection.
+      const own = (native as { pool?: object }).pool;
       return {
         type: 'mssql',
-        ...server(o),
+        ...rest,
         options: { encrypt: o.ssl ?? false, trustServerCertificate: o.ssl !== true },
+        ...(connectTimeout === undefined ? {} : { connectionTimeout: connectTimeout }),
+        ...(o.statementTimeoutMs === undefined ? {} : { requestTimeout: o.statementTimeoutMs }),
+        pool: {
+          ...own,
+          ...(poolSize === undefined ? {} : { max: poolSize }),
+          ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
+          ...(o.pool?.acquireTimeoutMs === undefined
+            ? {}
+            : { acquireTimeoutMillis: o.pool.acquireTimeoutMs }),
+        },
       };
     },
   },
@@ -221,40 +239,121 @@ function requireOfTypeorm(name: string): unknown {
   return createRequire(require.resolve('typeorm'))(name);
 }
 
-/** The part of mysql2's (callback) module and pool the statement timeout needs. */
+/** The part of mysql2's (callback) module and pool the time limits need. */
 interface Mysql2Module {
-  createPool(options: object): {
-    on(event: 'connection', listener: (connection: Mysql2Connection) => void): void;
-  };
+  createPool(options: object): Mysql2Pool;
+}
+
+/** A pool of mysql2. */
+interface Mysql2Pool {
+  on(event: 'connection', listener: (connection: Mysql2Connection) => void): void;
+  getConnection(done: (e: unknown, connection?: Mysql2Connection) => void): void;
 }
 
 /** A connection of mysql2's pool. */
 interface Mysql2Connection {
   query(sql: string, callback: (e: unknown) => void): void;
+  release?(): void;
+}
+
+/** The time limits of the pools of `mysqlWithTimeout`, in milliseconds; missing or `0` is none. */
+interface MysqlLimits {
+  readonly statementMs: number | undefined;
+  readonly acquireMs: number | undefined;
 }
 
 /**
- * mysql2 whose pools limit every statement of a new connection to `timeoutMs`
- * (`max_execution_time` of the session; MySQL applies it to `SELECT`), as TypeORM has no option
- * for it. The other members are mysql2's.
+ * mysql2 whose pools limit every statement of a new connection to `statementMs`
+ * (`max_execution_time` of the session; MySQL applies it to `SELECT`) and wait at most
+ * `acquireMs` for a free connection (`SqlTimeoutError`, op `acquire`), as neither TypeORM nor
+ * mysql2's pool has an option for them; a connection the pool hands out after its wait was given
+ * up goes back at once. The other members are mysql2's.
  */
-function mysqlWithTimeout(library: unknown, timeoutMs: number): unknown {
+function mysqlWithTimeout(library: unknown, limits: MysqlLimits): unknown {
   const mysql = library as Mysql2Module;
-  const sql = `SET SESSION max_execution_time = ${String(Math.max(0, Math.trunc(timeoutMs)))}`;
+  const { statementMs, acquireMs } = limits;
+  const sql =
+    statementMs === undefined
+      ? undefined
+      : `SET SESSION max_execution_time = ${String(Math.max(0, Math.trunc(statementMs)))}`;
   return Object.assign(Object.create(mysql) as object, {
     createPool: (options: object) => {
       const pool = mysql.createPool(options);
-      // Before the pool hands the connection out: mysql2 runs its commands in order.
-      pool.on('connection', (connection) => {
-        connection.query(sql, (e) => {
-          if (e !== null && e !== undefined) {
-            log.warn('the statement timeout of a MySQL connection is not set', { cause: e });
-          }
+      if (sql !== undefined) {
+        // Before the pool hands the connection out: mysql2 runs its commands in order.
+        pool.on('connection', (connection) => {
+          connection.query(sql, (e) => {
+            if (e !== null && e !== undefined) {
+              log.warn('the statement timeout of a MySQL connection is not set', e);
+            }
+          });
         });
-      });
+      }
+      if (acquireMs !== undefined && acquireMs > 0) {
+        const getConnection = pool.getConnection.bind(pool);
+        // mysql2's own `query` of the pool calls this one too.
+        pool.getConnection = (done) => {
+          let isLate = false;
+          const timer = setTimeout(() => {
+            isLate = true;
+            // A throw of the caller's callback in a timer would end the process.
+            try {
+              done(
+                new leyyoSql.SqlTimeoutError({
+                  database: (options as { database?: string }).database,
+                  op: 'acquire',
+                  timeoutMs: acquireMs,
+                }),
+              );
+            } catch (e) {
+              log.warn('The callback of a MySQL acquire timeout failed', e);
+            }
+          }, acquireMs);
+          getConnection((e, connection) => {
+            if (isLate) {
+              connection?.release?.();
+              return;
+            }
+            clearTimeout(timer);
+            done(e, connection);
+          });
+        };
+      }
       return pool;
     },
   });
+}
+
+/** The part of the `pg` module and its pool the error listener needs. */
+interface PgModule {
+  Pool: new (options: object) => {
+    on(
+      event: 'connect',
+      listener: (client: { on(event: 'error', f: (e: unknown) => void): void }) => void,
+    ): void;
+  };
+}
+
+/**
+ * `pg` whose pools give every client an `'error'` listener when it connects. pg-pool removes its
+ * own listener of an idle client while the client is checked out, and TypeORM adds none, so a
+ * client that loses its server while a query runner holds it (a restart, a killed backend) would
+ * end the process. The error still reaches the query that runs on it. The other members are
+ * pg's.
+ */
+function pgWithErrorListener(library: unknown): unknown {
+  const pg = library as PgModule;
+  class Pool extends pg.Pool {
+    constructor(options: object) {
+      super(options);
+      this.on('connect', (client) => {
+        client.on('error', (e) => {
+          log.warn('A PostgreSQL connection of TypeORM failed', e);
+        });
+      });
+    }
+  }
+  return Object.assign(Object.create(pg) as object, { Pool });
 }
 
 /** An Easy Connect string over TLS, as the leyyo Oracle driver makes it. */
@@ -441,6 +540,7 @@ export class OrmTypeorm {
   /** The driver of the type, never opened: it maps the errors of its library (`mapError`). */
   private _errors: SqlBase | undefined;
   private readonly _listings = new Map<AnyClass, OrmListing<ObjectLiteral>>();
+  private readonly _opening = createOrmOpening();
 
   /** The setup of a TypeORM instance. */
   static create(name?: string): OrmTypeormSetup {
@@ -493,11 +593,20 @@ export class OrmTypeorm {
 
   /**
    * Reads the connection's settings from the type's SQL driver and opens the data source.
-   * `OrmTypeormHost` calls it at bootstrap, after the config is loaded.
+   * `OrmTypeormHost` calls it at bootstrap, after the config is loaded. A call while one runs
+   * waits for it (one data source is opened); a failed one leaves nothing open.
    * @throws {DeveloperError} `leyyo.orm.typeorm.missing-driver` when the driver is not
    * installed, the errors of the driver's config, and TypeORM's errors of the connect.
    */
   async resolve(): Promise<void> {
+    if (this._native !== undefined) {
+      return;
+    }
+    await this._opening.run(() => this._open());
+  }
+
+  /** Opens the data source; on a failure after it opened, it is destroyed again. */
+  private async _open(): Promise<void> {
     if (this._native !== undefined) {
       return;
     }
@@ -514,9 +623,22 @@ export class OrmTypeorm {
       entities: this._entities(),
     } as DataSourceOptions);
     await source.initialize();
-    source.subscribers.push(this._measuring());
-    this._native = source;
-    await this._attachSearch(source);
+    try {
+      if (type === 'sqlite') {
+        TypeormSqliteSerial.attach(source);
+      }
+      source.subscribers.push(this._measuring());
+      this._native = source;
+      await this._attachSearch(source);
+    } catch (e) {
+      this._native = undefined;
+      await source.destroy().catch((closing: unknown) => {
+        log.warn('A TypeORM data source that failed to open did not close', closing, {
+          name: this.name,
+        });
+      });
+      throw e;
+    }
   }
 
   /**
@@ -716,8 +838,9 @@ export class OrmTypeorm {
     };
   }
 
-  /** Closes the data source and its pool. */
+  /** Closes the data source and its pool; an opening that runs is waited for, then closed. */
   async close(): Promise<void> {
+    await this._opening.settled();
     const source = this._native;
     this._native = undefined;
     if (source?.isInitialized === true) {

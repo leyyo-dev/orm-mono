@@ -43,7 +43,7 @@ Only the SQL driver of the type used is installed; the others are optional peers
 ## Setup
 
 ```bash
-npm install @leyyo/core @leyyo/orm @leyyo/orm-sequelize @leyyo/sql @leyyo/sql-postgres # or another type's driver
+npm install @leyyo/core @leyyo/orm @leyyo/entity-types @leyyo/orm-sequelize @leyyo/sql @leyyo/sql-postgres # or another type's driver
 ```
 
 Sequelize (and `pg-hstore`, which it loads for PostgreSQL) comes with this package; import it from

@@ -1,13 +1,15 @@
-import { DeveloperError, type AnyClass } from '@leyyo/core';
+import { DeveloperError, logger, type AnyClass } from '@leyyo/core';
 import {
   DocumentExistsError,
   documents,
+  DocumentTimeoutError,
   DocumentUnavailableError,
   type DocumentBase,
 } from '@leyyo/document';
 import type { DocumentMongodb, DocumentMongodbOptions } from '@leyyo/document-mongodb';
 import type { Pair } from '@leyyo/entity-types';
 import {
+  createOrmOpening,
   createOrmPool,
   OrmListing,
   ormSearchEngines,
@@ -54,8 +56,11 @@ interface OrmMongooseDriver {
 const MONGO_ERRORS: OrmErrorClasses = {
   duplicate: DocumentExistsError,
   unavailable: DocumentUnavailableError,
-  timeout: DocumentUnavailableError,
+  // A timeout fails the call only (504); the store stays up.
+  timeout: DocumentTimeoutError,
 };
+
+const log = logger.named('leyyo.orm.mongoose');
 
 /** The operations measured: query, document and aggregate middleware of Mongoose. */
 const MEASURED = [
@@ -208,6 +213,7 @@ export class OrmMongoose {
   private _isOwned = false;
   private _connection: Connection | undefined;
   private readonly _listings = new Map<AnyClass, OrmListing<MongooseRow>>();
+  private readonly _opening = createOrmOpening();
 
   /** The setup of a Mongoose instance. */
   static create(name?: string): OrmMongooseSetup {
@@ -308,6 +314,16 @@ export class OrmMongoose {
     if (this._store !== undefined) {
       return;
     }
+    await this._opening.run(() => this._open());
+  }
+
+  /** Opens or shares the store; on a failure after it opened one, it is closed again. */
+  private async _open(): Promise<void> {
+    if (this._store !== undefined) {
+      return;
+    }
+    // Set again by this opening: the value of a closed instance stays readable until then.
+    this._isOwned = false;
     let driver: OrmMongooseDriver;
     try {
       driver = (await import('@leyyo/document-mongodb')).DocumentMongodb;
@@ -331,15 +347,21 @@ export class OrmMongoose {
       kind: 'mongoose',
       name: this.name,
     });
-    if (shared !== undefined) {
-      this._store = shared as DocumentMongodb;
-      await this._attachSearch();
-      return;
+    if (shared === undefined) {
+      await own.connect();
+      this._isOwned = true;
     }
-    await own.connect();
-    this._store = own;
-    this._isOwned = true;
-    await this._attachSearch();
+    this._store = (shared as DocumentMongodb | undefined) ?? own;
+    try {
+      await this._attachSearch();
+    } catch (e) {
+      await this._forget().catch((closing: unknown) => {
+        log.warn('A Mongoose store that failed to open did not close', closing, {
+          name: this.name,
+        });
+      });
+      throw e;
+    }
   }
 
   /**
@@ -512,9 +534,15 @@ export class OrmMongoose {
    * is closed by its own lifecycle, so the connection is only dropped.
    */
   async close(): Promise<void> {
+    await this._opening.settled();
+    await this._forget();
+  }
+
+  /** Closes the store the instance owns and forgets it, so a next `resolve` opens it again. */
+  private async _forget(): Promise<void> {
+    const store = this._isOwned ? this._store : undefined;
     this._connection = undefined;
-    if (this._isOwned) {
-      await this._store?.close();
-    }
+    this._store = undefined;
+    await store?.close();
   }
 }

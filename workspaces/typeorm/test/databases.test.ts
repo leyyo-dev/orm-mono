@@ -1,4 +1,4 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { Field } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -10,6 +10,7 @@ import {
   TypeormEntity,
   typeormSchemas,
   typeorms,
+  typeorm,
   type OrmTypeormType,
 } from '@leyyo/orm-typeorm';
 import { MaxLength } from '@leyyo/rule-validator';
@@ -34,6 +35,12 @@ class OrmTypeormDbNote {
   @Field('date') at!: Date;
   @Field('List<text>') tags!: string[];
   @Field(Meta) meta!: Meta;
+}
+
+@TypeormEntity('orm_typeorm_serial_note')
+class OrmTypeormSerialNote {
+  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('text') @MaxLength(20) title!: string;
 }
 
 afterEach(() => {
@@ -113,6 +120,68 @@ describe('[3.1] column types', () => {
 describe('[3.2] SQLite', () => {
   test('[3.2.1] runs on better-sqlite3 with every kind of column', async () => {
     await roundTrip('sqlite', { file: vitestKit.tempFolder({}).pathOf('notes.db') });
+  });
+
+  test('[3.2.2] a rolled-back transaction never takes a write of another caller with it', async () => {
+    const item = OrmTypeorm.create()
+      .configure('sqlite', { file: vitestKit.tempFolder({}).pathOf('serial.db') })
+      .entities(OrmTypeormSerialNote)
+      .native({ synchronize: true })
+      .attach();
+    const host = new OrmTypeormHost();
+    await host.resolve();
+    try {
+      const notes = item.repository(OrmTypeormSerialNote);
+      const rolledBack = item.native.transaction(async (manager) => {
+        await manager.save(manager.create(OrmTypeormSerialNote, { title: 'inside' }));
+        // A repository inside the work runs at once, as before: it never waits for itself.
+        assert.equal(await notes.count(), 1);
+        await testTool.settle(50);
+        throw new Error('roll back');
+      });
+      await testTool.settle(10);
+      await notes.save(notes.create({ title: 'outside' }));
+      await assert.rejects(rolledBack, /roll back/);
+      testMatch.same(
+        (await notes.find()).map((n) => n.title),
+        ['outside'],
+      );
+      // Two transactions at once: each commits its own rows.
+      await Promise.all(
+        ['first', 'second'].map((title) =>
+          item.native.transaction(async (manager) => {
+            await manager.save(manager.create(OrmTypeormSerialNote, { title }));
+            await testTool.settle(10);
+          }),
+        ),
+      );
+      assert.equal(await notes.count(), 3);
+    } finally {
+      await host.close();
+    }
+  });
+
+  test('[3.2.3] a second resolve while one runs opens one data source; a close during it closes that one', async () => {
+    const initialize = vi.spyOn(typeorm.DataSource.prototype, 'initialize');
+    const destroy = vi.spyOn(typeorm.DataSource.prototype, 'destroy');
+    try {
+      const item = OrmTypeorm.create()
+        .configure('sqlite', { file: vitestKit.tempFolder({}).pathOf('once.db') })
+        .entities(OrmTypeormSerialNote)
+        .attach();
+      const first = item.resolve();
+      const second = item.resolve();
+      const closing = item.close();
+      await Promise.all([first, second, closing]);
+      assert.equal(initialize.mock.calls.length, 1);
+      assert.equal(destroy.mock.calls.length, 1);
+      assert.equal(
+        testTool.codeOf(() => item.native),
+        'leyyo.orm.not-resolved',
+      );
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
 

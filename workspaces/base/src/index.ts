@@ -3,12 +3,14 @@ import './literals.ts';
 
 export {
   createOrmPool,
+  ORM_CLOSE_TIMEOUT_MS,
   ORM_DEFAULT_NAME,
   type OrmItem,
   type OrmPool,
   type OrmPoolLeyyo,
 } from './pool.ts';
 export { OrmSetup } from './setup.ts';
+export { createOrmOpening, type OrmOpening } from './opening.ts';
 export { OrmUnavailableError } from './orm-unavailable.error.ts';
 export {
   OrmMetricsImpl,

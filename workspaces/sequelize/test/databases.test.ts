@@ -1,4 +1,4 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { Field } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -8,6 +8,7 @@ import {
   OrmSequelize,
   OrmSequelizeHost,
   PrimaryKey,
+  sequelize,
   SequelizeModel,
   sequelizes,
   type OrmSequelizeType,
@@ -113,6 +114,67 @@ describe('[3.1] SQLite', () => {
         'sequelize_queries_total connection=main,statement=select,result=error',
       ]),
     );
+  });
+
+  test('[3.1.3] a second resolve while one runs opens one connection; a close during it closes that one', async () => {
+    const authenticate = vi.spyOn(sequelize.Sequelize.prototype, 'authenticate');
+    const close = vi.spyOn(sequelize.Sequelize.prototype, 'close');
+    try {
+      await withSqlite(async (options) => {
+        const item = OrmSequelize.create()
+          .configure('sqlite', options as never)
+          .models(OrmSequelizeDbNote)
+          .attach();
+        await Promise.all([item.resolve(), item.resolve(), item.close()]);
+        assert.equal(authenticate.mock.calls.length, 1);
+        assert.equal(close.mock.calls.length, 1);
+        assert.equal(
+          testTool.codeOf(() => item.native),
+          'leyyo.orm.not-resolved',
+        );
+      });
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  test('[3.1.4] a rolled-back transaction never takes a write of another caller with it', async () => {
+    await withSqlite(async (options) => {
+      const item = OrmSequelize.create()
+        .configure('sqlite', options as never)
+        .models(OrmSequelizeDbNote)
+        .attach();
+      const host = new OrmSequelizeHost();
+      await host.resolve();
+      const notes = item.model(OrmSequelizeDbNote);
+      const note = (title: string) => ({
+        title,
+        body: null,
+        state: 'open',
+        isPinned: false,
+        score: 0,
+        at: new Date(),
+        meta: { source: 'test' },
+      });
+      try {
+        await notes.sync({ force: true });
+        const rolledBack = item.native.transaction(async (transaction) => {
+          await notes.create(note('inside'), { transaction });
+          await testTool.settle(50);
+          throw new Error('roll back');
+        });
+        await testTool.settle(10);
+        const outside = notes.create(note('outside'));
+        await assert.rejects(rolledBack, /roll back/);
+        await outside;
+        testMatch.same(
+          (await notes.findAll()).map((n) => n.get('title')),
+          ['outside'],
+        );
+      } finally {
+        await host.close();
+      }
+    });
   });
 });
 

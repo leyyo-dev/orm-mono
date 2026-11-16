@@ -28,7 +28,7 @@ parameters is shared (`dsr.5.5`) and Drizzle runs on its pool.
 ## Setup
 
 ```bash
-npm install @leyyo/core @leyyo/orm @leyyo/orm-drizzle @leyyo/sql @leyyo/sql-postgres
+npm install @leyyo/core @leyyo/orm @leyyo/entity-types @leyyo/orm-drizzle @leyyo/sql @leyyo/sql-postgres
 ```
 
 Drizzle comes with this package; import it from here: `drizzle` (operators and helpers of

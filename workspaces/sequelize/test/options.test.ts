@@ -7,6 +7,7 @@ import {
   OrmSequelize,
   OrmSequelizeHost,
   PrimaryKey,
+  sequelize,
   SequelizeModel,
   sequelizes,
 } from '@leyyo/orm-sequelize';
@@ -50,7 +51,7 @@ afterEach(() => {
 });
 
 /** Resolves an instance of a type; the fake libraries answer no statement. */
-async function resolve(type: 'mysql' | 'oracle', options: object, native: object = {}) {
+async function resolve(type: 'mysql' | 'mssql' | 'oracle', options: object, native: object = {}) {
   OrmSequelize.create()
     .configure(type, { ...SERVER, ...options })
     .models(OrmSequelizeOptionNote)
@@ -123,5 +124,31 @@ describe('[4.1] options of the leyyo driver that reach the database library', ()
     await resolve('oracle', {});
     assert.equal(seen.oracle[0]?.['connectString'], 'db.test:4406/shop');
     assert.equal(seen.sessions[0]?.callTimeout, 300_000);
+  });
+
+  test('[4.1.5] MySQL: the connect timeout reaches mysql2, the acquire timeout bounds the pool (10 s by default)', async () => {
+    const options: object[] = [];
+    vi.spyOn(sequelize.Sequelize.prototype, 'authenticate').mockImplementation(function (
+      this: sequelize.Sequelize,
+    ) {
+      options.push((this as unknown as { options: object }).options);
+      return Promise.reject(new Error('no server in this test'));
+    });
+    try {
+      const { dialectModule } = fakeMysql();
+      await resolve('mysql', { connectTimeoutMs: 3000 }, { dialectModule });
+      testMatch.like(options[0], {
+        pool: { acquire: 10_000 },
+        dialectOptions: { connectTimeout: 3000 },
+      });
+      sequelizes.$testReset();
+      await resolve('mssql', { pool: { acquireTimeoutMs: 500 } });
+      testMatch.like(options[1], {
+        pool: { acquire: 500 },
+        dialectOptions: { options: { connectTimeout: 10_000, requestTimeout: 300_000 } },
+      });
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });

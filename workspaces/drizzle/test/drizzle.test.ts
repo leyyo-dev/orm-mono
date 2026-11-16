@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, test } from 'vitest';
+import { afterEach, beforeAll, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { config, envSource, Injectable, type DeveloperError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -269,6 +269,26 @@ describe('[2.3] SQLite', () => {
       testMatch.same(await item.native.select().from(memos), []);
     } finally {
       await database.close();
+    }
+  });
+
+  test('[2.3.5] a second resolve while one runs opens one connection; a close during it closes that one', async () => {
+    const connect = vi.spyOn(SqlSqlite.prototype, 'connect');
+    const close = vi.spyOn(SqlSqlite.prototype, 'close');
+    try {
+      const item = OrmDrizzle.create()
+        .configure('sqlite', { file: ':memory:' })
+        .schema({ memos })
+        .attach();
+      await Promise.all([item.resolve(), item.resolve(), item.close()]);
+      assert.equal(connect.mock.calls.length, 1);
+      assert.equal(close.mock.calls.length, 1);
+      assert.equal(
+        testTool.codeOf(() => item.database),
+        'leyyo.orm.not-resolved',
+      );
+    } finally {
+      vi.restoreAllMocks();
     }
   });
 });

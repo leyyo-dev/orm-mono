@@ -46,7 +46,7 @@ adapter. On MySQL `ssl` of the driver is `mariadb`'s `ssl` and `statementTimeout
 ## Setup
 
 ```bash
-npm install @leyyo/core @leyyo/orm @leyyo/orm-prisma @leyyo/sql @leyyo/sql-postgres # or sql-mysql, sql-mssql, sql-sqlite
+npm install @leyyo/core @leyyo/orm @leyyo/entity-types @leyyo/orm-prisma @leyyo/sql @leyyo/sql-postgres # or sql-mysql, sql-mssql, sql-sqlite
 npm install --save-dev prisma@7.10.1
 ```
 

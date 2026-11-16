@@ -1,11 +1,11 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { vitestKit } from '@leyyo/test/vitest';
 import { OrmPrisma, OrmPrismaHost, prismas } from '@leyyo/orm-prisma';
 import { SearchMemory, searches } from '@leyyo/search';
 import * as leyyoSql from '@leyyo/sql';
-import { ormErrorMapper } from '@leyyo/orm';
+import { ormErrorMapper, ormSqlType } from '@leyyo/orm';
 
 import { PrismaClient as MssqlClient } from './fixture/client-sqlserver/client.ts';
 import { PrismaClient as MysqlClient } from './fixture/client-mysql/client.ts';
@@ -20,6 +20,7 @@ afterEach(() => {
 /** The part of a generated client the tests use. */
 interface NoteClient {
   $executeRawUnsafe(sql: string): Promise<unknown>;
+  $transaction<T>(work: (client: NoteClient) => Promise<T>): Promise<T>;
   ormPrismaNote: {
     create(args: { data: { title: string } }): Promise<{ id: number; title: string }>;
     findMany(): Promise<{ id: number; title: string }[]>;
@@ -77,6 +78,51 @@ describe('[3.1] SQLite', () => {
       'DROP TABLE IF EXISTS orm_prisma_note',
     );
     await host.close();
+  });
+
+  test('[3.1.2] a rolled-back transaction never takes a write of another caller with it', async () => {
+    const folder = vitestKit.tempFolder({});
+    const { item, host } = await start(
+      'sqlite',
+      { file: folder.pathOf('serial.db') },
+      SqliteClient,
+    );
+    try {
+      const client = item.native as unknown as NoteClient;
+      await client.$executeRawUnsafe(
+        'CREATE TABLE orm_prisma_note (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL)',
+      );
+      const rolledBack = client.$transaction(async (tx) => {
+        await tx.ormPrismaNote.create({ data: { title: 'inside' } });
+        await testTool.settle(50);
+        throw new Error('roll back');
+      });
+      await testTool.settle(10);
+      await client.ormPrismaNote.create({ data: { title: 'outside' } });
+      await assert.rejects(rolledBack, /roll back/);
+      testMatch.same(
+        (await client.ormPrismaNote.findMany()).map((n) => n.title),
+        ['outside'],
+      );
+    } finally {
+      await host.close();
+    }
+  });
+
+  test('[3.1.3] a second resolve while one runs reads the settings once; a close during it forgets them', async () => {
+    const build = vi.spyOn(ormSqlType, 'build');
+    try {
+      const folder = vitestKit.tempFolder({});
+      const item = OrmPrisma.create()
+        .configure('sqlite', { file: folder.pathOf('once.db') })
+        .client(SqliteClient)
+        .attach();
+      await Promise.all([item.resolve(), item.resolve(), item.close()]);
+      assert.equal(build.mock.calls.length, 1);
+      assert.throws(() => item.native, testMatch.error({ code: 'leyyo.orm.not-resolved' }));
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
 

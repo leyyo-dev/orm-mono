@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-mikroorm",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "MikroORM with EntitySchema built from @Field, on a pool of a Leyyo SQL driver, shared when the parameters match",
   "keywords": [
     "leyyo",
@@ -65,7 +65,8 @@
     "@leyyo/sql-mysql": "^2.0.0",
     "@leyyo/sql-mssql": "^2.0.0",
     "@leyyo/sql-sqlite": "^2.0.0",
-    "@leyyo/sql-kysely": "^2.0.0"
+    "@leyyo/sql-kysely": "^2.0.0",
+    "@leyyo/entity-types": "^2.0.0"
   },
   "devDependencies": {
     "@leyyo/app-infra": "^2.0.0",
@@ -82,7 +83,8 @@
     "@leyyo/http": "^2.0.0",
     "@leyyo/server": "^2.0.0",
     "@leyyo/test": "^2.0.0",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "@leyyo/entity-types": "^2.0.0"
   },
   "peerDependenciesMeta": {
     "@leyyo/app-infra": {
@@ -105,7 +107,6 @@
     }
   },
   "dependencies": {
-    "@leyyo/entity-types": "^2.0.0",
     "@mikro-orm/core": "~7.2.8",
     "@mikro-orm/postgresql": "~7.2.8",
     "kysely": "~0.29.8",

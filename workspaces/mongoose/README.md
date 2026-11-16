@@ -28,7 +28,7 @@ client instead of opening one (`dsr.5.5`, through Mongoose's `setClient`).
 ## Setup
 
 ```bash
-npm install @leyyo/core @leyyo/orm @leyyo/orm-mongoose @leyyo/document @leyyo/document-mongodb
+npm install @leyyo/core @leyyo/orm @leyyo/entity-types @leyyo/orm-mongoose @leyyo/document @leyyo/document-mongodb
 ```
 
 Mongoose comes with this package; import it from here (`import { mongoose } from

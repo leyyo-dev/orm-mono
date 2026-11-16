@@ -2,7 +2,12 @@ import { afterEach, beforeAll, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { config, envSource, Field, Injectable, type DeveloperError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { DocumentExistsError, documents } from '@leyyo/document';
+import {
+  DocumentExistsError,
+  documents,
+  DocumentTimeoutError,
+  DocumentUnavailableError,
+} from '@leyyo/document';
 import {
   DocumentMongodb,
   DocumentMongodbConfig,
@@ -167,6 +172,42 @@ describe('[2.2] setup', () => {
     );
     const item = OrmMongoose.create('notes').configure(OPTIONS).models(Note).attach();
     assert.equal(notes.db, item);
+  });
+
+  test('[2.2.5] a network timeout fails the call only (504); a lost connection is unavailable (503)', () => {
+    const item = OrmMongoose.create().configure(OPTIONS).models(Note).attach();
+    const failure = (name: string): Error => Object.assign(new Error(name), { name });
+    assert.ok(item.mapError(failure('MongoNetworkTimeoutError')) instanceof DocumentTimeoutError);
+    assert.ok(item.mapError(failure('MongoNetworkError')) instanceof DocumentUnavailableError);
+  });
+
+  test('[2.2.6] a second resolve while one runs opens one store; a close during it closes that one', async () => {
+    let opened = 0;
+    let finish: () => void = () => undefined;
+    vi.spyOn(DocumentMongodb.prototype, 'connect').mockImplementation(() => {
+      opened += 1;
+      return new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+    });
+    const close = vi.spyOn(DocumentMongodb.prototype, 'close').mockResolvedValue();
+    try {
+      const item = OrmMongoose.create().configure(OPTIONS).models(Note).attach();
+      const first = item.resolve();
+      const second = item.resolve();
+      const closing = item.close();
+      await testTool.settle(10);
+      finish();
+      await Promise.all([first, second, closing]);
+      assert.equal(opened, 1);
+      assert.equal(close.mock.calls.length, 1);
+      assert.equal(
+        testTool.codeOf(() => item.store),
+        'leyyo.orm.not-resolved',
+      );
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
 
