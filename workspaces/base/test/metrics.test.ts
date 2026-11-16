@@ -1,29 +1,12 @@
-import { describe, test } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { testMatch } from '@leyyo/core/testing';
-import { testResets } from '@leyyo/core';
-import { OrmMetricsImpl, ormInfra, type OrmMetricConfig, type OrmMetricFactory } from '@leyyo/orm';
+import { testMatch, testTool } from '@leyyo/core/testing';
+import { healthChecks, testResets } from '@leyyo/core';
+import { OrmMetricsImpl, ormInfra } from '@leyyo/orm';
 
-/** A factory that keeps the configs and every value recorded, by metric name. */
-function recordingFactory(): {
-  factory: OrmMetricFactory;
-  configs: OrmMetricConfig[];
-  values: [string, Record<string, string>, number][];
-} {
-  const configs: OrmMetricConfig[] = [];
-  const values: [string, Record<string, string>, number][] = [];
-  const factory: OrmMetricFactory = {
-    createCounter: (config) => {
-      configs.push(config);
-      return { inc: (labels, value = 1) => values.push([config.name, { ...labels }, value]) };
-    },
-    createHistogram: (config) => {
-      configs.push(config);
-      return { observe: (labels, value) => values.push([config.name, { ...labels }, value]) };
-    },
-  };
-  return { factory, configs, values };
-}
+afterEach(async () => {
+  await testResets.$testRun();
+});
 
 const names = {
   total: { name: 'test_queries_total', help: 'Queries' },
@@ -36,31 +19,37 @@ describe('[6.1] metrics of an adapter', () => {
   test('[6.1.1] nothing is measured before attach; the counter adds result, the histogram not', () => {
     const metrics = new OrmMetricsImpl(names);
     metrics.record({ connection: 'main', statement: 'select' }, 'ok', 1);
-    const { factory, configs, values } = recordingFactory();
-    metrics.attach(factory);
-    metrics.attach(recordingFactory().factory);
+    const infra = testTool.infra();
     testMatch.same(
-      configs.map((c) => c.labelNames),
+      [...infra.metrics.values()].map((m) => m.spec.labelNames),
       [
         ['connection', 'statement', 'result'],
         ['connection', 'statement'],
       ],
     );
     metrics.record({ connection: 'main', statement: 'insert' }, 'error', 0.5);
-    testMatch.same(values, [
-      ['test_queries_total', { connection: 'main', statement: 'insert', result: 'error' }, 1],
-      ['test_query_duration_seconds', { connection: 'main', statement: 'insert' }, 0.5],
-    ]);
+    testMatch.same(
+      [...infra.metrics.values()].flatMap((m) =>
+        m.calls.map((c) => [m.spec.name, { ...c.labels }, c.value]),
+      ),
+      [
+        ['test_queries_total', { connection: 'main', statement: 'insert', result: 'error' }, 1],
+        ['test_query_duration_seconds', { connection: 'main', statement: 'insert' }, 0.5],
+      ],
+    );
   });
 
   test('[6.1.2] the reset of testResets forgets the metrics, so another factory attaches', async () => {
     const metrics = new OrmMetricsImpl({ ...names, resetKey: 'test.orm.metrics-2' });
-    metrics.attach(recordingFactory().factory);
+    testTool.infra();
+    metrics.record({ connection: 'main', statement: 'select' }, 'ok', 1);
     await testResets.$testRun();
-    const { factory, values } = recordingFactory();
-    metrics.attach(factory);
+    const infra = testTool.infra();
     metrics.record({ connection: 'main', statement: 'select' }, 'ok', 2);
-    assert.equal(values.length, 2);
+    assert.equal(
+      [...infra.metrics.values()].reduce((sum, m) => sum + m.calls.length, 0),
+      2,
+    );
   });
 
   test('[6.1.3] a SQL statement is labelled by its first keyword, else other', () => {
@@ -74,25 +63,19 @@ describe('[6.1] metrics of an adapter', () => {
 
 describe('[6.2] infra of the hosts', () => {
   test('[6.2.1] attaches the metrics and registers a check per instance once, none for shared ones', () => {
-    const registered: string[] = [];
-    const { factory, configs } = recordingFactory();
-    const infra = {
-      metrics: factory,
-      health: { register: (check: { name: string }) => registered.push(check.name) },
-    };
-    const metrics = new OrmMetricsImpl({ ...names, resetKey: 'test.orm.metrics-3' });
+    const infra = testTool.infra();
     const ping = (): Promise<void> => Promise.resolve();
     const target = {
       tech: 'test',
-      metrics,
       checks: [
         ['main', ping],
         ['shared', undefined],
       ] as const,
     };
-    ormInfra.attach(infra, target);
-    ormInfra.attach(infra, { ...target, checks: [...target.checks, ['other', ping]] });
-    testMatch.same(registered, ['orm-test-main', 'orm-test-other']);
-    assert.equal(configs.length, 2);
+    ormInfra.attach(target);
+    ormInfra.attach({ ...target, checks: [...target.checks, ['other', ping]] });
+    testMatch.same([...infra.checks.keys()], ['orm-test-main', 'orm-test-other']);
+    assert.equal(infra.checks.get('orm-test-main')?.critical, false);
+    assert.ok(healthChecks.has('orm-test-other'));
   });
 });

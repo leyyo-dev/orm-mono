@@ -139,7 +139,7 @@ related rows kept current on write) are not offered: they belong to leyyo/entity
 
 `OrmMongooseHost` joins the application on import: at bootstrap it opens or shares every
 instance's store, at shutdown it closes the stores the instances own; a shared store closes with
-its own lifecycle. With `@leyyo/app-infra` imported, an instance that owns its store gets a
+its own lifecycle. Through the contracts of `@leyyo/core` (served once the application imports `@leyyo/app-infra`), an instance that owns its store gets a
 non-critical health check, `orm-mongoose-<name>`; a shared one has the check of its driver. The
 operations of every model are measured through middleware of its schema (query, document and
 aggregate operations, failed ones too):

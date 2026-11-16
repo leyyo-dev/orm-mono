@@ -1,6 +1,6 @@
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { DeveloperError, Field, Injectable, packageGuard, registry } from '@leyyo/core';
+import { DeveloperError, Field, healthChecks, Injectable, registry } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   createOrmPool,
@@ -8,7 +8,6 @@ import {
   ormInject,
   ormRelational,
   ormSqlType,
-  type OrmInfra,
   type OrmItem,
   type OrmSqlTypeAsker,
 } from '@leyyo/orm';
@@ -94,16 +93,15 @@ describe('[7.2] injection', () => {
 });
 
 describe('[7.3] host', () => {
-  test('[7.3.1] opens the pool and attaches the infra only when the application has it', async () => {
+  test('[7.3.1] opens the pool and registers the checks of the target in the core', async () => {
     const pool = createOrmPool<Item>('sample');
-    let loads = 0;
-    const load = (): Promise<OrmInfra> => {
-      loads++;
-      return Promise.reject(new Error('not loaded'));
-    };
-    await ormHost.open(pool, load, () => ({ tech: 'sample', checks: [] }));
-    assert.equal(loads, packageGuard.has('@leyyo/app-infra') ? 1 : 0);
+    const ping = (): Promise<void> => Promise.resolve();
+    await ormHost.open(pool, () => ({ tech: 'sample', checks: [['main', ping]] }));
+    // Registered in the core, whether a health package is plugged in or not.
+    assert.ok(healthChecks.has('orm-sample-main'));
+    assert.equal(healthChecks.isOn, false);
     await ormHost.close(pool);
+    healthChecks.$testReset();
   });
 });
 

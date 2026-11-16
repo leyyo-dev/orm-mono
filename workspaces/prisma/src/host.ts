@@ -1,11 +1,10 @@
 import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
 import { ormHost } from '@leyyo/orm';
-import { ormPrismaMetrics } from './metrics.ts';
 import { prismas } from './prisma.ts';
 
 /**
- * Makes the connection of every Prisma instance at bootstrap and closes them at shutdown. When
- * the application has imported `@leyyo/app-infra`, every instance that owns its connection gets a
+ * Makes the connection of every Prisma instance at bootstrap and closes them at shutdown. Through `healthChecks` of
+ * `@leyyo/core`, every instance that owns its connection gets a
  * non-critical health check, `orm-prisma-<name>`; a shared connection has the check of its SQL
  * driver already, and `ormPrismaMetrics` measures the operations of the clients. Joins the application when the package is imported; never call it yourself.
  */
@@ -18,17 +17,12 @@ export class OrmPrismaHost {
    */
   @OnBootstrap()
   async resolve(): Promise<void> {
-    await ormHost.open(
-      prismas,
-      () => import('@leyyo/app-infra'),
-      () => ({
-        tech: 'prisma',
-        metrics: ormPrismaMetrics,
-        checks: prismas
-          .list()
-          .map((item) => [item.name, item.isOwned ? () => item.ping() : undefined]),
-      }),
-    );
+    await ormHost.open(prismas, () => ({
+      tech: 'prisma',
+      checks: prismas
+        .list()
+        .map((item) => [item.name, item.isOwned ? () => item.ping() : undefined]),
+    }));
   }
 
   /** Disconnects every client and closes the connections the instances own. */

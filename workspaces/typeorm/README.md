@@ -152,7 +152,7 @@ related rows kept current on write) are not offered: they belong to leyyo/entity
 ## Lifecycle, health and metrics
 
 `OrmTypeormHost` joins the application on import: it opens every data source at bootstrap and
-destroys them at shutdown. With `@leyyo/app-infra` imported, every instance gets a non-critical
+destroys them at shutdown. Through the contracts of `@leyyo/core` (served once the application imports `@leyyo/app-infra`), every instance gets a non-critical
 health check, `orm-typeorm-<name>` (`SELECT 1`). Every query is measured through TypeORM's
 `afterQuery` event, by its first keyword (`select`, `insert`, `update`, `delete`, ...; never the
 query):

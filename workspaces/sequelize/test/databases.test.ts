@@ -17,7 +17,7 @@ import { MaxLength } from '@leyyo/rule-validator';
 import * as leyyoSql from '@leyyo/sql';
 import { ormErrorMapper } from '@leyyo/orm';
 
-import { metricsRecorder, serverOf } from '../../../test/support.ts';
+import { infraReset, metricsRecorder, serverOf } from '../../../test/support.ts';
 
 class Meta {
   @Field('text') source!: string;
@@ -38,6 +38,7 @@ class OrmSequelizeDbNote {
 afterEach(() => {
   sequelizes.$testReset();
   ormSequelizeMetrics.$testReset();
+  infraReset();
 });
 
 /** Creates the table, writes and reads a note with every kind of column, and drops the table. */
@@ -91,8 +92,7 @@ describe('[3.1] SQLite', () => {
   });
 
   test('[3.1.2] measures the queries by their first keyword, failed ones too', async () => {
-    const { factory, counted } = metricsRecorder();
-    ormSequelizeMetrics.attach(factory);
+    const recorder = metricsRecorder();
     await withSqlite(async (options) => {
       const item = OrmSequelize.create()
         .configure('sqlite', options as never)
@@ -108,7 +108,7 @@ describe('[3.1] SQLite', () => {
       }
     });
     testMatch.same(
-      counted,
+      recorder.counted(),
       testMatch.someOf([
         'sequelize_queries_total connection=main,statement=select,result=ok',
         'sequelize_queries_total connection=main,statement=select,result=error',

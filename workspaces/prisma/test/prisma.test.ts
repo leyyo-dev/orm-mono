@@ -13,7 +13,7 @@ import { SearchMemory, searches } from '@leyyo/search';
 import { sqls } from '@leyyo/sql';
 import { SqlPostgres, SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
 import { PrismaClient } from './fixture/client/client.ts';
-import { metricsRecorder } from '../../../test/support.ts';
+import { infraReset, metricsRecorder } from '../../../test/support.ts';
 
 const OPTIONS: SqlPostgresOptions = {
   host: 'localhost',
@@ -26,6 +26,7 @@ afterEach(() => {
   prismas.$testReset();
   sqls.$testReset();
   ormPrismaMetrics.$testReset();
+  infraReset();
   searches.$testReset();
 });
 
@@ -184,8 +185,7 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
   });
 
   test('[2.2.4] measures the operations of the client, raw ones as raw', async () => {
-    const { factory, counted } = metricsRecorder();
-    ormPrismaMetrics.attach(factory);
+    const recorder = metricsRecorder();
     const item = OrmPrisma.create().configure('postgres', options).client(PrismaClient).attach();
     const host = new OrmPrismaHost();
     await host.resolve();
@@ -195,7 +195,7 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
     } finally {
       await host.close();
     }
-    testMatch.same(counted, [
+    testMatch.same(recorder.counted(), [
       'prisma_operations_total connection=main,model=raw,operation=$executeRawUnsafe,result=ok',
       'prisma_operations_total connection=main,model=OrmPrismaNote,operation=create,result=ok',
       'prisma_operations_total connection=main,model=OrmPrismaNote,operation=findUnique,result=ok',
@@ -302,18 +302,16 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
 
 describe('[2.3] metrics', () => {
   test('[2.3.1] counts and observes an operation once attached, once', () => {
-    const first = metricsRecorder();
-    const second = metricsRecorder();
     ormPrismaMetrics.executed('main', 'note', 'findUnique', 'ok', 0.1);
-    ormPrismaMetrics.attach(first.factory);
-    ormPrismaMetrics.attach(second.factory);
+    const recorder = metricsRecorder();
+    // A second metrics package is refused; the first one keeps measuring.
+    assert.throws(() => testTool.infra());
     ormPrismaMetrics.executed('main', 'note', 'findUnique', 'error', 0.1);
-    testMatch.same(first.counted, [
+    testMatch.same(recorder.counted(), [
       'prisma_operations_total connection=main,model=note,operation=findUnique,result=error',
     ]);
-    testMatch.same(first.observed, [
+    testMatch.same(recorder.observed(), [
       'prisma_operation_duration_seconds connection=main,model=note,operation=findUnique',
     ]);
-    testMatch.same(second.counted, []);
   });
 });

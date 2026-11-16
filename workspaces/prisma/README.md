@@ -145,7 +145,7 @@ read again in full first. `createMany`, `updateMany` and `deleteMany` give no ro
 
 `OrmPrismaHost` joins the application on import: at bootstrap it opens or shares every instance's
 connection, at shutdown it disconnects the clients and closes the connections the instances own;
-a shared connection closes with its own lifecycle. With `@leyyo/app-infra` imported, an instance
+a shared connection closes with its own lifecycle. Through the contracts of `@leyyo/core` (served once the application imports `@leyyo/app-infra`), an instance
 that owns its connection gets a non-critical health check, `orm-prisma-<name>`; a shared one has
 the `sql-<name>` check of its driver. The operations of every client are measured through a query
 hook of Prisma (`$extends`); `connection` is the instance's name, `model` the model or `raw` for

@@ -25,8 +25,7 @@ export abstract class OrmSetup<T extends OrmItem> {
   /**
    * Makes the instance optional: the application starts without it. When its connection cannot
    * open, it is logged as down, once, and tried again in the background (`connections` of
-   * `@leyyo/core`, area `orm-<kind>`); `/infra/ready` of `@leyyo/app-infra` shows it as not
-   * required. Every instance is required otherwise.
+   * `@leyyo/core`, area `orm-<kind>`); the readiness report shows it as not required. Every instance is required otherwise.
    * @throws {DeveloperError} `leyyo.orm.repeated-option` when called twice, `leyyo.orm.attached`
    * after `.attach()`.
    */

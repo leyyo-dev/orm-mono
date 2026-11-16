@@ -113,7 +113,7 @@ condition (without `individualHooks`) give no rows and are not seen, `reindex` c
 ## Lifecycle and health
 
 `OrmSequelizeHost` defines the models, opens every connection at bootstrap and closes them at
-shutdown. With `@leyyo/app-infra` imported, every instance gets a non-critical health check,
+shutdown. Through the contracts of `@leyyo/core` (served once the application imports `@leyyo/app-infra`), every instance gets a non-critical health check,
 `orm-sequelize-<name>` (`SELECT 1`, on Oracle `SELECT 1 FROM DUAL`), and `ormSequelizeMetrics`
 measures every query, model operations included:
 

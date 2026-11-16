@@ -20,7 +20,7 @@ import { InPair, Search } from '@leyyo/orm';
 import { Max, MaxLength, Min } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
 import { SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
-import { metricsRecorder } from '../../../test/support.ts';
+import { infraReset, metricsRecorder } from '../../../test/support.ts';
 
 class Address {
   @Field('text') city!: string;
@@ -72,6 +72,7 @@ afterEach(() => {
   typeorms.$testReset();
   searches.$testReset();
   ormTypeormMetrics.$testReset();
+  infraReset();
 });
 
 describe('[2.1] entity schema', () => {
@@ -291,8 +292,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
   });
 
   test('[2.3.3] measures the queries by their first keyword, failed ones too', async () => {
-    const { factory, counted } = metricsRecorder();
-    ormTypeormMetrics.attach(factory);
+    const recorder = metricsRecorder();
     const item = OrmTypeorm.create()
       .configure('postgres', options)
       .entities(OrmTypeormMemo)
@@ -306,7 +306,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
       await host.close();
     }
     testMatch.same(
-      counted,
+      recorder.counted(),
       testMatch.someOf([
         'typeorm_queries_total connection=main,statement=select,result=ok',
         'typeorm_queries_total connection=main,statement=select,result=error',

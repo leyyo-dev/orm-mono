@@ -17,7 +17,7 @@ import * as leyyoSql from '@leyyo/sql';
 import { ormErrorMapper } from '@leyyo/orm';
 
 import { SqlSqlite } from '@leyyo/sql-sqlite';
-import { metricsRecorder, serverOf } from '../../../test/support.ts';
+import { infraReset, metricsRecorder, serverOf } from '../../../test/support.ts';
 
 @MikroormEntity('orm_mikroorm_db_note')
 class OrmMikroormDbNote {
@@ -32,6 +32,7 @@ afterEach(() => {
   mikroorms.$testReset();
   sqls.$testReset();
   ormMikroormMetrics.$testReset();
+  infraReset();
 });
 
 /** Starts an instance, makes the table, writes and reads a note, drops the table. */
@@ -75,8 +76,7 @@ async function roundTrip(
 
 describe('[3.1] SQLite', () => {
   test('[3.1.1] runs on the node:sqlite database of the leyyo driver, shared, and measures the queries', async () => {
-    const { factory, counted } = metricsRecorder();
-    ormMikroormMetrics.attach(factory);
+    const recorder = metricsRecorder();
     const file = vitestKit.tempFolder({}).pathOf('notes.db');
     const database = SqlSqlite.create().configure({ file }).attach();
     await database.connect();
@@ -88,7 +88,7 @@ describe('[3.1] SQLite', () => {
       await database.close();
     }
     testMatch.same(
-      counted,
+      recorder.counted(),
       testMatch.someOf([
         'mikroorm_queries_total connection=main,statement=insert,result=ok',
         'mikroorm_queries_total connection=main,statement=select,result=ok',

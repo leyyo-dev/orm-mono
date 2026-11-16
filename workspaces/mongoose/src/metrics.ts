@@ -1,8 +1,9 @@
 import { OrmMetricsImpl, type OrmMetrics, type OrmResult } from '@leyyo/orm';
 
 /**
- * The Prometheus metrics of the Mongoose instances. Nothing is measured until the host attaches
- * them, which it does only when the application has imported `@leyyo/app-infra`.
+ * The Prometheus metrics of the Mongoose instances. They are created through `metricFactory` of
+ * `@leyyo/core` at their first use; nothing is measured until the application plugs a metrics
+ * package into the core.
  */
 export interface OrmMongooseMetrics extends OrmMetrics {
   /**

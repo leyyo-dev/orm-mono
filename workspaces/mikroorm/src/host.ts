@@ -1,11 +1,9 @@
 import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
 import { ormHost } from '@leyyo/orm';
-import { ormMikroormMetrics } from './metrics.ts';
 import { mikroorms } from './mikroorm.ts';
 
 /**
- * Starts every MikroORM instance at bootstrap and closes them at shutdown. When the application
- * has imported `@leyyo/app-infra`, every instance that owns its connection gets a non-critical
+ * Starts every MikroORM instance at bootstrap and closes them at shutdown. Through `healthChecks` of `@leyyo/core`, every instance that owns its connection gets a non-critical
  * health check, `orm-mikroorm-<name>`; a shared connection has the check of its SQL driver
  * already, and `ormMikroormMetrics` measures the queries. Joins the application when the package is imported; never call it yourself.
  */
@@ -18,17 +16,12 @@ export class OrmMikroormHost {
    */
   @OnBootstrap()
   async resolve(): Promise<void> {
-    await ormHost.open(
-      mikroorms,
-      () => import('@leyyo/app-infra'),
-      () => ({
-        tech: 'mikroorm',
-        metrics: ormMikroormMetrics,
-        checks: mikroorms
-          .list()
-          .map((item) => [item.name, item.isOwned ? () => item.ping() : undefined]),
-      }),
-    );
+    await ormHost.open(mikroorms, () => ({
+      tech: 'mikroorm',
+      checks: mikroorms
+        .list()
+        .map((item) => [item.name, item.isOwned ? () => item.ping() : undefined]),
+    }));
   }
 
   /** Closes every instance. */

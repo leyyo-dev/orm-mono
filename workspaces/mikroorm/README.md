@@ -116,7 +116,7 @@ not seen; `reindex` covers them.
 ## Lifecycle, health and metrics
 
 `OrmMikroormHost` starts every instance at bootstrap and closes them at shutdown; a shared
-connection closes with its own lifecycle. With `@leyyo/app-infra` imported, an instance that owns
+connection closes with its own lifecycle. Through the contracts of `@leyyo/core` (served once the application imports `@leyyo/app-infra`), an instance that owns
 its connection gets a non-critical health check, `orm-mikroorm-<name>`. Every query of the shared
 types is measured on its Kysely connection, by its first keyword (never the query):
 

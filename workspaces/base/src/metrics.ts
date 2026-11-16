@@ -1,35 +1,5 @@
-import { testResets } from '@leyyo/core';
+import { metricFactory, testResets, type MetricCounter, type MetricHistogram } from '@leyyo/core';
 import type { OrmResult } from './orm-result.ts';
-
-/** A counter of `@leyyo/app-infra`, as far as the adapters use it. */
-export interface OrmMetricCounter {
-  /** Adds `value` (1 by default) under the labels. */
-  inc(labels: Readonly<Record<string, string>>, value?: number): void;
-}
-
-/** A histogram of `@leyyo/app-infra`, as far as the adapters use it. */
-export interface OrmMetricHistogram {
-  /** Records a value under the labels. */
-  observe(labels: Readonly<Record<string, string>>, value: number): void;
-}
-
-/** The config of a metric: its name, its help text and its label names. */
-export interface OrmMetricConfig {
-  readonly name: string;
-  readonly help: string;
-  readonly labelNames: readonly string[];
-}
-
-/**
- * The part of `metrics` of `@leyyo/app-infra` the adapters need; an adapter's host hands it over
- * only when the application has imported `@leyyo/app-infra`, so the adapters never load it.
- */
-export interface OrmMetricFactory {
-  /** Creates a counter. */
-  createCounter(config: OrmMetricConfig): OrmMetricCounter;
-  /** Creates a histogram. */
-  createHistogram(config: OrmMetricConfig): OrmMetricHistogram;
-}
 
 /** The two metrics of an adapter and their labels besides `result`. */
 export interface OrmMetricNames {
@@ -44,13 +14,12 @@ export interface OrmMetricNames {
 }
 
 /**
- * The Prometheus metrics of an adapter's instances. Nothing is measured until the host attaches
- * them, which it does only when the application has imported `@leyyo/app-infra`.
+ * The Prometheus metrics of an adapter's instances, created through `metricFactory` of
+ * `@leyyo/core` at their first use. Nothing is measured until the application plugs a metrics
+ * package into the core.
  */
 export interface OrmMetrics {
-  /** Creates the metrics once; later calls do nothing. */
-  attach(factory: OrmMetricFactory): void;
-  /** Only for tests: forgets the metrics, so another factory can be attached. */
+  /** Only for tests: forgets the metrics, so they are created again at their next use. */
   $testReset(): void;
 }
 
@@ -76,8 +45,8 @@ const STATEMENTS: readonly string[] = [
  */
 export class OrmMetricsImpl implements OrmMetrics {
   private readonly _names: OrmMetricNames;
-  private _operations: OrmMetricCounter | undefined;
-  private _duration: OrmMetricHistogram | undefined;
+  private _operations: MetricCounter | undefined;
+  private _duration: MetricHistogram | undefined;
 
   /** Takes the names of the metrics and registers the reset under `names.resetKey`. */
   constructor(names: OrmMetricNames) {
@@ -86,15 +55,6 @@ export class OrmMetricsImpl implements OrmMetrics {
     testResets.register(names.resetKey, () => {
       this.$testReset();
     });
-  }
-
-  attach(factory: OrmMetricFactory): void {
-    if (this._operations !== undefined) {
-      return;
-    }
-    const { total, duration, labelNames } = this._names;
-    this._operations = factory.createCounter({ ...total, labelNames: [...labelNames, 'result'] });
-    this._duration = factory.createHistogram({ ...duration, labelNames });
   }
 
   /**
@@ -106,10 +66,19 @@ export class OrmMetricsImpl implements OrmMetrics {
     return STATEMENTS.includes(keyword) ? keyword : 'other';
   }
 
-  /** Counts an operation by how it ended and observes how long it took, once attached. */
+  /**
+   * Counts an operation by how it ended and observes how long it took; creates the metrics at the
+   * first call.
+   */
   record(labels: Readonly<Record<string, string>>, result: OrmResult, seconds: number): void {
-    this._operations?.inc({ ...labels, result });
-    this._duration?.observe(labels, seconds);
+    const { total, duration, labelNames } = this._names;
+    this._operations ??= metricFactory.createCounter({
+      ...total,
+      labelNames: [...labelNames, 'result'],
+    });
+    this._duration ??= metricFactory.createHistogram({ ...duration, labelNames });
+    this._operations.inc({ ...labels, result });
+    this._duration.observe(labels, seconds);
   }
 
   $testReset(): void {

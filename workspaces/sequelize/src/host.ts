@@ -1,11 +1,10 @@
 import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
 import { ormHost } from '@leyyo/orm';
-import { ormSequelizeMetrics } from './metrics.ts';
 import { sequelizes } from './sequelize.ts';
 
 /**
- * Opens the connection of every Sequelize instance at bootstrap and closes them at shutdown. When
- * the application has imported `@leyyo/app-infra`, every instance gets a non-critical health
+ * Opens the connection of every Sequelize instance at bootstrap and closes them at shutdown. Through `healthChecks` of
+ * `@leyyo/core`, every instance gets a non-critical health
  * check, `orm-sequelize-<name>` (Sequelize's pool is its own), and `ormSequelizeMetrics` measures
  * the queries. Joins the application when the package
  * is imported; never call it yourself.
@@ -19,15 +18,10 @@ export class OrmSequelizeHost {
    */
   @OnBootstrap()
   async resolve(): Promise<void> {
-    await ormHost.open(
-      sequelizes,
-      () => import('@leyyo/app-infra'),
-      () => ({
-        tech: 'sequelize',
-        metrics: ormSequelizeMetrics,
-        checks: sequelizes.list().map((item) => [item.name, () => item.ping()]),
-      }),
-    );
+    await ormHost.open(sequelizes, () => ({
+      tech: 'sequelize',
+      checks: sequelizes.list().map((item) => [item.name, () => item.ping()]),
+    }));
   }
 
   /** Closes every connection. */

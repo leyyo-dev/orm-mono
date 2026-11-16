@@ -1,5 +1,4 @@
-import { packageGuard } from '@leyyo/core';
-import { ormInfra, type OrmInfra, type OrmInfraTarget } from './infra.ts';
+import { ormInfra, type OrmInfraTarget } from './infra.ts';
 import type { OrmItem, OrmPool } from './pool.ts';
 
 /**
@@ -10,30 +9,19 @@ import type { OrmItem, OrmPool } from './pool.ts';
 export interface OrmHostTool {
   /**
    * Attaches the setups left without `.attach()` and opens every instance of the pool; one that
-   * fails stops the start. When the application has imported `@leyyo/app-infra`, `load` imports
-   * it (the adapter's optional peer, so this package never loads it) and the target's metrics and
-   * checks are attached.
+   * fails stops the start. Then registers the target's health checks with `healthChecks` of
+   * `@leyyo/core`; they run once the application plugs a health package into the core.
    * @throws {DeveloperError} the errors of the instances' `attach()` and `resolve()`.
    */
-  open<T extends OrmItem>(
-    pool: OrmPool<T>,
-    load: () => Promise<OrmInfra>,
-    target: () => OrmInfraTarget,
-  ): Promise<void>;
+  open<T extends OrmItem>(pool: OrmPool<T>, target: () => OrmInfraTarget): Promise<void>;
   /** Closes every instance of the pool; one that fails does not keep the others open. */
   close<T extends OrmItem>(pool: OrmPool<T>): Promise<void>;
 }
 
 class OrmHostToolImpl implements OrmHostTool {
-  async open<T extends OrmItem>(
-    pool: OrmPool<T>,
-    load: () => Promise<OrmInfra>,
-    target: () => OrmInfraTarget,
-  ): Promise<void> {
+  async open<T extends OrmItem>(pool: OrmPool<T>, target: () => OrmInfraTarget): Promise<void> {
     await pool.$leyyo.verify();
-    if (packageGuard.has('@leyyo/app-infra')) {
-      ormInfra.attach(await load(), target());
-    }
+    ormInfra.attach(target());
   }
 
   async close<T extends OrmItem>(pool: OrmPool<T>): Promise<void> {

@@ -29,7 +29,7 @@ import {
 import { InPair, Search } from '@leyyo/orm';
 import { Max, MaxLength, Min } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
-import { metricsRecorder } from '../../../test/support.ts';
+import { infraReset, metricsRecorder } from '../../../test/support.ts';
 
 class Address {
   @Field('text') @Index() city!: string;
@@ -79,6 +79,7 @@ afterEach(() => {
   documents.$testReset();
   searches.$testReset();
   ormMongooseMetrics.$testReset();
+  infraReset();
 });
 
 describe('[2.1] schema', () => {
@@ -344,8 +345,7 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
   });
 
   test('[2.3.5] measures the operations of the models, failed ones too', async () => {
-    const { factory, counted } = metricsRecorder();
-    ormMongooseMetrics.attach(factory);
+    const recorder = metricsRecorder();
     const item = OrmMongoose.create().configure(options).models(Memo).attach();
     const host = new OrmMongooseHost();
     await host.resolve();
@@ -360,7 +360,7 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
     }
     const prefix = 'mongoose_operations_total connection=main,model=Memo';
     testMatch.same(
-      counted,
+      recorder.counted(),
       testMatch.someOf([
         `${prefix},operation=save,result=ok`,
         `${prefix},operation=findOne,result=ok`,

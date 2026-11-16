@@ -121,7 +121,7 @@ idType: 'number' } })`, then `pairs`, `pairsOf`, `search` and `reindex` on the i
 ## Lifecycle and health
 
 `OrmDrizzleHost` opens or shares every instance's connection at bootstrap and closes the owned
-ones at shutdown. With `@leyyo/app-infra` imported, an instance that owns its connection gets a
+ones at shutdown. Through the contracts of `@leyyo/core` (served once the application imports `@leyyo/app-infra`), an instance that owns its connection gets a
 non-critical health check, `orm-drizzle-<name>`. Metrics are not measured (Drizzle has no query
 hook; its `logger` sees the statements without their duration).
 
