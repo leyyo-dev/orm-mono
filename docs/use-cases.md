@@ -1,0 +1,189 @@
+# Use cases
+
+The reasons behind the features of leyyo/orm-mono, written down so the examples, the tutorials and
+the getting-started guide (Phase 6 of `todo.md` in leyyo/common-mono) can tell the story behind
+each API. One section per feature: the situation a team meets, what a NestJS team does about it
+today, what Leyyo offers, and what it brings. The decisions are in leyyo/common-mono's
+`docs/orm-adapters.md` (2026-11-08).
+
+## Keep your ORM when you move to Leyyo (2026-11-08)
+
+**Situation.** A NestJS team wants to move to Leyyo, but its data layer is Prisma, TypeORM or
+Mongoose, with years of queries and migrations. Rewriting the data layer and the framework at the
+same time is the kind of move nobody approves.
+
+**In NestJS.** `@nestjs/typeorm`, `@nestjs/mongoose`, `@nestjs/sequelize` and the community's
+`nestjs-prisma` and MikroORM module are thin: a module with `forRoot`, the connection opened and
+closed, and DI tokens (`@InjectRepository`, `@InjectModel`). They work well, and the ORMs bring
+migrations, relations, typed queries and, in MikroORM, a unit of work.
+
+**What Leyyo offers.** The same thin adapters for Prisma, TypeORM, Mongoose, MikroORM, Drizzle and
+Sequelize, in the data-source pattern of Leyyo: a named instance, `.configure()`, `.native()`,
+`.attach()`, opened and closed by the lifecycle, injected with `@Inject{Adapter}`.
+
+```ts
+OrmPrisma.create().configure('postgres').client(PrismaClient).attach();
+
+@Injectable()
+export class NoteService {
+  @InjectPrisma() accessor db!: OrmPrisma<PrismaClient>;
+
+  find(id: number) {
+    return this.db.native.note.findUnique({ where: { id } });
+  }
+}
+```
+
+**What it brings.**
+
+- The framework moves first; the data layer stays and moves to leyyo/entity-mono later, if ever.
+- The ORM's migrations, relations and typed queries are used as they are.
+- The connection settings come from the Leyyo SQL or MongoDB driver's config (`SQL_POSTGRES_*`,
+  `DOCUMENT_MONGODB_*`), with its checks.
+
+**Why it is shaped this way.** The adapters stay thin on purpose: they must not grow into a
+second ORM next to Leyyo's own data layer (sql-mono, document-mono, entity-mono).
+
+## One `@Field` class drives the schemas of five ORMs (2026-11-08)
+
+**Situation.** Leyyo uses standard (TC39) decorators. TypeORM's `@Entity` and `@Column`,
+Typegoose and the `@Prop` of `@nestjs/mongoose` need legacy decorators and `reflect-metadata`, and
+one TypeScript build cannot have both. On top of that, the DTO and the model describe the same
+fields twice.
+
+**In NestJS.** Legacy decorators are the default, so the question does not come up; but a class
+is written once as a DTO (`class-validator`) and again as a model (TypeORM, Mongoose schema), or
+tools such as `@nestjs/swagger` mapped types bridge them partly.
+
+**What Leyyo offers.** The adapters of TypeORM (through `EntitySchema`), Mongoose, MikroORM,
+Sequelize and Drizzle build the ORM's schema from the `@Field`s and validators of one class;
+storage-only facts get small decorators named after the technology.
+
+```ts
+@TypeormEntity('notes')
+@Index({ fields: ['status', 'createdAt'] })
+export class Note {
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText') @MaxLength(100) title!: string;
+  @Field("'draft' | 'sent'") status!: 'draft' | 'sent';
+}
+
+OrmTypeorm.create().configure('postgres').entities(Note).attach();
+```
+
+**What it brings.**
+
+- One class is the DTO, the validation and the model; `@MaxLength(100)` becomes `varchar(100)`.
+- Column types follow the database (`text`, `nvarchar(MAX)`, `nvarchar2(2000)` for the same
+  field on PostgreSQL, SQL Server and Oracle).
+- Escape hatches stay: `@Column`, `@Prop`, hand-written `EntitySchema` or Mongoose `Schema`, and a
+  `.schema(hook)` callback for hooks and plugins.
+
+**Why it is shaped this way.** Prisma keeps its own `schema.prisma` and generated client, and
+Drizzle's own typed tables remain the typed way (`drizzleTables.of` gives an untyped table from a
+class). The entity-mono decorators are not reused: `@Relation` there embeds a portion, while in an
+ORM a relation is a foreign key and a join.
+
+## One connection pool shared with the Leyyo driver (2026-11-08)
+
+**Situation.** A service uses the Leyyo PostgreSQL driver for its own queries and Prisma for the
+rest. Two pools to the same database double the connections, the health checks and the config.
+
+**In NestJS.** Each ORM module opens its own pool; sharing one between a query builder and an ORM
+is hand work, when the ORM allows it at all.
+
+**What Leyyo offers.** When a Leyyo connection with the same driver and parameters is attached,
+the adapter shares it (`ormShare.find`): Prisma runs on the pool of `@leyyo/sql-postgres` through
+`@prisma/adapter-pg`, Mongoose on the client of `@leyyo/document-mongodb` (`setClient`), MikroORM
+on the pool through a Kysely dialect. TypeORM takes no outside pool and opens its own.
+
+**What it brings.**
+
+- One pool, one health check and one set of metrics per database.
+- The connection belongs to the Leyyo driver; the adapter never closes it.
+
+## ORM errors as Leyyo error classes
+
+**Situation.** A duplicate key is `P2002` in Prisma, a `UniqueConstraintError` in Sequelize, code
+`11000` in MongoDB. A front end and an error handler should not learn every ORM's codes.
+
+**In NestJS.** An exception filter per ORM maps the errors by hand (Prisma's `P2002` to a 409 is a
+common snippet).
+
+**What Leyyo offers.** `ormErrorMapper` maps the errors of every ORM to the error classes of
+leyyo (`OrmErrorKind`: `duplicate`, `integrity`, `deadlock`, `unavailable`, `timeout`); each
+adapter has `mapError(e)`. Prisma's operations are mapped already by the adapter's query hook (a
+taken key is `SqlDuplicateError`, 409, not `P2002` answered as a 500); where an ORM gives no such
+hook (Mongoose, MikroORM, Drizzle), the application calls it.
+
+```ts
+try {
+  await this.db.model(Note).create(input);
+} catch (e) {
+  throw this.db.mapError(e); // a leyyo error for code 11000; other errors stay as they are
+}
+```
+
+**What it brings.**
+
+- The same error class for a duplicate on Prisma, Sequelize, MikroORM, Mongoose and SQLite.
+- Handlers recognize errors by their class, as in every other Leyyo library.
+
+## Pairs and search on any ORM (2026-11-08)
+
+**Situation.** Combo boxes and auto-suggest need the same `{ id, name }` pairs and the same search
+as entities of leyyo/entity-mono, but this service's data lives in TypeORM or Prisma.
+
+**In NestJS.** A lookup route per model and a hand-written sync to Elasticsearch
+(`@nestjs/elasticsearch`) from service code.
+
+**What Leyyo offers.** `@InPair`, `@Search('high' | 'middle')` and `@SearchIndex` of `@leyyo/orm`
+on class-based models, or `.listings({...})` in the setup for Prisma and Drizzle; the adapter keeps
+an engine of `@leyyo/search` current from the ORM's write hooks and answers `pairs`, `pairsOf`,
+`search` and `reindex`.
+
+```ts
+OrmTypeorm.create().configure('postgres').entities(Note).search().attach();
+
+await db.pairs(Note, { query: 'apple', offset: 0, limit: 20 }); // { items: Pair[], pagination }
+```
+
+**What it brings.**
+
+- The front end's pair pool works the same for ORM models and entities.
+- TypeORM and Sequelize index after the commit; a failure of the engine is logged, never thrown
+  to the writer, and `reindex` brings a missed write back.
+
+**Why it is shaped this way.** There is no outbox here, so delivery is best effort: Drizzle has no
+hooks (the application hands written rows to `written`), bulk writes are not seen, and MikroORM
+and Mongoose index inside the transaction. Portions are not offered; they belong to
+leyyo/entity-mono.
+
+## Health, optional connections and metrics
+
+**Situation.** An ORM connection that cannot open should stop the start, unless it is optional;
+`/infra/ready` should show it; operations per model should be measured.
+
+**In NestJS.** `@nestjs/terminus` has indicators for TypeORM, Mongoose, Sequelize, MikroORM and
+Prisma; metrics are added by hand or with `@willsoto/nestjs-prometheus`.
+
+**What Leyyo offers.** Every adapter instance is a connection of `@leyyo/core`: a required one
+stops the start, an `.optional()` one is retried in the background and fails with
+`OrmUnavailableError` (503); each adapter counts its operations and their durations
+(`prisma_operations_total`, `sequelize_queries_total`, ...).
+
+**What it brings.**
+
+- Health and metrics without wiring, the same as for the Leyyo drivers.
+
+## MikroORM on SQL Server metrics and Oracle (planned, todo [1])
+
+MikroORM runs on PostgreSQL, MySQL, SQL Server and SQLite today. Metrics on SQL Server (its pool is
+MikroORM's own) and Oracle (MikroORM sets the session schema itself) are planned.
+
+## At parity with NestJS
+
+- Opening, closing and injecting the ORM: the Nest modules of TypeORM, Mongoose, Sequelize,
+  MikroORM and Prisma do the same.
+- Migrations, relations, typed queries and unit of work: they are the ORMs' own and are used
+  unchanged.
