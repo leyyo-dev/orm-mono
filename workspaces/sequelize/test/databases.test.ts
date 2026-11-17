@@ -20,14 +20,14 @@ import { ormErrorMapper } from '@leyyo/orm';
 import { infraReset, metricsRecorder, serverOf } from '../../../test/support.ts';
 
 class Meta {
-  @Field('text') source!: string;
+  @Field('leyyo.core.PlainText') source!: string;
 }
 
 @SequelizeModel('orm_sequelize_db_note')
 class OrmSequelizeDbNote {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @MaxLength(80) title!: string;
-  @Field('text | null') @MaxLength(200) body!: string | null;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText') @MaxLength(80) title!: string;
+  @Field('leyyo.core.PlainText | null') @MaxLength(200) body!: string | null;
   @Field("'open' | 'done'") state!: 'open' | 'done';
   @Field('boolean') isPinned!: boolean;
   @Field('number') score!: number;

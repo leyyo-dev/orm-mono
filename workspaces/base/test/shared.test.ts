@@ -39,9 +39,9 @@ describe('[7.1] relational decorators', () => {
   @decorators.entity('rows', { schema: 'public' })
   @decorators.index({ fields: ['a', 'b'], isUnique: true })
   class Row {
-    @Field('integer') @decorators.primaryKey({ generated: 'increment' }) id!: number;
-    @Field('text') @decorators.index() @decorators.own({ width: 3 }) a!: string;
-    @Field('text') b!: string;
+    @Field('leyyo.core.Integer') @decorators.primaryKey({ generated: 'increment' }) id!: number;
+    @Field('leyyo.core.PlainText') @decorators.index() @decorators.own({ width: 3 }) a!: string;
+    @Field('leyyo.core.PlainText') b!: string;
     @Field('unknown')
     @decorators.manyToOne(() => Row, { onDelete: 'SET NULL' })
     parent!: Row;

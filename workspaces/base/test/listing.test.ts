@@ -7,22 +7,22 @@ import { SearchMemory, searches } from '@leyyo/search';
 
 @SearchIndex('notes')
 class Note {
-  @Field('text') id!: string;
-  @Field('text') @InPair() @Search('high') title!: string;
+  @Field('leyyo.core.PlainText') id!: string;
+  @Field('leyyo.core.PlainText') @InPair() @Search('high') title!: string;
   @Field("'draft' | 'sent'") @InPair('color') @Search('middle') status!: 'draft' | 'sent';
-  @Field('integer') @Search('middle') score!: number;
-  @Field('List<text>') @Search('middle', { type: 'keyword' }) tags!: string[];
+  @Field('leyyo.core.Integer') @Search('middle') score!: number;
+  @Field('List<leyyo.core.PlainText>') @Search('middle', { type: 'keyword' }) tags!: string[];
   @Field('date') @Search('middle') at!: Date;
-  @Field('text | null') @InPair('icon') icon!: string | null;
+  @Field('leyyo.core.PlainText | null') @InPair('icon') icon!: string | null;
 }
 
 class Bad {
-  @Field('text') id!: string;
+  @Field('leyyo.core.PlainText') id!: string;
   @Field('unknown') @Search('middle') extra!: unknown;
 }
 
 class Plain {
-  @Field('text') id!: string;
+  @Field('leyyo.core.PlainText') id!: string;
 }
 
 const NOTES: [Note, Note, Note] = [
@@ -246,8 +246,8 @@ describe('[4.2] search', () => {
 });
 
 class Counted {
-  @Field('integer') id!: number;
-  @Field('text') @InPair() title!: string;
+  @Field('leyyo.core.Integer') id!: number;
+  @Field('leyyo.core.PlainText') @InPair() title!: string;
 }
 
 /** Rows that record the ids they were asked for and know none. */

@@ -6,19 +6,19 @@ import { ormModel } from '@leyyo/orm';
 import { Matches, Max, MaxLength, Min } from '@leyyo/rule-validator';
 
 class Address {
-  @Field('text') city!: string;
+  @Field('leyyo.core.PlainText') city!: string;
 }
 
 class Person {
-  @Field('text') @MaxLength(100) @Matches(/^[A-Z]/) name!: string;
-  @Field('integer') @Min(0) @Max(150) age!: number;
+  @Field('leyyo.core.PlainText') @MaxLength(100) @Matches(/^[A-Z]/) name!: string;
+  @Field('leyyo.core.Integer') @Min(0) @Max(150) age!: number;
   @Field('number | undefined') score?: number;
   @Field('boolean | null') isActive!: boolean | null;
   @Field('date') bornAt!: Date;
   @Field('bigint') balance!: bigint;
   @Field("'draft' | 'sent'") status!: 'draft' | 'sent';
-  @Field('List<text>') tags!: string[];
-  @Field('Record<text, integer>') counts!: Record<string, number>;
+  @Field('List<leyyo.core.PlainText>') tags!: string[];
+  @Field('Record<leyyo.core.PlainText, leyyo.core.Integer>') counts!: Record<string, number>;
   @Field(Address) address!: Address;
   @Field(arrayType(classNode(Address))) history!: Address[];
   @Field('unknown') extra!: unknown;

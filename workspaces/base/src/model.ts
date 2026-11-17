@@ -44,9 +44,9 @@ export interface OrmFieldModel extends OrmValueModel {
 /** The kinds of the built-in types of `@leyyo/core`. */
 const KINDS: Readonly<Record<string, OrmFieldKind>> = {
   string: 'string',
-  text: 'string',
+  'leyyo.core.PlainText': 'string',
   number: 'number',
-  integer: 'integer',
+  'leyyo.core.Integer': 'integer',
   bigint: 'bigint',
   boolean: 'boolean',
   date: 'date',

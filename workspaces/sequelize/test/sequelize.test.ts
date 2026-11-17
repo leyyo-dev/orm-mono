@@ -22,8 +22,13 @@ import { SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres'
 
 @SequelizeModel('orm_sequelize_shelf')
 class OrmSequelizeShelf {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @MaxLength(40) @Index({ isUnique: true }) @InPair() @Search('high') label!: string;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText')
+  @MaxLength(40)
+  @Index({ isUnique: true })
+  @InPair()
+  @Search('high')
+  label!: string;
   @Field('unknown | undefined')
   @HasMany(() => OrmSequelizeItem, { foreignKey: 'shelfId' })
   items?: unknown;
@@ -32,13 +37,13 @@ class OrmSequelizeShelf {
 @SequelizeModel('orm_sequelize_item')
 @Index({ fields: ['kind', 'qty'] })
 class OrmSequelizeItem {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @MaxLength(60) @InPair() @Search('high') name!: string;
-  @Field('integer') @Min(0) @Max(100) qty!: number;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText') @MaxLength(60) @InPair() @Search('high') name!: string;
+  @Field('leyyo.core.Integer') @Min(0) @Max(100) qty!: number;
   @Field("'tool' | 'part'") @Search('middle') kind!: 'tool' | 'part';
-  @Field('List<text>') tags!: string[];
-  @Field('text | null') note!: string | null;
-  @Field('integer | undefined') shelfId?: number;
+  @Field('List<leyyo.core.PlainText>') tags!: string[];
+  @Field('leyyo.core.PlainText | null') note!: string | null;
+  @Field('leyyo.core.Integer | undefined') shelfId?: number;
   @Field('unknown | undefined')
   @BelongsTo(() => OrmSequelizeShelf, { foreignKey: 'shelfId', onDelete: 'CASCADE' })
   shelf?: unknown;
@@ -46,7 +51,7 @@ class OrmSequelizeItem {
 
 @SequelizeModel()
 class NoKey {
-  @Field('text') name!: string;
+  @Field('leyyo.core.PlainText') name!: string;
 }
 
 const OPTIONS: SqlPostgresOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };

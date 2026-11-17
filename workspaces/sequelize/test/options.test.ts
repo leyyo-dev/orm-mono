@@ -39,7 +39,7 @@ vi.mock('@leyyo/sql-oracle', async (importOriginal) => ({
 
 @SequelizeModel('orm_sequelize_option_note')
 class OrmSequelizeOptionNote {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
 }
 
 const SERVER = { host: 'db.test', port: 4406, database: 'shop', user: 'app', password: 'secret' };

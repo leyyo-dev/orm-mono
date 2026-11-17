@@ -23,20 +23,25 @@ import { SqlPostgres, SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/
 
 @MikroormEntity('orm_mikroorm_author')
 class OrmMikroormAuthor {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @MaxLength(50) @Index({ isUnique: true }) @InPair() @Search('high') name!: string;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText')
+  @MaxLength(50)
+  @Index({ isUnique: true })
+  @InPair()
+  @Search('high')
+  name!: string;
   @Field('unknown | undefined') @OneToMany(() => OrmMikroormBook, 'author') books?: unknown;
 }
 
 @MikroormEntity('orm_mikroorm_book')
 @Index({ fields: ['status', 'pages'] })
 class OrmMikroormBook {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @MaxLength(80) @InPair() @Search('high') title!: string;
-  @Field('integer') pages!: number;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText') @MaxLength(80) @InPair() @Search('high') title!: string;
+  @Field('leyyo.core.Integer') pages!: number;
   @Field("'draft' | 'out'") @Search('middle') status!: 'draft' | 'out';
-  @Field('List<text>') tags!: string[];
-  @Field('text | null') @Property({ default: null }) note!: string | null;
+  @Field('List<leyyo.core.PlainText>') tags!: string[];
+  @Field('leyyo.core.PlainText | null') @Property({ default: null }) note!: string | null;
   @Field('unknown')
   @ManyToOne(() => OrmMikroormAuthor, { inverse: 'books', onDelete: 'CASCADE' })
   author!: OrmMikroormAuthor;
@@ -44,7 +49,7 @@ class OrmMikroormBook {
 
 @MikroormEntity()
 class NoKey {
-  @Field('text') name!: string;
+  @Field('leyyo.core.PlainText') name!: string;
 }
 
 const OPTIONS: SqlPostgresOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };
@@ -96,7 +101,7 @@ describe('[2.1] entity schema', () => {
   test('[2.1.3] takes the referential actions as SQL writes them, gives them to MikroORM in lower case', () => {
     @MikroormEntity()
     class OrmMikroormNote {
-      @Field('integer') @PrimaryKey() id!: number;
+      @Field('leyyo.core.Integer') @PrimaryKey() id!: number;
       @Field('unknown')
       @ManyToOne(() => OrmMikroormAuthor, { onDelete: 'SET NULL' })
       author!: OrmMikroormAuthor;

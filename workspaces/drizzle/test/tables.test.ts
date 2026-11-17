@@ -22,17 +22,17 @@ import { serverOf } from '../../../test/support.ts';
 @DrizzleTable('orm_drizzle_task')
 @Index({ fields: ['state', 'title'] })
 class OrmDrizzleTask {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @MaxLength(80) @Index({ isUnique: true }) title!: string;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText') @MaxLength(80) @Index({ isUnique: true }) title!: string;
   @Field("'open' | 'done'") state!: 'open' | 'done';
   @Field('boolean') isPinned!: boolean;
   @Field('date') dueAt!: Date;
-  @Field('List<text>') tags!: string[];
-  @Field('text | null') note!: string | null;
+  @Field('List<leyyo.core.PlainText>') tags!: string[];
+  @Field('leyyo.core.PlainText | null') note!: string | null;
 }
 
 class Plain {
-  @Field('text') name!: string;
+  @Field('leyyo.core.PlainText') name!: string;
 }
 
 afterEach(() => {

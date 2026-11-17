@@ -23,25 +23,25 @@ import { SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres'
 import { infraReset, metricsRecorder } from '../../../test/support.ts';
 
 class Address {
-  @Field('text') city!: string;
+  @Field('leyyo.core.PlainText') city!: string;
 }
 
 @TypeormEntity('orm_typeorm_author')
 class OrmTypeormAuthor {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @MaxLength(50) @Index({ isUnique: true }) name!: string;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText') @MaxLength(50) @Index({ isUnique: true }) name!: string;
   @Field('unknown') @OneToMany(() => OrmTypeormNote, 'author') notes!: OrmTypeormNote[];
 }
 
 @TypeormEntity('orm_typeorm_note')
 @Index({ fields: ['status', 'score'] })
 class OrmTypeormNote {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @MaxLength(20) title!: string;
-  @Field('integer') @Min(0) @Max(10) score!: number;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText') @MaxLength(20) title!: string;
+  @Field('leyyo.core.Integer') @Min(0) @Max(10) score!: number;
   @Field("'draft' | 'sent'") status!: 'draft' | 'sent';
-  @Field('text | null') body!: string | null;
-  @Field('List<text>') tags!: string[];
+  @Field('leyyo.core.PlainText | null') body!: string | null;
+  @Field('List<leyyo.core.PlainText>') tags!: string[];
   @Field(Address) address!: Address;
   @Field('bigint') @Column({ default: 0 }) views!: bigint;
   @Field('date | undefined') @Column({ createDate: true }) createdAt?: Date;
@@ -52,18 +52,18 @@ class OrmTypeormNote {
 
 @TypeormEntity('orm_typeorm_memo')
 class OrmTypeormMemo {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @InPair() @Search('high') title!: string;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText') @InPair() @Search('high') title!: string;
   @Field("'low' | 'high'") @Search('middle') level!: 'low' | 'high';
 }
 
 @TypeormEntity()
 class NoKey {
-  @Field('text') name!: string;
+  @Field('leyyo.core.PlainText') name!: string;
 }
 
 class Plain {
-  @Field('text') name!: string;
+  @Field('leyyo.core.PlainText') name!: string;
 }
 
 const OPTIONS: SqlPostgresOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };

@@ -20,27 +20,27 @@ import { ormErrorMapper } from '@leyyo/orm';
 import { serverOf } from '../../../test/support.ts';
 
 class Meta {
-  @Field('text') source!: string;
+  @Field('leyyo.core.PlainText') source!: string;
 }
 
 @TypeormEntity('orm_typeorm_db_note')
 class OrmTypeormDbNote {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @MaxLength(80) title!: string;
-  @Field('text | null') body!: string | null;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText') @MaxLength(80) title!: string;
+  @Field('leyyo.core.PlainText | null') body!: string | null;
   @Field("'open' | 'done'") state!: 'open' | 'done';
   @Field('boolean') isPinned!: boolean;
   @Field('number') score!: number;
   @Field('bigint') views!: bigint;
   @Field('date') at!: Date;
-  @Field('List<text>') tags!: string[];
+  @Field('List<leyyo.core.PlainText>') tags!: string[];
   @Field(Meta) meta!: Meta;
 }
 
 @TypeormEntity('orm_typeorm_serial_note')
 class OrmTypeormSerialNote {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @MaxLength(20) title!: string;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText') @MaxLength(20) title!: string;
 }
 
 afterEach(() => {
