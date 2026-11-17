@@ -176,7 +176,7 @@ class TypeormSchemaBuilderImpl implements TypeormSchemaBuilder {
         {
           owner: cls.name,
           hint: 'Every entity needs a primary key, so its rows can be found, updated and related by id.',
-          fix: "Mark the id field: @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number; (or generated: 'uuid', or none).",
+          fix: "Mark the id field: @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number; (or generated: 'uuid', or none).",
         },
       );
     }
@@ -224,7 +224,7 @@ class TypeormSchemaBuilderImpl implements TypeormSchemaBuilder {
         {
           owner: cls.name,
           hint: 'Every entity needs a primary key, so its rows can be found, updated and related by id.',
-          fix: "Mark the id field: @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number; (or generated: 'uuid', or none).",
+          fix: "Mark the id field: @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number; (or generated: 'uuid', or none).",
         },
       );
     }

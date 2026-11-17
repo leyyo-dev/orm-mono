@@ -284,7 +284,7 @@ class DrizzleTableBuilderImpl implements DrizzleTableBuilder {
         {
           owner: cls.name,
           hint: 'Every table needs a primary key, so the rows can be found, updated and listed by id.',
-          fix: "Mark the id field: @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number; (or generated: 'uuid', or none).",
+          fix: "Mark the id field: @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number; (or generated: 'uuid', or none).",
         },
       );
     }

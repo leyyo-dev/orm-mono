@@ -83,7 +83,7 @@ export const Index = indexDef.factory((options: MongooseIndexOptions = {}) =>
 
 /**
  * The field holds the `_id` of a document of another model, which `populate` reads:
- * `@Field('text') @Ref(() => User) owner!: string`.
+ * `@Field('leyyo.core.PlainText') @Ref(() => User) owner!: string`.
  */
 export const Ref = refDef.factory((target: () => AnyClass) => refDef.decorate({ target }));
 
