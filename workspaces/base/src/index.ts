@@ -1,12 +1,5 @@
 import './guard.ts';
 import './literals.ts';
-import type {
-  HealthCheckSpec,
-  MetricBackend,
-  MetricCounter,
-  MetricHistogram,
-  MetricSpec,
-} from '@leyyo/core';
 
 export {
   createOrmPool,
@@ -21,30 +14,6 @@ export { createOrmOpening, type OrmOpening } from './opening.ts';
 export { OrmUnavailableError } from './orm-unavailable.error.ts';
 export { OrmMetricsImpl, type OrmMetricNames, type OrmMetrics } from './metrics.ts';
 
-/**
- * @deprecated The adapters create their metrics through `metricFactory` of `@leyyo/core`; use
- * `MetricSpec` of `@leyyo/core`. This alias goes away in the next release.
- */
-export type OrmMetricConfig = MetricSpec;
-
-/**
- * @deprecated The adapters create their metrics through `metricFactory` of `@leyyo/core`; use
- * `MetricCounter` of `@leyyo/core`. This alias goes away in the next release.
- */
-export type OrmMetricCounter = MetricCounter;
-
-/**
- * @deprecated The adapters create their metrics through `metricFactory` of `@leyyo/core` and take
- * no factory any more; use `MetricBackend` of `@leyyo/core`. This alias goes away in the next
- * release.
- */
-export type OrmMetricFactory = MetricBackend;
-
-/**
- * @deprecated The adapters create their metrics through `metricFactory` of `@leyyo/core`; use
- * `MetricHistogram` of `@leyyo/core`. This alias goes away in the next release.
- */
-export type OrmMetricHistogram = MetricHistogram;
 export { OrmIdTypeItems, type OrmIdType } from './orm-id-type.ts';
 export { OrmResultItems, type OrmResult } from './orm-result.ts';
 export {
@@ -75,17 +44,6 @@ export {
 export { ormSearchEngines, type OrmSearchEngines, type OrmSearchRef } from './search.ts';
 export { ormInfra, type OrmInfraTarget, type OrmInfraTool } from './infra.ts';
 
-/**
- * @deprecated The hosts register their checks with `healthChecks` and the metrics are created
- * through `metricFactory` of `@leyyo/core`; nothing takes this shape any more. This type goes away
- * in the next release.
- */
-export interface OrmInfra {
-  /** A metrics package. */
-  readonly metrics: MetricBackend;
-  /** A health package. */
-  readonly health: { register(check: HealthCheckSpec): void };
-}
 export { OrmFieldKindItems, type OrmFieldKind } from './orm-field-kind.ts';
 export { OrmOnDeleteItems, type OrmOnDelete } from './orm-on-delete.ts';
 export { OrmRelationKindItems, type OrmRelationKind } from './orm-relation-kind.ts';

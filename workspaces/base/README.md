@@ -62,9 +62,7 @@ an adapter (`@leyyo/orm-prisma`, ...), which builds on it.
   takes the newest classes of the installed `@leyyo/sql` (`SqlDuplicateError`, else
   `SqlConstraintError`). Each adapter has `mapError(e)`.
 - `OrmMetricsImpl`: the two metrics of an adapter, created through `metricFactory` of
-  `@leyyo/core` at their first use (`OrmMetricFactory`, `OrmMetricCounter`,
-  `OrmMetricHistogram`, `OrmMetricConfig` and `OrmInfra` are deprecated aliases, removed in the
-  next release).
+  `@leyyo/core` at their first use.
 - What the adapters share instead of copying it (`mon.3.11`): `ormRelational.create(...)` makes
   the decorators of the TypeORM and MikroORM adapters (entity, `@PrimaryKey`, `@Index`, the four
   relations, the ORM's own field options) under each adapter's names (`leyyo.orm.TypeormEntity`)
