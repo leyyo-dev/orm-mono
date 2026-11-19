@@ -1,6 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
 import { DeveloperError, logger } from '@leyyo/core';
 
+const log = logger.named('leyyo.orm.OrmShare');
+
 /** A connection of a leyyo data source as far as sharing needs it (`dsr.5.5`). */
 export interface OrmShareable {
   readonly name: string;
@@ -61,7 +63,7 @@ class OrmShareImpl implements OrmShare {
     }
     const [shared] = matches;
     if (shared !== undefined) {
-      logger.named('leyyo.orm').info('An instance shares a connection', {
+      log.info('An instance shares a connection', {
         ...context,
         connection: shared.name,
       });

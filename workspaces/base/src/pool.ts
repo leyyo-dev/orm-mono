@@ -1,6 +1,8 @@
 import { connections, DeveloperError, logger, testResets } from '@leyyo/core';
 import { OrmUnavailableError } from './orm-unavailable.error.ts';
 
+const log = logger.named('leyyo.orm.OrmPool');
+
 /** The name of an instance created without one (`prv.7.5`). */
 export const ORM_DEFAULT_NAME = 'main';
 
@@ -206,7 +208,7 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
     const results = await Promise.allSettled(list.map((i) => this._closeWithin(i, timeoutMs)));
     results.forEach((r, index) => {
       if (r.status === 'rejected') {
-        logger.named('leyyo.orm').warn('An ORM instance failed to close', r.reason, {
+        log.warn('An ORM instance failed to close', r.reason, {
           kind: this.kind,
           name: list[index]?.name,
         });
@@ -239,7 +241,7 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
       if (!state.isLate) {
         throw e;
       }
-      logger.named('leyyo.orm').warn('An ORM instance failed to close', e, fields);
+      log.warn('An ORM instance failed to close', e, fields);
     });
     try {
       await Promise.race([closed, late]);
@@ -247,12 +249,10 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
       clearTimeout(timer);
     }
     if (state.isLate) {
-      logger
-        .named('leyyo.orm')
-        .warn('An ORM instance did not close in time; it goes on closing in the background', {
-          ...fields,
-          timeoutMs,
-        });
+      log.warn('An ORM instance did not close in time; it goes on closing in the background', {
+        ...fields,
+        timeoutMs,
+      });
     }
   }
 }

@@ -104,7 +104,7 @@ type OrmMikroormTypeEntry = {
 /** The error classes of `@leyyo/sql` the errors of the ORM map to. */
 const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
-const log = logger.named('leyyo.orm.mikroorm');
+const log = logger.named('leyyo.orm.OrmMikroorm');
 
 /** The adapter, for the errors of `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {

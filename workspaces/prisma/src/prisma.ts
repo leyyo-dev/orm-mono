@@ -91,7 +91,7 @@ type OrmPrismaTypeEntry = {
   | { readonly adapterFrom: (settings: object) => OrmPrismaAdapter; readonly adapterOf?: never }
 );
 
-const log = logger.named('leyyo.orm.prisma');
+const log = logger.named('leyyo.orm.OrmPrisma');
 
 /** The error classes of `@leyyo/sql` the errors of the ORM map to. */
 const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);

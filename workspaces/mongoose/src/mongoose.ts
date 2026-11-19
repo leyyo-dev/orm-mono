@@ -60,7 +60,7 @@ const MONGO_ERRORS: OrmErrorClasses = {
   timeout: DocumentTimeoutError,
 };
 
-const log = logger.named('leyyo.orm.mongoose');
+const log = logger.named('leyyo.orm.OrmMongoose');
 
 /** The operations measured: query, document and aggregate middleware of Mongoose. */
 const MEASURED = [

@@ -94,7 +94,7 @@ interface MysqlConnection {
   query(sql: string, callback: (e: Error | null) => void): void;
 }
 
-const log = logger.named('leyyo.orm.sequelize');
+const log = logger.named('leyyo.orm.OrmSequelize');
 
 /** The connection fields of a server database, from a leyyo driver's options. */
 function server(o: SqlServerOptions): Options {

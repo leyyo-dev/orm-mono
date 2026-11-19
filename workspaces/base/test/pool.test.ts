@@ -1,6 +1,6 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { connections, logger, type DeveloperError } from '@leyyo/core';
+import { connections, type DeveloperError, Logger } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   createOrmOpening,
@@ -141,9 +141,9 @@ describe('[2.1] pool', () => {
     new ItemSetup(pool, 'broken').value('x').attach();
     const stop = vi.spyOn(connections, 'stop');
     const warn = vi.fn<(message: string, reason: unknown, fields: object) => void>();
-    vi.spyOn(logger, 'named').mockReturnValue({ warn } as unknown as ReturnType<
-      typeof logger.named
-    >);
+    vi.spyOn(Logger.prototype as unknown as Record<'warn', unknown>, 'warn', 'get').mockReturnValue(
+      warn,
+    );
     try {
       await pool.$leyyo.close();
     } finally {
@@ -168,9 +168,9 @@ describe('[2.1] pool', () => {
       }),
     );
     const warn = vi.fn<(message: string, ...args: unknown[]) => void>();
-    vi.spyOn(logger, 'named').mockReturnValue({ warn } as unknown as ReturnType<
-      typeof logger.named
-    >);
+    vi.spyOn(Logger.prototype as unknown as Record<'warn', unknown>, 'warn', 'get').mockReturnValue(
+      warn,
+    );
     try {
       const startedAt = performance.now();
       await pool.$leyyo.close(50);

@@ -38,7 +38,7 @@ import { drizzle as pgDrizzle, type NodePgDatabase } from 'drizzle-orm/node-post
 import { drizzle as sqliteDrizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 import { SqliteHold } from './sqlite-hold.ts';
 
-const log = logger.named('leyyo.orm.drizzle');
+const log = logger.named('leyyo.orm.OrmDrizzle');
 
 /** The database types a Drizzle instance runs on, with the options of their SQL driver. */
 export interface OrmDrizzleTypes {

@@ -13,6 +13,8 @@ import { ormMeta } from './decorators.ts';
 import { ormModel, type OrmFieldModel, type OrmValueModel } from './model.ts';
 import type { OrmIdType } from './orm-id-type.ts';
 
+const log = logger.named('leyyo.orm.OrmListing');
+
 /** A field of a model description: its level, and its type in the index (`text` by default). */
 export type OrmListingSearchField =
   | SearchLevel
@@ -360,7 +362,7 @@ export class OrmListing<R extends object> {
     try {
       await work(this);
     } catch (e) {
-      logger.named('leyyo.orm').error('The search index missed a write; reindex it', e, {
+      log.error('The search index missed a write; reindex it', e, {
         index: this.index,
       });
     }

@@ -17,7 +17,7 @@ interface RunnerQuery {
   query(...args: unknown[]): Promise<unknown>;
 }
 
-const log = logger.named('leyyo.orm.typeorm');
+const log = logger.named('leyyo.orm.TypeormSqliteSerial');
 
 /**
  * Serializes the transactions of a TypeORM data source on its one SQLite connection.

@@ -231,7 +231,7 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
   },
 };
 
-const log = logger.named('leyyo.orm.typeorm');
+const log = logger.named('leyyo.orm.OrmTypeorm');
 
 /** Loads a module as TypeORM does (its `driver` option missing): from TypeORM's own place. */
 function requireOfTypeorm(name: string): unknown {
