@@ -17,7 +17,7 @@ a CI runs needs it.
 
 English, JSDoc on every export, `.ts` extensions in relative imports, `import type`, full
 strictness, no `any`, standard TC39 decorators, `@leyyo/core` imported first. FQNs are written as
-text with the prefix `leyyo.orm` (`leyyo.orm.TypeormEntity`); no package has a `src/fqn.ts`.
+text with the prefix `leyyo.orm` (`leyyo.orm.TypeormEntity`); no package has a `src/namespace.ts`.
 
 - The literals of a package are registered in its `src/literals.ts` (`defineLiteral`), with their
   texts in `src/assets/i18n/en.json` and a texts test.
