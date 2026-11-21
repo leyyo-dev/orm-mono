@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['CASCADE', 'SET NULL', 'RESTRICT', 'NO ACTION'] as const;
 /**
  * What a row does when the row it refers to is deleted: the referential actions of SQL, in their

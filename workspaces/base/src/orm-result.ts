@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['ok', 'error'] as const;
 /** How an operation of an ORM ended, as its metrics count it. */
 export type OrmResult = (typeof ITEMS)[number];

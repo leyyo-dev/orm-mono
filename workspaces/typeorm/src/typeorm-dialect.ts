@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['postgres', 'mysql', 'mssql', 'oracle', 'sqlite'] as const;
 /** The databases whose column types the builder writes. */
 export type TypeormDialect = (typeof ITEMS)[number];

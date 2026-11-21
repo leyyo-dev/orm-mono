@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['string', 'number', 'bigint', 'uuid', 'object-id'] as const;
 /**
  * How the ids of a model look, so `pairsOf` asks the database only with ids its key can hold:

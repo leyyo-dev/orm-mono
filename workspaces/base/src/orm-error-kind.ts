@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['duplicate', 'integrity', 'deadlock', 'unavailable', 'timeout'] as const;
 /**
  * What a database error of an ORM is, for the error class it maps to: a taken unique key, a
