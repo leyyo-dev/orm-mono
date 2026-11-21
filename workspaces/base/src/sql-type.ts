@@ -19,8 +19,10 @@ export interface OrmSqlTypeEntry<B> {
 
 /** Who asks, for the texts of the errors. */
 export interface OrmSqlTypeAsker {
-  /** The adapter: `typeorm`; the errors are `leyyo.orm.{kind}.unknown-type` and `.missing-driver`. */
-  readonly kind: string;
+  /** The key of the error of an unknown type: `leyyo.orm.typeorm.unknown-type`. */
+  readonly unknownTypeKey: string;
+  /** The key of the error of a driver not installed: `leyyo.orm.typeorm.missing-driver`. */
+  readonly missingDriverKey: string;
   /** The adapter's name in texts: `TypeORM`. */
   readonly label: string;
   /** The adapter's instance class, for the fix of `unknown-type`: `OrmTypeorm`. */
@@ -77,7 +79,7 @@ class OrmSqlTypeToolImpl implements OrmSqlTypeTool {
     if (entry === undefined) {
       const known = Object.keys(types);
       throw new DeveloperError(
-        `leyyo.orm.${asker.kind}.unknown-type`,
+        asker.unknownTypeKey,
         `No ${asker.label} database type "${type}"; known: ${known.join(', ')}`,
         {
           type,
@@ -100,7 +102,7 @@ class OrmSqlTypeToolImpl implements OrmSqlTypeTool {
       driver = await entry.load();
     } catch (e) {
       throw new DeveloperError(
-        `leyyo.orm.${asker.kind}.missing-driver`,
+        asker.missingDriverKey,
         `The ${asker.label} type ${given.type} needs ${entry.packageName}; install it`,
         {
           name: given.name,

@@ -108,7 +108,8 @@ const log = logger.named('leyyo.orm.OrmMikroorm');
 
 /** The adapter, for the errors of `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
-  kind: 'mikroorm',
+  unknownTypeKey: 'leyyo.orm.mikroorm.unknown-type',
+  missingDriverKey: 'leyyo.orm.mikroorm.missing-driver',
   label: 'MikroORM',
   className: 'OrmMikroorm',
   hint: 'The instance opens or shares its connection through the SQL driver of its type, an optional peer installed by the application.',

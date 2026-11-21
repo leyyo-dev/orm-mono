@@ -24,7 +24,8 @@ class Item implements OrmItem {
 }
 
 const ASKER: OrmSqlTypeAsker = {
-  kind: 'sample',
+  unknownTypeKey: 'leyyo.orm.sample.unknown-type',
+  missingDriverKey: 'leyyo.orm.sample.missing-driver',
   label: 'Sample',
   className: 'OrmSample',
   hint: 'The sample needs its driver.',

@@ -123,7 +123,8 @@ const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
 /** The adapter, for the errors of `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
-  kind: 'sequelize',
+  unknownTypeKey: 'leyyo.orm.sequelize.unknown-type',
+  missingDriverKey: 'leyyo.orm.sequelize.missing-driver',
   label: 'Sequelize',
   className: 'OrmSequelize',
   hint: 'The instance takes its connection settings from the SQL driver of its type, an optional peer installed by the application.',

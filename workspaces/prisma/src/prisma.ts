@@ -98,7 +98,8 @@ const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
 /** The adapter, for the errors of `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
-  kind: 'prisma',
+  unknownTypeKey: 'leyyo.orm.prisma.unknown-type',
+  missingDriverKey: 'leyyo.orm.prisma.missing-driver',
   label: 'Prisma',
   className: 'OrmPrisma',
   hint: 'The instance takes its connection settings or pool from the SQL driver of its type, an optional peer installed by the application.',

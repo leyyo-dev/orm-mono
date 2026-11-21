@@ -149,7 +149,8 @@ const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
 /** The adapter, for the errors of `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
-  kind: 'drizzle',
+  unknownTypeKey: 'leyyo.orm.drizzle.unknown-type',
+  missingDriverKey: 'leyyo.orm.drizzle.missing-driver',
   label: 'Drizzle',
   className: 'OrmDrizzle',
   hint: 'The instance opens or shares its connection through the SQL driver of its type, an optional peer installed by the application.',
