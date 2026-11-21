@@ -16,6 +16,13 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 monorepo
+
+🟦 typescript
+
+🟥 x-monorepo
+
 # @leyyo/orm-mono
 
 Thin adapters for outside ORMs of the Leyyo platform for Node.js, so a project keeps its ORM when

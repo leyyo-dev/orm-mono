@@ -20,6 +20,17 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 orm
+🟩 prisma
+🟩 sql
+🟩 database
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/orm-prisma
 
 Prisma on a SQL connection of the Leyyo SQL base. The connection is opened with the SQL driver of

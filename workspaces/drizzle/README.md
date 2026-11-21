@@ -18,6 +18,17 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 orm
+🟩 drizzle
+🟩 sql
+🟩 database
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/orm-drizzle
 
 Drizzle on a SQL connection of the Leyyo SQL base. Drizzle's schema stays what it is: tables

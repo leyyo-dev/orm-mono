@@ -18,6 +18,17 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 orm
+🟩 mikroorm
+🟩 sql
+🟩 database
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/orm-mikroorm
 
 MikroORM with entities built from the `@Field`s of a DTO class, through MikroORM's

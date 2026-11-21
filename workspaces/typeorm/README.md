@@ -20,6 +20,17 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 orm
+🟩 typeorm
+🟩 sql
+🟩 database
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/orm-typeorm
 
 TypeORM with entities built from the `@Field`s of a DTO class, through TypeORM's `EntitySchema`:

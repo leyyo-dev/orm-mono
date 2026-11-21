@@ -10,6 +10,13 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/orm
 
 The base of the ORM adapters of leyyo/orm-mono. Applications do not use it directly; they install

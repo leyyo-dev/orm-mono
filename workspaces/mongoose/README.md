@@ -18,6 +18,18 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 orm
+🟩 odm
+🟩 mongoose
+🟩 mongodb
+🟩 database
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/orm-mongoose
 
 Mongoose on a MongoDB store of `@leyyo/document-mongodb`, with schemas built from the `@Field`s of

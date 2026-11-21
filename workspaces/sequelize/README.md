@@ -20,6 +20,17 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 orm
+🟩 sequelize
+🟩 sql
+🟩 database
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/orm-sequelize
 
 Sequelize with models defined from the `@Field`s of a DTO class through `define()`; no
