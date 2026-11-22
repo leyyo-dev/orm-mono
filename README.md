@@ -40,7 +40,7 @@ The design and its decisions are in leyyo/common-mono's `docs/orm-adapters.md`.
 | sequelize | `workspaces/sequelize` | `@leyyo/orm-sequelize` | Sequelize models defined from `@Field`                                  |
 | mongoose  | `workspaces/mongoose`  | `@leyyo/orm-mongoose`  | Mongoose on a store of `@leyyo/document-mongodb`, schemas from `@Field` |
 
-Each workspace versions on its own. The later adapters and steps are in [`docs/todo.md`](docs/todo.md).
+Each workspace versions on its own. The later adapters and steps are in `docs/todo.md` of leyyo/common-mono.
 
 ## Commands
 
