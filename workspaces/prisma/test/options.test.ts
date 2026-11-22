@@ -40,20 +40,20 @@ async function configOf(options: object): Promise<Record<string, unknown> | unde
   return seen.PrismaMariaDb.mock.calls[0]?.[0] as Record<string, unknown> | undefined;
 }
 
-describe('[4.1] options of the leyyo driver that reach the database library', () => {
-  test('[4.1.1] MySQL: ssl turns TLS on, the statement timeout limits every session', async () => {
+describe('options of the leyyo driver that reach the database library', () => {
+  test('[orm-t122] MySQL: ssl turns TLS on, the statement timeout limits every session', async () => {
     const config = await configOf({ ssl: true, statementTimeoutMs: 1500 });
     assert.equal(config?.['ssl'], true);
     testMatch.same(config['sessionVariables'], { max_execution_time: 1500 });
   });
 
-  test('[4.1.2] MySQL: without the options no TLS, and the 5-minute default limits every session', async () => {
+  test('[orm-t123] MySQL: without the options no TLS, and the 5-minute default limits every session', async () => {
     const config = await configOf({});
     assert.ok(!('ssl' in (config ?? {})));
     testMatch.same(config?.['sessionVariables'], { max_execution_time: 300_000 });
   });
 
-  test('[4.1.3] MySQL: the pool waits for a free connection at most pool.acquireTimeoutMs, 10 s by default', async () => {
+  test('[orm-t124] MySQL: the pool waits for a free connection at most pool.acquireTimeoutMs, 10 s by default', async () => {
     assert.equal((await configOf({}))?.['acquireTimeout'], 10_000);
     prismas.$testReset();
     seen.PrismaMariaDb.mockClear();

@@ -76,15 +76,15 @@ function fakeMysql() {
   return { driver, record };
 }
 
-describe('[4.1] options of the leyyo driver that reach the database library', () => {
-  test('[4.1.1] MySQL: ssl turns TLS on, the statement timeout limits every new session', async () => {
+describe('options of the leyyo driver that reach the database library', () => {
+  test('[orm-t168] MySQL: ssl turns TLS on, the statement timeout limits every new session', async () => {
     const { driver, record } = fakeMysql();
     await resolve('mysql', { ssl: true, statementTimeoutMs: 1500 }, { driver });
     testMatch.same(record.pools[0]?.['ssl'], {});
     testMatch.same(record.statements, ['SET SESSION max_execution_time = 1500']);
   });
 
-  test('[4.1.2] MySQL: the TLS details of .native({ ssl }) stay; without the options the 5-minute default limits every session', async () => {
+  test('[orm-t169] MySQL: the TLS details of .native({ ssl }) stay; without the options the 5-minute default limits every session', async () => {
     const tls = { ca: 'CA', rejectUnauthorized: true };
     const first = fakeMysql();
     await resolve('mysql', { ssl: true }, { driver: first.driver, ssl: tls });
@@ -96,7 +96,7 @@ describe('[4.1] options of the leyyo driver that reach the database library', ()
     assert.equal(second.record.pools[0]?.['ssl'], undefined);
   });
 
-  test('[4.1.3] Oracle: ssl connects over tcps, the statement timeout is the call timeout of a session', async () => {
+  test('[orm-t170] Oracle: ssl connects over tcps, the statement timeout is the call timeout of a session', async () => {
     await resolve('oracle', { ssl: true, statementTimeoutMs: 2500 });
     const options = seen.oracle[0] ?? {};
     assert.equal(options['connectString'], 'tcps://db.test:4406/shop');
@@ -111,7 +111,7 @@ describe('[4.1] options of the leyyo driver that reach the database library', ()
     assert.equal(done.mock.calls.length, 1);
   });
 
-  test('[4.1.4] Oracle: without ssl the service name is used over TCP; the default statement limit is the call timeout', async () => {
+  test('[orm-t171] Oracle: without ssl the service name is used over TCP; the default statement limit is the call timeout', async () => {
     await resolve('oracle', {});
     const options = seen.oracle[0] ?? {};
     assert.ok(String(options['connectString']).includes('(PROTOCOL=TCP)'));
@@ -125,7 +125,7 @@ describe('[4.1] options of the leyyo driver that reach the database library', ()
     assert.equal(session.callTimeout, 300_000);
   });
 
-  test('[4.1.5] MySQL: a pool waits for a free connection at most pool.acquireTimeoutMs; one handed out later goes back at once', async () => {
+  test('[orm-t172] MySQL: a pool waits for a free connection at most pool.acquireTimeoutMs; one handed out later goes back at once', async () => {
     const waiting: ((e: unknown, connection?: object) => void)[] = [];
     const driver = {
       createPool: () =>
@@ -154,7 +154,7 @@ describe('[4.1] options of the leyyo driver that reach the database library', ()
     assert.equal(release.mock.calls.length, 1);
   });
 
-  test('[4.1.6] PostgreSQL: every client of the pool keeps an error listener, also while it is checked out', async () => {
+  test('[orm-t173] PostgreSQL: every client of the pool keeps an error listener, also while it is checked out', async () => {
     const clients: EventEmitter[] = [];
     class Pool extends EventEmitter {
       connect(done: (e: unknown) => void) {
@@ -180,7 +180,7 @@ describe('[4.1] options of the leyyo driver that reach the database library', ()
     client.emit('error', new Error('terminating connection'));
   });
 
-  test('[4.1.7] SQL Server: the time limits and the pool reach the mssql library under its own names', async () => {
+  test('[orm-t174] SQL Server: the time limits and the pool reach the mssql library under its own names', async () => {
     const seenPools: Record<string, unknown>[] = [];
     class ConnectionPool extends EventEmitter {
       constructor(options: Record<string, unknown>) {

@@ -49,8 +49,8 @@ afterEach(() => {
   connections.$testReset();
 });
 
-describe('[2.1] pool', () => {
-  test('[2.1.1] keeps the attached instances by name, main by default', () => {
+describe('pool', () => {
+  test('[orm-t43] keeps the attached instances by name, main by default', () => {
     const pool = createOrmPool<Item>('item');
     const main = new ItemSetup(pool).value('x').attach();
     const reports = new ItemSetup(pool, 'reports').value('x').attach();
@@ -61,13 +61,13 @@ describe('[2.1] pool', () => {
     assert.equal(pool.kind, 'item');
   });
 
-  test('[2.1.2] get of a missing name throws not-found with the kind', () => {
+  test('[orm-t44] get of a missing name throws not-found with the kind', () => {
     const error = testTool.errorOf(() => createOrmPool<Item>('item').get('none')) as DeveloperError;
     assert.equal(error.code, 'leyyo.orm.not-found');
     testMatch.like(error.params, { kind: 'item', name: 'none' });
   });
 
-  test('[2.1.3] refuses a second instance of a name and a name that is not kebab-case', () => {
+  test('[orm-t45] refuses a second instance of a name and a name that is not kebab-case', () => {
     const pool = createOrmPool<Item>('item');
     new ItemSetup(pool).value('x').attach();
     assert.equal(
@@ -80,7 +80,7 @@ describe('[2.1] pool', () => {
     );
   });
 
-  test('[2.1.4] verify attaches a setup left without attach(), then resolves every instance', async () => {
+  test('[orm-t46] verify attaches a setup left without attach(), then resolves every instance', async () => {
     const pool = createOrmPool<Item>('item');
     new ItemSetup(pool).value('x');
     await pool.$leyyo.verify();
@@ -90,7 +90,7 @@ describe('[2.1] pool', () => {
     );
   });
 
-  test('[2.1.5] close closes every instance, also after one fails', async () => {
+  test('[orm-t47] close closes every instance, also after one fails', async () => {
     const pool = createOrmPool<Item>('item');
     const broken = new ItemSetup(pool, 'broken').value('x').attach();
     const fine = new ItemSetup(pool, 'fine').value('x').attach();
@@ -99,7 +99,7 @@ describe('[2.1] pool', () => {
     testMatch.same(fine.calls, ['close']);
   });
 
-  test('[2.1.6] $testReset forgets instances and setups', async () => {
+  test('[orm-t48] $testReset forgets instances and setups', async () => {
     const pool = createOrmPool<Item>('item');
     new ItemSetup(pool).value('x').attach();
     new ItemSetup(pool, 'pending');
@@ -108,7 +108,7 @@ describe('[2.1] pool', () => {
     await assert.doesNotReject(pool.$leyyo.verify());
   });
 
-  test('[2.1.7] verify opens every instance as a required connection of orm-<kind>; one that fails stops the start', async () => {
+  test('[orm-t49] verify opens every instance as a required connection of orm-<kind>; one that fails stops the start', async () => {
     const pool = createOrmPool<Item>('item');
     new ItemSetup(pool, 'fine').value('x').attach();
     await pool.$leyyo.verify();
@@ -119,7 +119,7 @@ describe('[2.1] pool', () => {
     assert.equal(error instanceof Error ? error.message : undefined, 'refused');
   });
 
-  test('[2.1.8] an optional instance that cannot open lets the start go on and is down', async () => {
+  test('[orm-t50] an optional instance that cannot open lets the start go on and is down', async () => {
     const pool = createOrmPool<Item>('item');
     new ItemSetup(pool, 'down').value('x').optional().attach();
     const fine = new ItemSetup(pool, 'fine').value('x').attach();
@@ -136,7 +136,7 @@ describe('[2.1] pool', () => {
     }
   });
 
-  test('[2.1.9] close stops the tries and logs an instance that fails to close as a warning', async () => {
+  test('[orm-t51] close stops the tries and logs an instance that fails to close as a warning', async () => {
     const pool = createOrmPool<Item>('item');
     new ItemSetup(pool, 'broken').value('x').attach();
     const stop = vi.spyOn(connections, 'stop');
@@ -157,7 +157,7 @@ describe('[2.1] pool', () => {
     testMatch.same(fields, { kind: 'item', name: 'broken' });
   });
 
-  test('[2.1.10] close waits for a hung instance at most its time limit, says so once, and still closes the others', async () => {
+  test('[orm-t52] close waits for a hung instance at most its time limit, says so once, and still closes the others', async () => {
     const pool = createOrmPool<Item>('item');
     const hung = new ItemSetup(pool, 'hung').value('x').attach();
     const fine = new ItemSetup(pool, 'fine').value('x').attach();
@@ -193,15 +193,15 @@ describe('[2.1] pool', () => {
   });
 });
 
-describe('[2.2] setup', () => {
-  test('[2.2.1] a setup method is called once', () => {
+describe('setup', () => {
+  test('[orm-t53] a setup method is called once', () => {
     const setup = new ItemSetup(createOrmPool<Item>('item')).value('x');
     const error = testTool.errorOf(() => setup.value('y')) as DeveloperError;
     assert.equal(error.code, 'leyyo.orm.repeated-option');
     testMatch.like(error.params, { kind: 'item', method: 'value' });
   });
 
-  test('[2.2.2] attach needs the required options', () => {
+  test('[orm-t54] attach needs the required options', () => {
     const error = testTool.errorOf(() =>
       new ItemSetup(createOrmPool<Item>('item')).attach(),
     ) as DeveloperError;
@@ -209,7 +209,7 @@ describe('[2.2] setup', () => {
     testMatch.like(error.params, { method: 'value' });
   });
 
-  test('[2.2.3] a setup is attached once and refuses changes afterwards', () => {
+  test('[orm-t55] a setup is attached once and refuses changes afterwards', () => {
     const setup = new ItemSetup(createOrmPool<Item>('item')).value('x');
     setup.attach();
     assert.equal(
@@ -222,7 +222,7 @@ describe('[2.2] setup', () => {
     );
   });
 
-  test('[2.2.4] optional() marks the instance optional, once, and only before attach', () => {
+  test('[orm-t56] optional() marks the instance optional, once, and only before attach', () => {
     const pool = createOrmPool<Item>('item');
     const setup = new ItemSetup(pool, 'opt').value('x').optional();
     assert.equal(connections.isOptional('orm-item', 'opt'), true);
@@ -239,8 +239,8 @@ describe('[2.2] setup', () => {
   });
 });
 
-describe('[2.3] opening', () => {
-  test('[2.3.1] a second run while one runs joins it; the work runs once', async () => {
+describe('opening', () => {
+  test('[orm-t57] a second run while one runs joins it; the work runs once', async () => {
     const opening = createOrmOpening();
     let opened = 0;
     let finish: () => void = () => undefined;
@@ -257,7 +257,7 @@ describe('[2.3] opening', () => {
     assert.equal(opened, 1);
   });
 
-  test('[2.3.2] a failed run is forgotten: every joined caller gets its error, the next run tries again', async () => {
+  test('[orm-t58] a failed run is forgotten: every joined caller gets its error, the next run tries again', async () => {
     const opening = createOrmOpening();
     let opened = 0;
     const refused = (): Promise<void> => {
@@ -274,7 +274,7 @@ describe('[2.3] opening', () => {
     await opening.settled();
   });
 
-  test('[2.3.3] settled waits for a running opening, also a failing one, and never rejects', async () => {
+  test('[orm-t59] settled waits for a running opening, also a failing one, and never rejects', async () => {
     const opening = createOrmOpening();
     const order: string[] = [];
     let fail: (e: unknown) => void = () => undefined;

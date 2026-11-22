@@ -100,8 +100,8 @@ async function roundTrip(type: OrmDrizzleType, options: object): Promise<void> {
   }
 }
 
-describe('[3.1] tables from @Field', () => {
-  test('[3.1.1] are built for each type, once per type', () => {
+describe('tables from @Field', () => {
+  test('[orm-t78] are built for each type, once per type', () => {
     assert.equal(
       drizzleTables.of(OrmDrizzleTask, 'mysql'),
       drizzleTables.of(OrmDrizzleTask, 'mysql'),
@@ -113,7 +113,7 @@ describe('[3.1] tables from @Field', () => {
     );
   });
 
-  test('[3.1.2] run on SQLite through the proxy over the leyyo driver, shared', async () => {
+  test('[orm-t79] run on SQLite through the proxy over the leyyo driver, shared', async () => {
     const file = vitestKit.tempFolder({}).pathOf('tasks.db');
     const database = SqlSqlite.create().configure({ file }).attach();
     await database.connect();
@@ -126,17 +126,14 @@ describe('[3.1] tables from @Field', () => {
   });
 });
 
-describe.skipIf(testTool.envOf('SQL_POSTGRES')['host'] === undefined)(
-  '[3.2] PostgreSQL server',
-  () => {
-    test('[3.2.1] runs a table built from @Field', async () => {
-      await roundTrip('postgres', serverOf('SQL_POSTGRES'));
-    });
-  },
-);
+describe.skipIf(testTool.envOf('SQL_POSTGRES')['host'] === undefined)('PostgreSQL server', () => {
+  test('[orm-t80] runs a table built from @Field', async () => {
+    await roundTrip('postgres', serverOf('SQL_POSTGRES'));
+  });
+});
 
-describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.3] MySQL server', () => {
-  test('[3.3.1] runs a table built from @Field on the leyyo driver pool', async () => {
+describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('MySQL server', () => {
+  test('[orm-t81] runs a table built from @Field on the leyyo driver pool', async () => {
     await roundTrip('mysql', serverOf('SQL_MYSQL'));
   });
 });

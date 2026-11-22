@@ -75,8 +75,8 @@ afterEach(() => {
   infraReset();
 });
 
-describe('[2.1] entity schema', () => {
-  test('[2.1.1] builds the columns of the fields with the limits of their validators', () => {
+describe('entity schema', () => {
+  test('[orm-t176] builds the columns of the fields with the limits of their validators', () => {
     const { columns, tableName, name } = typeormSchemas.options(OrmTypeormNote);
     assert.equal(name, 'OrmTypeormNote');
     assert.equal(tableName, 'orm_typeorm_note');
@@ -92,7 +92,7 @@ describe('[2.1] entity schema', () => {
     assert.equal(columns['author'], undefined);
   });
 
-  test('[2.1.2] builds the relations and the indexes', () => {
+  test('[orm-t177] builds the relations and the indexes', () => {
     const note = typeormSchemas.options(OrmTypeormNote);
     const noteRelations: Readonly<Record<string, unknown>> = note.relations ?? {};
     testMatch.like(noteRelations['author'], {
@@ -112,7 +112,7 @@ describe('[2.1] entity schema', () => {
     testMatch.same(author.indices, [{ columns: ['name'], unique: true }]);
   });
 
-  test('[2.1.3] refuses a class without @TypeormEntity or without a primary key', () => {
+  test('[orm-t178] refuses a class without @TypeormEntity or without a primary key', () => {
     assert.equal(
       testTool.codeOf(() => typeormSchemas.options(Plain)),
       'leyyo.orm.typeorm.not-an-entity',
@@ -124,8 +124,8 @@ describe('[2.1] entity schema', () => {
   });
 });
 
-describe('[2.2] setup', () => {
-  test('[2.2.1] attaches an instance with its entities, main by default', () => {
+describe('setup', () => {
+  test('[orm-t179] attaches an instance with its entities, main by default', () => {
     const main = OrmTypeorm.create()
       .configure('postgres', OPTIONS)
       .entities(OrmTypeormNote, OrmTypeormAuthor)
@@ -138,7 +138,7 @@ describe('[2.2] setup', () => {
     );
   });
 
-  test('[2.2.2] needs .configure(...) and entities, each once, and a known type', () => {
+  test('[orm-t180] needs .configure(...) and entities, each once, and a known type', () => {
     testMatch.like(
       (
         testTool.errorOf(() =>
@@ -162,7 +162,7 @@ describe('[2.2] setup', () => {
     );
   });
 
-  test('[2.2.3] an entity class is checked at attach', () => {
+  test('[orm-t181] an entity class is checked at attach', () => {
     assert.equal(
       testTool.codeOf(() =>
         OrmTypeorm.create().configure('postgres', OPTIONS).entities(NoKey).attach(),
@@ -171,7 +171,7 @@ describe('[2.2] setup', () => {
     );
   });
 
-  test('[2.2.4] @InjectTypeorm reads the pool on every access', () => {
+  test('[orm-t182] @InjectTypeorm reads the pool on every access', () => {
     @Injectable()
     class Notes {
       @InjectTypeorm('notes') accessor db!: OrmTypeorm;
@@ -193,7 +193,7 @@ describe('[2.2] setup', () => {
 // its config; skipped otherwise.
 const isSet = testTool.envOf('SQL_POSTGRES')['host'] !== undefined;
 
-describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
+describe.skipIf(!isSet)('PostgreSQL server', () => {
   let options: SqlPostgresOptions;
 
   beforeAll(() => {
@@ -201,7 +201,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     options = config.get(SqlPostgresConfig);
   });
 
-  test('[2.3.1] opens a data source, writes and reads entities with relations, and closes', async () => {
+  test('[orm-t183] opens a data source, writes and reads entities with relations, and closes', async () => {
     const item = OrmTypeorm.create()
       .configure('postgres', options)
       .entities(OrmTypeormNote, OrmTypeormAuthor)
@@ -247,7 +247,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     );
   });
 
-  test('[2.3.2] keeps the search index of an entity current and answers pairs from it', async () => {
+  test('[orm-t184] keeps the search index of an entity current and answers pairs from it', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmTypeorm.create()
@@ -291,7 +291,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     }
   });
 
-  test('[2.3.3] measures the queries by their first keyword, failed ones too', async () => {
+  test('[orm-t185] measures the queries by their first keyword, failed ones too', async () => {
     const recorder = metricsRecorder();
     const item = OrmTypeorm.create()
       .configure('postgres', options)
@@ -314,7 +314,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     );
   });
 
-  test('[2.3.4] the index follows a commit, never a rollback, and its failure never fails the write', async () => {
+  test('[orm-t186] the index follows a commit, never a rollback, and its failure never fails the write', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmTypeorm.create()

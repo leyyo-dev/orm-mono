@@ -60,8 +60,8 @@ afterEach(() => {
   searches.$testReset();
 });
 
-describe('[2.1] entity schema', () => {
-  test('[2.1.1] builds the properties, the relations and the indexes', () => {
+describe('entity schema', () => {
+  test('[orm-t88] builds the properties, the relations and the indexes', () => {
     const meta = mikroormSchemas.metadata(OrmMikroormBook) as unknown as {
       tableName: string;
       properties: Record<string, Record<string, unknown>>;
@@ -91,14 +91,14 @@ describe('[2.1] entity schema', () => {
     testMatch.same(author.uniques, [{ properties: ['name'] }]);
   });
 
-  test('[2.1.2] refuses a class without a primary key', () => {
+  test('[orm-t89] refuses a class without a primary key', () => {
     assert.equal(
       testTool.codeOf(() => mikroormSchemas.metadata(NoKey)),
       'leyyo.orm.mikroorm.no-primary-key',
     );
   });
 
-  test('[2.1.3] takes the referential actions as SQL writes them, gives them to MikroORM in lower case', () => {
+  test('[orm-t90] takes the referential actions as SQL writes them, gives them to MikroORM in lower case', () => {
     @MikroormEntity()
     class OrmMikroormNote {
       @Field('leyyo.core.Integer') @PrimaryKey() id!: number;
@@ -117,8 +117,8 @@ describe('[2.1] entity schema', () => {
   });
 });
 
-describe('[2.2] setup', () => {
-  test('[2.2.1] attaches an instance, checks its entities and is read through the pool', () => {
+describe('setup', () => {
+  test('[orm-t91] attaches an instance, checks its entities and is read through the pool', () => {
     const item = OrmMikroorm.create()
       .configure('postgres', OPTIONS)
       .entities(OrmMikroormBook, OrmMikroormAuthor)
@@ -137,7 +137,7 @@ describe('[2.2] setup', () => {
     );
   });
 
-  test('[2.2.2] @InjectMikroorm reads the pool on every access', () => {
+  test('[orm-t92] @InjectMikroorm reads the pool on every access', () => {
     @Injectable()
     class Books {
       @InjectMikroorm('books') accessor db!: OrmMikroorm;
@@ -159,7 +159,7 @@ describe('[2.2] setup', () => {
 // its config; skipped otherwise.
 const isSet = testTool.envOf('SQL_POSTGRES')['host'] !== undefined;
 
-describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
+describe.skipIf(!isSet)('PostgreSQL server', () => {
   let options: SqlPostgresOptions;
 
   beforeAll(() => {
@@ -167,7 +167,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     options = config.get(SqlPostgresConfig);
   });
 
-  test('[2.3.1] shares an attached pool, writes, reads, searches, and leaves the pool open', async () => {
+  test('[orm-t93] shares an attached pool, writes, reads, searches, and leaves the pool open', async () => {
     const database = SqlPostgres.create().configure(options).attach();
     await database.connect();
     const engine = SearchMemory.create().configure({}).attach();
@@ -229,7 +229,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     }
   });
 
-  test('[2.3.2] opens a connection of its own and closes it', async () => {
+  test('[orm-t94] opens a connection of its own and closes it', async () => {
     const item = OrmMikroorm.create()
       .configure('postgres', options)
       .entities(OrmMikroormBook, OrmMikroormAuthor)
@@ -243,7 +243,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     await assert.rejects(database.ping());
   });
 
-  test('[2.3.3] a failure of the search engine never fails the flush', async () => {
+  test('[orm-t95] a failure of the search engine never fails the flush', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmMikroorm.create()

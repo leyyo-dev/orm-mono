@@ -86,12 +86,12 @@ async function withSqlite(fn: (options: object) => Promise<void>): Promise<void>
   await fn({ file: vitestKit.tempFolder({}).pathOf('notes.db') });
 }
 
-describe('[3.1] SQLite', () => {
-  test('[3.1.1] runs on sqlite3 with every kind of column', async () => {
+describe('SQLite', () => {
+  test('[orm-t138] runs on sqlite3 with every kind of column', async () => {
     await withSqlite((options) => roundTrip('sqlite', options));
   });
 
-  test('[3.1.2] measures the queries by their first keyword, failed ones too', async () => {
+  test('[orm-t139] measures the queries by their first keyword, failed ones too', async () => {
     const recorder = metricsRecorder();
     await withSqlite(async (options) => {
       const item = OrmSequelize.create()
@@ -116,7 +116,7 @@ describe('[3.1] SQLite', () => {
     );
   });
 
-  test('[3.1.3] a second resolve while one runs opens one connection; a close during it closes that one', async () => {
+  test('[orm-t140] a second resolve while one runs opens one connection; a close during it closes that one', async () => {
     const authenticate = vi.spyOn(sequelize.Sequelize.prototype, 'authenticate');
     const close = vi.spyOn(sequelize.Sequelize.prototype, 'close');
     try {
@@ -138,7 +138,7 @@ describe('[3.1] SQLite', () => {
     }
   });
 
-  test('[3.1.4] a rolled-back transaction never takes a write of another caller with it', async () => {
+  test('[orm-t141] a rolled-back transaction never takes a write of another caller with it', async () => {
     await withSqlite(async (options) => {
       const item = OrmSequelize.create()
         .configure('sqlite', options as never)
@@ -178,26 +178,26 @@ describe('[3.1] SQLite', () => {
   });
 });
 
-describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.2] MySQL server', () => {
-  test('[3.2.1] writes and reads every kind of column', async () => {
+describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('MySQL server', () => {
+  test('[orm-t142] writes and reads every kind of column', async () => {
     await roundTrip('mysql', serverOf('SQL_MYSQL'));
   });
 });
 
-describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.3] SQL Server', () => {
-  test('[3.3.1] writes and reads every kind of column', async () => {
+describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('SQL Server', () => {
+  test('[orm-t143] writes and reads every kind of column', async () => {
     await roundTrip('mssql', serverOf('SQL_MSSQL'));
   });
 });
 
-describe.skipIf(testTool.envOf('SQL_ORACLE')['host'] === undefined)('[3.4] Oracle server', () => {
-  test('[3.4.1] writes and reads every kind of column', async () => {
+describe.skipIf(testTool.envOf('SQL_ORACLE')['host'] === undefined)('Oracle server', () => {
+  test('[orm-t144] writes and reads every kind of column', async () => {
     await roundTrip('oracle', serverOf('SQL_ORACLE'));
   });
 });
 
-describe('[3.5] database errors', () => {
-  test('[3.5.1] a taken key maps to the duplicate class of @leyyo/sql, not the library error', async () => {
+describe('database errors', () => {
+  test('[orm-t145] a taken key maps to the duplicate class of @leyyo/sql, not the library error', async () => {
     const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
     await withSqlite(async (options) => {
       const item = OrmSequelize.create()

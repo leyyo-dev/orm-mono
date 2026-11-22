@@ -74,8 +74,8 @@ async function roundTrip(
   return item;
 }
 
-describe('[3.1] SQLite', () => {
-  test('[3.1.1] runs on the node:sqlite database of the leyyo driver, shared, and measures the queries', async () => {
+describe('SQLite', () => {
+  test('[orm-t82] runs on the node:sqlite database of the leyyo driver, shared, and measures the queries', async () => {
     const recorder = metricsRecorder();
     const file = vitestKit.tempFolder({}).pathOf('notes.db');
     const database = SqlSqlite.create().configure({ file }).attach();
@@ -96,7 +96,7 @@ describe('[3.1] SQLite', () => {
     );
   });
 
-  test('[3.1.2] a second resolve while one runs opens one connection; a close during it closes that one', async () => {
+  test('[orm-t83] a second resolve while one runs opens one connection; a close during it closes that one', async () => {
     const connect = vi.spyOn(SqlSqlite.prototype, 'connect');
     const close = vi.spyOn(SqlSqlite.prototype, 'close');
     try {
@@ -117,8 +117,8 @@ describe('[3.1] SQLite', () => {
   });
 });
 
-describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.2] MySQL server', () => {
-  test('[3.2.1] runs on a pool of the leyyo driver', async () => {
+describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('MySQL server', () => {
+  test('[orm-t84] runs on a pool of the leyyo driver', async () => {
     const item = await roundTrip(
       'mysql',
       serverOf('SQL_MYSQL'),
@@ -128,8 +128,8 @@ describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.2] MySQL 
   });
 });
 
-describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.3] SQL Server', () => {
-  test('[3.3.1] opens a pool of its own from the driver settings', async () => {
+describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('SQL Server', () => {
+  test('[orm-t85] opens a pool of its own from the driver settings', async () => {
     const item = await roundTrip(
       'mssql',
       serverOf('SQL_MSSQL'),
@@ -139,8 +139,8 @@ describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.3] SQL Se
   });
 });
 
-describe('[3.4] database errors', () => {
-  test('[3.4.1] a taken key maps to the duplicate class of @leyyo/sql, not the MikroORM exception', async () => {
+describe('database errors', () => {
+  test('[orm-t86] a taken key maps to the duplicate class of @leyyo/sql, not the MikroORM exception', async () => {
     const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
     const item = OrmMikroorm.create()
       .configure('sqlite', { file: vitestKit.tempFolder({}).pathOf('keys.db') })

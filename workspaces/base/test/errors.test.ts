@@ -44,8 +44,8 @@ const drizzleError = (cause: unknown): Error => {
   ) as Error;
 };
 
-describe('[8.1] errors of the ORMs', () => {
-  test('[8.1.1] the codes and classes the ORMs give map to the classes of their kind', () => {
+describe('errors of the ORMs', () => {
+  test('[orm-t16] the codes and classes the ORMs give map to the classes of their kind', () => {
     const cases: [Error, abstract new (...args: never[]) => object][] = [
       [libraryError('PrismaClientKnownRequestError', { code: 'P2002' }), DuplicateError],
       [libraryError('PrismaClientKnownRequestError', { code: 'P2003' }), IntegrityError],
@@ -74,7 +74,7 @@ describe('[8.1] errors of the ORMs', () => {
     }
   });
 
-  test('[8.1.2] the error of the library inside an ORM error is mapped by the leyyo connection', () => {
+  test('[orm-t17] the error of the library inside an ORM error is mapped by the leyyo connection', () => {
     const pg = libraryError('error', { code: '23505' });
     const cases: [Error, unknown][] = [
       [libraryError('QueryFailedError', { driverError: pg }), pg],
@@ -88,7 +88,7 @@ describe('[8.1] errors of the ORMs', () => {
     }
   });
 
-  test('[8.1.3] errors of leyyo and errors of no database stay as they are', () => {
+  test('[orm-t18] errors of leyyo and errors of no database stay as they are', () => {
     const own = new MappedError('own');
     const plain = libraryError('TypeError');
     const validation = libraryError('SequelizeValidationError');
@@ -103,7 +103,7 @@ describe('[8.1] errors of the ORMs', () => {
     assert.equal(ormErrorMapper.map(timeout, {}), timeout);
   });
 
-  test('[8.1.4] the classes of @leyyo/sql are the newest the installed version has', () => {
+  test('[orm-t19] the classes of @leyyo/sql are the newest the installed version has', () => {
     class SqlConstraintError extends ConflictError {}
     class SqlDuplicateError extends ConflictError {}
     class SqlUnavailableError extends ServiceUnavailableError {}

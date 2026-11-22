@@ -74,10 +74,10 @@ const memoryEngine = async (): Promise<SearchMemory> => {
   return engine;
 };
 
-describe('[4.1] pairs', () => {
+describe('pairs', () => {
   const listing = new OrmListing(Note, rows);
 
-  test('[4.1.1] builds the pair of a row from its @InPair fields', () => {
+  test('[orm-t20] builds the pair of a row from its @InPair fields', () => {
     testMatch.same(listing.pair(NOTES[1]), {
       id: 'n2',
       name: 'Banana bread',
@@ -87,7 +87,7 @@ describe('[4.1] pairs', () => {
     testMatch.same(new OrmListing(Plain, rows).pair(NOTES[0]), { id: 'n1', name: 'n1' });
   });
 
-  test('[4.1.2] pages the pairs without a query and corrects the page', async () => {
+  test('[orm-t21] pages the pairs without a query and corrects the page', async () => {
     const page = await listing.pairs({ offset: 1, limit: 500 });
     testMatch.same(page.pagination, { limit: 100, offset: 1, total: 3 });
     testMatch.same(
@@ -96,14 +96,14 @@ describe('[4.1] pairs', () => {
     );
   });
 
-  test('[4.1.3] gives the pairs of ids in their order', async () => {
+  test('[orm-t22] gives the pairs of ids in their order', async () => {
     testMatch.same(
       (await listing.pairsOf(['n3', 'x', 'n1'])).map((p) => p.id),
       ['n3', 'n1'],
     );
   });
 
-  test('[4.1.4] a query needs a search index', async () => {
+  test('[orm-t23] a query needs a search index', async () => {
     await assert.rejects(
       listing.pairs({ query: 'pie' }),
       testMatch.error({
@@ -111,7 +111,7 @@ describe('[4.1] pairs', () => {
       }),
     );
   });
-  test('[4.1.5] pairs from the database reach every row; only a search stops at its window', async () => {
+  test('[orm-t24] pairs from the database reach every row; only a search stops at its window', async () => {
     const asked: number[] = [];
     const many = new OrmListing(Note, {
       byIds: rows.byIds,
@@ -130,8 +130,8 @@ describe('[4.1] pairs', () => {
   });
 });
 
-describe('[4.2] search', () => {
-  test('[4.2.1] builds the specs and the documents of the @Search fields and the other texts', () => {
+describe('search', () => {
+  test('[orm-t25] builds the specs and the documents of the @Search fields and the other texts', () => {
     const listing = new OrmListing(Note, rows);
     assert.equal(listing.index, 'notes');
     testMatch.same(listing.spec(), {
@@ -157,14 +157,14 @@ describe('[4.2] search', () => {
     assert.equal(new OrmListing(Plain, rows).index, undefined);
   });
 
-  test('[4.2.2] refuses a @Search field no search type holds', () => {
+  test('[orm-t26] refuses a @Search field no search type holds', () => {
     assert.equal(
       testTool.codeOf(() => new OrmListing(Bad, rows)),
       'leyyo.orm.search-type',
     );
   });
 
-  test('[4.2.3] indexes, searches, removes and reindexes in an engine', async () => {
+  test('[orm-t27] indexes, searches, removes and reindexes in an engine', async () => {
     await memoryEngine();
     const listing = new OrmListing(Note, rows);
     await listing.attachSearch(await ormSearchEngines.resolve('main'));
@@ -192,7 +192,7 @@ describe('[4.2] search', () => {
     );
   });
 
-  test('[4.2.4] an engine is used as it is, an unknown name fails', async () => {
+  test('[orm-t28] an engine is used as it is, an unknown name fails', async () => {
     const engine = await memoryEngine();
     assert.equal(await ormSearchEngines.resolve(engine), engine);
     await assert.rejects(
@@ -203,7 +203,7 @@ describe('[4.2] search', () => {
     );
   });
 
-  test('[4.2.5] the pair search looks at high and middle texts, a search at every text', async () => {
+  test('[orm-t29] the pair search looks at high and middle texts, a search at every text', async () => {
     await memoryEngine();
     const listing = new OrmListing(Note, rows);
     await listing.attachSearch(await ormSearchEngines.resolve('main'));
@@ -215,7 +215,7 @@ describe('[4.2] search', () => {
     testMatch.same((await listing.pairs({ query: 'cake' })).items, []);
   });
 
-  test('[4.2.6] takes a model described without a class', () => {
+  test('[orm-t30] takes a model described without a class', () => {
     const listing = new OrmListing(
       {
         name: 'OrderLine',
@@ -265,8 +265,8 @@ const asked = (): { ids: string[][]; rows: typeof rows } => {
   };
 };
 
-describe('[4.3] ids of pairs', () => {
-  test('[4.3.1] ids a number key cannot hold never reach the rows', async () => {
+describe('ids of pairs', () => {
+  test('[orm-t31] ids a number key cannot hold never reach the rows', async () => {
     const { ids, rows: counted } = asked();
     const listing = new OrmListing<object>(Counted, counted);
     testMatch.same(
@@ -278,7 +278,7 @@ describe('[4.3] ids of pairs', () => {
     assert.equal(ids.length, 1);
   });
 
-  test('[4.3.2] the id type of a description or of an adapter is checked the same way', async () => {
+  test('[orm-t32] the id type of a description or of an adapter is checked the same way', async () => {
     const check = async (
       idType: 'string' | 'bigint' | 'uuid' | 'object-id',
       given: string[],
@@ -304,7 +304,7 @@ describe('[4.3] ids of pairs', () => {
     assert.equal(OrmListing.idTypeOf(Note, 'id'), 'string');
   });
 
-  test('[4.3.3] an id is handed to the key as its type takes it', () => {
+  test('[orm-t33] an id is handed to the key as its type takes it', () => {
     assert.equal(OrmListing.idValueOf('7', 'number'), 7);
     assert.equal(OrmListing.idValueOf('9007199254740993', 'bigint'), 9007199254740993n);
     assert.equal(OrmListing.idValueOf('a1', 'string'), 'a1');

@@ -93,8 +93,8 @@ async function roundTrip(type: OrmTypeormType, options: object): Promise<void> {
   }
 }
 
-describe('[3.1] column types', () => {
-  test('[3.1.1] are written for each database', () => {
+describe('column types', () => {
+  test('[orm-t159] are written for each database', () => {
     const column = (type: OrmTypeormType, name: string): unknown => {
       const columns: Readonly<Record<string, unknown>> = typeormSchemas.options(
         OrmTypeormDbNote,
@@ -117,12 +117,12 @@ describe('[3.1] column types', () => {
   });
 });
 
-describe('[3.2] SQLite', () => {
-  test('[3.2.1] runs on better-sqlite3 with every kind of column', async () => {
+describe('SQLite', () => {
+  test('[orm-t160] runs on better-sqlite3 with every kind of column', async () => {
     await roundTrip('sqlite', { file: vitestKit.tempFolder({}).pathOf('notes.db') });
   });
 
-  test('[3.2.2] a rolled-back transaction never takes a write of another caller with it', async () => {
+  test('[orm-t161] a rolled-back transaction never takes a write of another caller with it', async () => {
     const item = OrmTypeorm.create()
       .configure('sqlite', { file: vitestKit.tempFolder({}).pathOf('serial.db') })
       .entities(OrmTypeormSerialNote)
@@ -161,7 +161,7 @@ describe('[3.2] SQLite', () => {
     }
   });
 
-  test('[3.2.3] a second resolve while one runs opens one data source; a close during it closes that one', async () => {
+  test('[orm-t162] a second resolve while one runs opens one data source; a close during it closes that one', async () => {
     const initialize = vi.spyOn(typeorm.DataSource.prototype, 'initialize');
     const destroy = vi.spyOn(typeorm.DataSource.prototype, 'destroy');
     try {
@@ -185,26 +185,26 @@ describe('[3.2] SQLite', () => {
   });
 });
 
-describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.3] MySQL server', () => {
-  test('[3.3.1] writes and reads every kind of column', async () => {
+describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('MySQL server', () => {
+  test('[orm-t163] writes and reads every kind of column', async () => {
     await roundTrip('mysql', serverOf('SQL_MYSQL'));
   });
 });
 
-describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.4] SQL Server', () => {
-  test('[3.4.1] writes and reads every kind of column', async () => {
+describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('SQL Server', () => {
+  test('[orm-t164] writes and reads every kind of column', async () => {
     await roundTrip('mssql', serverOf('SQL_MSSQL'));
   });
 });
 
-describe.skipIf(testTool.envOf('SQL_ORACLE')['host'] === undefined)('[3.5] Oracle server', () => {
-  test('[3.5.1] writes and reads every kind of column', async () => {
+describe.skipIf(testTool.envOf('SQL_ORACLE')['host'] === undefined)('Oracle server', () => {
+  test('[orm-t165] writes and reads every kind of column', async () => {
     await roundTrip('oracle', serverOf('SQL_ORACLE'));
   });
 });
 
-describe('[3.6] database errors', () => {
-  test('[3.6.1] a taken key maps to the duplicate class of @leyyo/sql, not QueryFailedError', async () => {
+describe('database errors', () => {
+  test('[orm-t166] a taken key maps to the duplicate class of @leyyo/sql, not QueryFailedError', async () => {
     const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
     const item = OrmTypeorm.create()
       .configure('sqlite', { file: vitestKit.tempFolder({}).pathOf('keys.db') })

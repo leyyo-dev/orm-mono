@@ -28,10 +28,10 @@ class Empty {
   name = 'no field';
 }
 
-describe('[3.1] model of a DTO class', () => {
+describe('model of a DTO class', () => {
   const byName = new Map(ormModel.fields(Person).map((f) => [f.name, f]));
 
-  test('[3.1.1] reads the kinds of the built-in types', () => {
+  test('[orm-t38] reads the kinds of the built-in types', () => {
     assert.equal(byName.get('name')?.kind, 'string');
     assert.equal(byName.get('age')?.kind, 'integer');
     assert.equal(byName.get('score')?.kind, 'number');
@@ -41,18 +41,18 @@ describe('[3.1] model of a DTO class', () => {
     assert.equal(byName.get('extra')?.kind, 'unknown');
   });
 
-  test('[3.1.2] tells required, optional and nullable fields apart', () => {
+  test('[orm-t39] tells required, optional and nullable fields apart', () => {
     testMatch.like(byName.get('name'), { isRequired: true, isNullable: false });
     testMatch.like(byName.get('score'), { isRequired: false, isNullable: false });
     testMatch.like(byName.get('isActive'), { isRequired: false, isNullable: true });
   });
 
-  test('[3.1.3] takes the limits of the validators', () => {
+  test('[orm-t40] takes the limits of the validators', () => {
     testMatch.like(byName.get('name'), { maxLength: 100, pattern: '^[A-Z]' });
     testMatch.like(byName.get('age'), { minimum: 0, maximum: 150 });
   });
 
-  test('[3.1.4] reads literal values, collections, maps and embedded classes', () => {
+  test('[orm-t41] reads literal values, collections, maps and embedded classes', () => {
     testMatch.like(byName.get('status'), { kind: 'string', values: ['draft', 'sent'] });
     testMatch.like(byName.get('tags'), { kind: 'array', item: { kind: 'string' } });
     testMatch.like(byName.get('counts'), { kind: 'map', item: { kind: 'integer' } });
@@ -63,7 +63,7 @@ describe('[3.1] model of a DTO class', () => {
     });
   });
 
-  test('[3.1.5] a class without @Field is a developer error', () => {
+  test('[orm-t42] a class without @Field is a developer error', () => {
     assert.equal(
       testTool.codeOf(() => ormModel.fields(Empty)),
       'leyyo.orm.no-fields',

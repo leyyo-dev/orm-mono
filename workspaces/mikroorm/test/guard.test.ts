@@ -6,8 +6,8 @@ import { guardSuite } from '@leyyo/test/vitest';
 
 guardSuite(1, '@leyyo/orm-mikroorm', () => import('@leyyo/orm-mikroorm'));
 
-describe('[1.2] test resets', () => {
-  test('[1.2.1] the metrics register their reset under the name of this package', () => {
+describe('test resets', () => {
+  test('[orm-t87] the metrics register their reset under the name of this package', () => {
     assert.ok(testResets.names.includes('leyyo.orm-mikroorm.metrics'));
   });
 });

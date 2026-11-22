@@ -44,6 +44,8 @@ export class NoteService {
 **Why it is shaped this way.** The adapters stay thin on purpose: they must not grow into a
 second ORM next to Leyyo's own data layer (sql-mono, document-mono, entity-mono).
 
+**orm-u7**
+
 ## One `@Field` class drives the schemas of five ORMs (2026-11-08)
 
 **Situation.** Leyyo uses standard (TC39) decorators. TypeORM's `@Entity` and `@Column`,
@@ -84,6 +86,8 @@ Drizzle's own typed tables remain the typed way (`drizzleTables.of` gives an unt
 class). The entity-mono decorators are not reused: `@Relation` there embeds a portion, while in an
 ORM a relation is a foreign key and a join.
 
+**orm-u8**
+
 ## One connection pool shared with the Leyyo driver (2026-11-08)
 
 **Situation.** A service uses the Leyyo PostgreSQL driver for its own queries and Prisma for the
@@ -101,6 +105,8 @@ on the pool through a Kysely dialect. TypeORM takes no outside pool and opens it
 
 - One pool, one health check and one set of metrics per database.
 - The connection belongs to the Leyyo driver; the adapter never closes it.
+
+**orm-u9**
 
 ## ORM errors as Leyyo error classes
 
@@ -128,6 +134,8 @@ try {
 
 - The same error class for a duplicate on Prisma, Sequelize, MikroORM, Mongoose and SQLite.
 - Handlers recognize errors by their class, as in every other Leyyo library.
+
+**orm-u10**
 
 ## Pairs and search on any ORM (2026-11-08)
 
@@ -159,6 +167,8 @@ hooks (the application hands written rows to `written`), bulk writes are not see
 and Mongoose index inside the transaction. Portions are not offered; they belong to
 leyyo/entity-mono.
 
+**orm-u11**
+
 ## Health, optional connections and metrics
 
 **Situation.** An ORM connection that cannot open should stop the start, unless it is optional;
@@ -176,10 +186,14 @@ stops the start, an `.optional()` one is retried in the background and fails wit
 
 - Health and metrics without wiring, the same as for the Leyyo drivers.
 
+**orm-u12**
+
 ## MikroORM on SQL Server metrics and Oracle (planned, todo [1])
 
 MikroORM runs on PostgreSQL, MySQL, SQL Server and SQLite today. Metrics on SQL Server (its pool is
 MikroORM's own) and Oracle (MikroORM sets the session schema itself) are planned.
+
+**orm-u13**
 
 ## At parity with NestJS
 
@@ -187,3 +201,5 @@ MikroORM's own) and Oracle (MikroORM sets the session schema itself) are planned
   MikroORM and Prisma do the same.
 - Migrations, relations, typed queries and unit of work: they are the ORMs' own and are used
   unchanged.
+
+**orm-u14**

@@ -15,8 +15,8 @@ const names = {
   resetKey: 'test.orm.metrics',
 };
 
-describe('[6.1] metrics of an adapter', () => {
-  test('[6.1.1] nothing is measured before attach; the counter adds result, the histogram not', () => {
+describe('metrics of an adapter', () => {
+  test('[orm-t34] nothing is measured before attach; the counter adds result, the histogram not', () => {
     const metrics = new OrmMetricsImpl(names);
     metrics.record({ connection: 'main', statement: 'select' }, 'ok', 1);
     const infra = testTool.infra();
@@ -39,7 +39,7 @@ describe('[6.1] metrics of an adapter', () => {
     );
   });
 
-  test('[6.1.2] the reset of testResets forgets the metrics, so another factory attaches', async () => {
+  test('[orm-t35] the reset of testResets forgets the metrics, so another factory attaches', async () => {
     const metrics = new OrmMetricsImpl({ ...names, resetKey: 'test.orm.metrics-2' });
     testTool.infra();
     metrics.record({ connection: 'main', statement: 'select' }, 'ok', 1);
@@ -52,7 +52,7 @@ describe('[6.1] metrics of an adapter', () => {
     );
   });
 
-  test('[6.1.3] a SQL statement is labelled by its first keyword, else other', () => {
+  test('[orm-t36] a SQL statement is labelled by its first keyword, else other', () => {
     assert.equal(OrmMetricsImpl.statementOf('  SELECT 1'), 'select');
     assert.equal(OrmMetricsImpl.statementOf('START TRANSACTION'), 'start');
     assert.equal(OrmMetricsImpl.statementOf('BEGIN'), 'begin');
@@ -61,8 +61,8 @@ describe('[6.1] metrics of an adapter', () => {
   });
 });
 
-describe('[6.2] infra of the hosts', () => {
-  test('[6.2.1] attaches the metrics and registers a check per instance once, none for shared ones', () => {
+describe('infra of the hosts', () => {
+  test('[orm-t37] attaches the metrics and registers a check per instance once, none for shared ones', () => {
     const infra = testTool.infra();
     const ping = (): Promise<void> => Promise.resolve();
     const target = {

@@ -61,8 +61,8 @@ afterEach(() => {
   searches.$testReset();
 });
 
-describe('[2.1] models', () => {
-  test('[2.1.1] builds the attributes with the validations, the indexes and the table', () => {
+describe('models', () => {
+  test('[orm-t152] builds the attributes with the validations, the indexes and the table', () => {
     const { name, attributes, options } = sequelizeModels.definition(OrmSequelizeItem);
     const attrs = attributes as unknown as Record<string, Record<string, unknown>>;
     assert.equal(name, 'OrmSequelizeItem');
@@ -76,7 +76,7 @@ describe('[2.1] models', () => {
     testMatch.same(options.indexes, [{ fields: ['kind', 'qty'] }]);
   });
 
-  test('[2.1.2] refuses a class without a primary key', () => {
+  test('[orm-t153] refuses a class without a primary key', () => {
     assert.equal(
       testTool.codeOf(() => sequelizeModels.definition(NoKey)),
       'leyyo.orm.sequelize.no-primary-key',
@@ -84,8 +84,8 @@ describe('[2.1] models', () => {
   });
 });
 
-describe('[2.2] setup', () => {
-  test('[2.2.1] attaches an instance, checks its models and is read through the pool', () => {
+describe('setup', () => {
+  test('[orm-t154] attaches an instance, checks its models and is read through the pool', () => {
     const item = OrmSequelize.create()
       .configure('postgres', OPTIONS)
       .models(OrmSequelizeShelf, OrmSequelizeItem)
@@ -104,7 +104,7 @@ describe('[2.2] setup', () => {
     );
   });
 
-  test('[2.2.2] @InjectSequelize reads the pool on every access', () => {
+  test('[orm-t155] @InjectSequelize reads the pool on every access', () => {
     @Injectable()
     class Store {
       @InjectSequelize('store') accessor db!: OrmSequelize;
@@ -126,7 +126,7 @@ describe('[2.2] setup', () => {
 // its config; skipped otherwise.
 const isSet = testTool.envOf('SQL_POSTGRES')['host'] !== undefined;
 
-describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
+describe.skipIf(!isSet)('PostgreSQL server', () => {
   let options: SqlPostgresOptions;
 
   beforeAll(() => {
@@ -134,7 +134,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     options = config.get(SqlPostgresConfig);
   });
 
-  test('[2.3.1] defines the models, writes, reads with associations, validates and searches', async () => {
+  test('[orm-t156] defines the models, writes, reads with associations, validates and searches', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmSequelize.create()
@@ -198,7 +198,7 @@ describe.skipIf(!isSet)('[2.3] PostgreSQL server', () => {
     );
   });
 
-  test('[2.3.2] the index follows a commit, never a rollback, and its failure never fails the write', async () => {
+  test('[orm-t157] the index follows a commit, never a rollback, and its failure never fails the write', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmSequelize.create()

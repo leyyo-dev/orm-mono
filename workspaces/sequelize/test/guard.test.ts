@@ -6,8 +6,8 @@ import { guardSuite } from '@leyyo/test/vitest';
 
 guardSuite(1, '@leyyo/orm-sequelize', () => import('@leyyo/orm-sequelize'));
 
-describe('[1.2] test resets', () => {
-  test('[1.2.1] the metrics register their reset under the name of this package', () => {
+describe('test resets', () => {
+  test('[orm-t146] the metrics register their reset under the name of this package', () => {
     assert.ok(testResets.names.includes('leyyo.orm-sequelize.metrics'));
   });
 });

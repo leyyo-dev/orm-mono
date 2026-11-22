@@ -82,8 +82,8 @@ afterEach(() => {
   infraReset();
 });
 
-describe('[2.1] schema', () => {
-  test('[2.1.1] builds the paths of the fields with the limits of their validators', () => {
+describe('schema', () => {
+  test('[orm-t97] builds the paths of the fields with the limits of their validators', () => {
     const schema = mongooseSchemas.of(Note);
     testMatch.like(schema.path('title').options, { required: true, maxlength: 20 });
     testMatch.like(schema.path('score').options, { type: Number, min: 0, max: 10 });
@@ -97,7 +97,7 @@ describe('[2.1] schema', () => {
     assert.equal(schema.get('timestamps'), true);
   });
 
-  test('[2.1.2] adds the indexes, leaves out id and loads the class', () => {
+  test('[orm-t98] adds the indexes, leaves out id and loads the class', () => {
     testMatch.same(
       mongooseSchemas.of(Note).indexes(),
       testMatch.someOf([[{ status: 1, score: -1 }, {}]]),
@@ -109,14 +109,14 @@ describe('[2.1] schema', () => {
     assert.ok(Object.keys(mongooseSchemas.of(Note).statics).includes('byStatus'));
   });
 
-  test('[2.1.3] a class without @MongooseModel is refused', () => {
+  test('[orm-t99] a class without @MongooseModel is refused', () => {
     assert.equal(
       testTool.codeOf(() => mongooseSchemas.of(Plain)),
       'leyyo.orm.mongoose.not-a-model',
     );
   });
 
-  test('[2.1.4] reads the indexes of embedded classes under their path', () => {
+  test('[orm-t100] reads the indexes of embedded classes under their path', () => {
     testMatch.same(
       mongooseSchemas.of(Note).indexes(),
       testMatch.someOf([[{ 'address.city': 1 }, {}]]),
@@ -124,8 +124,8 @@ describe('[2.1] schema', () => {
   });
 });
 
-describe('[2.2] setup', () => {
-  test('[2.2.1] attaches an instance with its models, main by default', () => {
+describe('setup', () => {
+  test('[orm-t101] attaches an instance with its models, main by default', () => {
     const main = OrmMongoose.create().configure(OPTIONS).models(Note, Author).attach();
     assert.equal(main.name, 'main');
     assert.equal(mongooses.get(), main);
@@ -135,7 +135,7 @@ describe('[2.2] setup', () => {
     );
   });
 
-  test('[2.2.2] needs .configure(...) and models, each once', () => {
+  test('[orm-t102] needs .configure(...) and models, each once', () => {
     testMatch.like(
       (testTool.errorOf(() => OrmMongoose.create().models(Note).attach()) as DeveloperError).params,
       {
@@ -154,14 +154,14 @@ describe('[2.2] setup', () => {
     );
   });
 
-  test('[2.2.3] a model class is checked at attach', () => {
+  test('[orm-t103] a model class is checked at attach', () => {
     assert.equal(
       testTool.codeOf(() => OrmMongoose.create().configure(OPTIONS).models(Plain).attach()),
       'leyyo.orm.mongoose.not-a-model',
     );
   });
 
-  test('[2.2.4] @InjectMongoose reads the pool on every access', () => {
+  test('[orm-t104] @InjectMongoose reads the pool on every access', () => {
     @Injectable()
     class Notes {
       @InjectMongoose('notes') accessor db!: OrmMongoose;
@@ -175,14 +175,14 @@ describe('[2.2] setup', () => {
     assert.equal(notes.db, item);
   });
 
-  test('[2.2.5] a network timeout fails the call only (504); a lost connection is unavailable (503)', () => {
+  test('[orm-t105] a network timeout fails the call only (504); a lost connection is unavailable (503)', () => {
     const item = OrmMongoose.create().configure(OPTIONS).models(Note).attach();
     const failure = (name: string): Error => Object.assign(new Error(name), { name });
     assert.ok(item.mapError(failure('MongoNetworkTimeoutError')) instanceof DocumentTimeoutError);
     assert.ok(item.mapError(failure('MongoNetworkError')) instanceof DocumentUnavailableError);
   });
 
-  test('[2.2.6] a second resolve while one runs opens one store; a close during it closes that one', async () => {
+  test('[orm-t106] a second resolve while one runs opens one store; a close during it closes that one', async () => {
     let opened = 0;
     let finish: () => void = () => undefined;
     vi.spyOn(DocumentMongodb.prototype, 'connect').mockImplementation(() => {
@@ -216,7 +216,7 @@ describe('[2.2] setup', () => {
 // keys of its config; skipped otherwise.
 const isSet = testTool.envOf('DOCUMENT_MONGODB')['url'] !== undefined;
 
-describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
+describe.skipIf(!isSet)('MongoDB server', () => {
   let options: DocumentMongodbOptions;
 
   beforeAll(() => {
@@ -243,7 +243,7 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
     return [found?.title ?? '', found?.author.name ?? ''];
   };
 
-  test('[2.3.1] opens a store of its own and closes it', async () => {
+  test('[orm-t107] opens a store of its own and closes it', async () => {
     const item = OrmMongoose.create().configure(options).models(Note, Author).attach();
     const host = new OrmMongooseHost();
     await host.resolve();
@@ -256,7 +256,7 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
     assert.equal(store.isConnected, false);
   });
 
-  test('[2.3.2] shares an attached store with the same parameters and leaves it open', async () => {
+  test('[orm-t108] shares an attached store with the same parameters and leaves it open', async () => {
     const store = DocumentMongodb.create().configure(options).attach();
     await store.connect();
     try {
@@ -273,7 +273,7 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
     }
   });
 
-  test('[2.3.3] validates with the limits of the fields and runs the schema hook', async () => {
+  test('[orm-t109] validates with the limits of the fields and runs the schema hook', async () => {
     const saved: string[] = [];
     const item = OrmMongoose.create()
       .configure(options)
@@ -304,7 +304,7 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
     }
   });
 
-  test('[2.3.4] keeps the search index of a model current and answers pairs from it', async () => {
+  test('[orm-t110] keeps the search index of a model current and answers pairs from it', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmMongoose.create().configure(options).models(Memo).search().attach();
@@ -344,7 +344,7 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
     }
   });
 
-  test('[2.3.5] measures the operations of the models, failed ones too', async () => {
+  test('[orm-t111] measures the operations of the models, failed ones too', async () => {
     const recorder = metricsRecorder();
     const item = OrmMongoose.create().configure(options).models(Memo).attach();
     const host = new OrmMongooseHost();
@@ -369,7 +369,7 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
     );
   });
 
-  test('[2.3.6] pairsOf leaves out ids that are no ObjectId, instead of failing the query', async () => {
+  test('[orm-t112] pairsOf leaves out ids that are no ObjectId, instead of failing the query', async () => {
     const item = OrmMongoose.create().configure(options).models(Memo).attach();
     const host = new OrmMongooseHost();
     await host.resolve();
@@ -386,7 +386,7 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
     }
   });
 
-  test('[2.3.7] a taken unique key is DocumentExistsError, not the error 11000 of MongoDB', async () => {
+  test('[orm-t113] a taken unique key is DocumentExistsError, not the error 11000 of MongoDB', async () => {
     const item = OrmMongoose.create().configure(options).models(Author).attach();
     const host = new OrmMongooseHost();
     await host.resolve();
@@ -402,7 +402,7 @@ describe.skipIf(!isSet)('[2.3] MongoDB server', () => {
     }
   });
 
-  test('[2.3.8] a failure of the search engine never fails the write', async () => {
+  test('[orm-t114] a failure of the search engine never fails the write', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmMongoose.create().configure(options).models(Memo).search().attach();

@@ -31,7 +31,7 @@ const ASKER: OrmSqlTypeAsker = {
   hint: 'The sample needs its driver.',
 };
 
-describe('[7.1] relational decorators', () => {
+describe('relational decorators', () => {
   const decorators = ormRelational.create<{ readonly width?: number }>({
     prefix: 'Sample',
     own: 'Cell',
@@ -49,7 +49,7 @@ describe('[7.1] relational decorators', () => {
     @Field('unknown') @decorators.oneToMany(() => Row, 'parent') children!: Row[];
   }
 
-  test('[7.1.1] keeps what the decorators say under the names of the adapter', () => {
+  test('[orm-t60] keeps what the decorators say under the names of the adapter', () => {
     const { meta } = decorators;
     testMatch.same(meta.entity(Row), { schema: 'public', table: 'rows' });
     testMatch.same(meta.primaryKey(Row, 'id'), { generated: 'increment' });
@@ -69,14 +69,14 @@ describe('[7.1] relational decorators', () => {
     assert.equal(registry.get(decorators.own).fqn, 'leyyo.orm.SampleCell');
   });
 
-  test('[7.1.2] defines the decorators of a name once per process', () => {
+  test('[orm-t61] defines the decorators of a name once per process', () => {
     const again = ormRelational.create<object>({ prefix: 'Sample', own: 'Cell' });
     assert.equal(registry.get(again.entity), registry.get(decorators.entity));
   });
 });
 
-describe('[7.2] injection', () => {
-  test('[7.2.1] @Inject{prefix} reads the pool on every access', async () => {
+describe('injection', () => {
+  test('[orm-t62] @Inject{prefix} reads the pool on every access', async () => {
     const pool = createOrmPool<Item>('sample');
     const InjectSample = ormInject.create('Sample', pool);
     @Injectable()
@@ -93,8 +93,8 @@ describe('[7.2] injection', () => {
   });
 });
 
-describe('[7.3] host', () => {
-  test('[7.3.1] opens the pool and registers the checks of the target in the core', async () => {
+describe('host', () => {
+  test('[orm-t63] opens the pool and registers the checks of the target in the core', async () => {
     const pool = createOrmPool<Item>('sample');
     const ping = (): Promise<void> => Promise.resolve();
     await ormHost.open(pool, () => ({ tech: 'sample', checks: [['main', ping]] }));
@@ -106,7 +106,7 @@ describe('[7.3] host', () => {
   });
 });
 
-describe('[7.4] SQL types', () => {
+describe('SQL types', () => {
   const TYPES = {
     postgres: {
       packageName: '@leyyo/sql-sample',
@@ -127,7 +127,7 @@ describe('[7.4] SQL types', () => {
     },
   };
 
-  test('[7.4.1] gives the entry of a known type and refuses another', async () => {
+  test('[orm-t64] gives the entry of a known type and refuses another', async () => {
     const about = { ...ASKER, about: 'a sample driver', usage: '.rows(...)' };
     assert.equal(ormSqlType.entryOf(TYPES, 'postgres', about), TYPES.postgres);
     for (const type of ['oracle', 'toString']) {
@@ -143,7 +143,7 @@ describe('[7.4] SQL types', () => {
     }
   });
 
-  test('[7.4.2] builds the driver from the options or its config, and names a missing driver', async () => {
+  test('[orm-t65] builds the driver from the options or its config, and names a missing driver', async () => {
     const given = { name: 'reports', type: 'postgres' };
     testMatch.same(
       await ormSqlType.build(TYPES.postgres, { ...given, options: { host: 'h' } }, ASKER),

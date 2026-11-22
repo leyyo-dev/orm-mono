@@ -91,15 +91,15 @@ function fakeMysql() {
   return { dialectModule, record };
 }
 
-describe('[4.1] options of the leyyo driver that reach the database library', () => {
-  test('[4.1.1] MySQL: ssl turns TLS on, the statement timeout limits every new session', async () => {
+describe('options of the leyyo driver that reach the database library', () => {
+  test('[orm-t147] MySQL: ssl turns TLS on, the statement timeout limits every new session', async () => {
     const { dialectModule, record } = fakeMysql();
     await resolve('mysql', { ssl: true, statementTimeoutMs: 1500 }, { dialectModule });
     testMatch.same(record.connections[0]?.['ssl'], {});
     assert.ok(record.statements.includes('SET SESSION max_execution_time = 1500'));
   });
 
-  test('[4.1.2] MySQL: the TLS details of .native(...) stay; without the options the 5-minute default limits every session', async () => {
+  test('[orm-t148] MySQL: the TLS details of .native(...) stay; without the options the 5-minute default limits every session', async () => {
     const tls = { ca: 'CA' };
     const first = fakeMysql();
     await resolve(
@@ -114,19 +114,19 @@ describe('[4.1] options of the leyyo driver that reach the database library', ()
     );
   });
 
-  test('[4.1.3] Oracle: ssl connects over tcps, the statement timeout is the call timeout', async () => {
+  test('[orm-t149] Oracle: ssl connects over tcps, the statement timeout is the call timeout', async () => {
     await resolve('oracle', { ssl: true, statementTimeoutMs: 2500 });
     assert.equal(seen.oracle[0]?.['connectString'], 'tcps://db.test:4406/shop');
     assert.equal(seen.sessions[0]?.callTimeout, 2500);
   });
 
-  test('[4.1.4] Oracle: without the options, plain TCP and the 5-minute default call timeout', async () => {
+  test('[orm-t150] Oracle: without the options, plain TCP and the 5-minute default call timeout', async () => {
     await resolve('oracle', {});
     assert.equal(seen.oracle[0]?.['connectString'], 'db.test:4406/shop');
     assert.equal(seen.sessions[0]?.callTimeout, 300_000);
   });
 
-  test('[4.1.5] MySQL: the connect timeout reaches mysql2, the acquire timeout bounds the pool (10 s by default)', async () => {
+  test('[orm-t151] MySQL: the connect timeout reaches mysql2, the acquire timeout bounds the pool (10 s by default)', async () => {
     const options: object[] = [];
     vi.spyOn(sequelize.Sequelize.prototype, 'authenticate').mockImplementation(function (
       this: sequelize.Sequelize,

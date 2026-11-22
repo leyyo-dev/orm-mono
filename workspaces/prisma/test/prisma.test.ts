@@ -30,8 +30,8 @@ afterEach(() => {
   searches.$testReset();
 });
 
-describe('[2.1] setup', () => {
-  test('[2.1.1] attaches an instance under its name, main by default', () => {
+describe('setup', () => {
+  test('[orm-t125] attaches an instance under its name, main by default', () => {
     const main = OrmPrisma.create().configure('postgres', OPTIONS).client(PrismaClient).attach();
     const reports = OrmPrisma.create('reports')
       .client(PrismaClient)
@@ -43,7 +43,7 @@ describe('[2.1] setup', () => {
     assert.equal(prismas.get('reports'), reports);
   });
 
-  test('[2.1.2] needs .configure(...) and .client(...)', () => {
+  test('[orm-t126] needs .configure(...) and .client(...)', () => {
     const noType = testTool.errorOf(() =>
       OrmPrisma.create().client(PrismaClient).attach(),
     ) as DeveloperError;
@@ -56,7 +56,7 @@ describe('[2.1] setup', () => {
     testMatch.like(noClient.params, { method: 'client' });
   });
 
-  test('[2.1.3] refuses an unknown type, a repeated method and the adapter in .native(...)', () => {
+  test('[orm-t127] refuses an unknown type, a repeated method and the adapter in .native(...)', () => {
     const unknown = testTool.errorOf(() =>
       OrmPrisma.create().configure('oracle' as 'postgres', OPTIONS),
     ) as DeveloperError;
@@ -76,7 +76,7 @@ describe('[2.1] setup', () => {
     assert.equal(adapter.code, 'leyyo.orm.prisma.reserved-option');
   });
 
-  test('[2.1.4] the connection is known only after bootstrap', () => {
+  test('[orm-t128] the connection is known only after bootstrap', () => {
     const item = OrmPrisma.create().configure('postgres', OPTIONS).client(PrismaClient).attach();
     assert.equal(
       testTool.codeOf(() => item.database),
@@ -88,7 +88,7 @@ describe('[2.1] setup', () => {
     );
   });
 
-  test('[2.1.5] a setup left without attach() and its options stops the start', async () => {
+  test('[orm-t129] a setup left without attach() and its options stops the start', async () => {
     OrmPrisma.create('lost');
     await assert.rejects(
       new OrmPrismaHost().resolve(),
@@ -98,7 +98,7 @@ describe('[2.1] setup', () => {
     );
   });
 
-  test('[2.1.6] @InjectPrisma reads the pool on every access', () => {
+  test('[orm-t130] @InjectPrisma reads the pool on every access', () => {
     @Injectable()
     class Notes {
       @InjectPrisma('notes') accessor db!: OrmPrisma<PrismaClient>;
@@ -120,7 +120,7 @@ describe('[2.1] setup', () => {
 // its config; skipped otherwise.
 const isSet = testTool.envOf('SQL_POSTGRES')['host'] !== undefined;
 
-describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
+describe.skipIf(!isSet)('PostgreSQL server', () => {
   let options: SqlPostgresOptions;
 
   beforeAll(() => {
@@ -139,7 +139,7 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
     return found?.title;
   };
 
-  test('[2.2.1] opens a connection of its own and closes it', async () => {
+  test('[orm-t131] opens a connection of its own and closes it', async () => {
     const item = OrmPrisma.create().configure('postgres', options).client(PrismaClient).attach();
     const host = new OrmPrismaHost();
     await host.resolve();
@@ -151,7 +151,7 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
     await assert.rejects(database.ping());
   });
 
-  test('[2.2.2] shares an attached connection with the same parameters and leaves it open', async () => {
+  test('[orm-t132] shares an attached connection with the same parameters and leaves it open', async () => {
     const database = SqlPostgres.create().configure(options).attach();
     await database.connect();
     try {
@@ -168,7 +168,7 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
     }
   });
 
-  test('[2.2.3] opens its own connection when the parameters differ', async () => {
+  test('[orm-t133] opens its own connection when the parameters differ', async () => {
     const database = SqlPostgres.create('other')
       .configure({ ...options, pool: { max: 3 } })
       .attach();
@@ -184,7 +184,7 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
     }
   });
 
-  test('[2.2.4] measures the operations of the client, raw ones as raw', async () => {
+  test('[orm-t134] measures the operations of the client, raw ones as raw', async () => {
     const recorder = metricsRecorder();
     const item = OrmPrisma.create().configure('postgres', options).client(PrismaClient).attach();
     const host = new OrmPrismaHost();
@@ -204,7 +204,7 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
     ]);
   });
 
-  test('[2.2.5] keeps the search index of a model current and answers pairs from it', async () => {
+  test('[orm-t135] keeps the search index of a model current and answers pairs from it', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmPrisma.create()
@@ -250,7 +250,7 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
     }
   });
 
-  test('[2.2.6] the index follows a commit, never a rollback, and its failure never fails the write', async () => {
+  test('[orm-t136] the index follows a commit, never a rollback, and its failure never fails the write', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmPrisma.create()
@@ -300,8 +300,8 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
   });
 });
 
-describe('[2.3] metrics', () => {
-  test('[2.3.1] counts and observes an operation once attached, once', () => {
+describe('metrics', () => {
+  test('[orm-t137] counts and observes an operation once attached, once', () => {
     ormPrismaMetrics.executed('main', 'note', 'findUnique', 'ok', 0.1);
     const recorder = metricsRecorder();
     // A second metrics package is refused; the first one keeps measuring.

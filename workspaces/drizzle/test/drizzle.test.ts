@@ -36,8 +36,8 @@ afterEach(() => {
   searches.$testReset();
 });
 
-describe('[2.1] setup', () => {
-  test('[2.1.1] needs .configure(...) and .schema(...), and is read through the pool', () => {
+describe('setup', () => {
+  test('[orm-t68] needs .configure(...) and .schema(...), and is read through the pool', () => {
     testMatch.like(
       (testTool.errorOf(() => OrmDrizzle.create().schema(schema).attach()) as DeveloperError)
         .params,
@@ -65,7 +65,7 @@ describe('[2.1] setup', () => {
     );
   });
 
-  test('[2.1.2] @InjectDrizzle reads the pool on every access', () => {
+  test('[orm-t69] @InjectDrizzle reads the pool on every access', () => {
     @Injectable()
     class Notes {
       @InjectDrizzle('notes') accessor db!: OrmDrizzle<typeof schema>;
@@ -84,7 +84,7 @@ describe('[2.1] setup', () => {
 // its config; skipped otherwise.
 const isSet = testTool.envOf('SQL_POSTGRES')['host'] !== undefined;
 
-describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
+describe.skipIf(!isSet)('PostgreSQL server', () => {
   let options: SqlPostgresOptions;
 
   beforeAll(() => {
@@ -92,7 +92,7 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
     options = config.get(SqlPostgresConfig);
   });
 
-  test('[2.2.1] shares an attached pool, queries with the schema and indexes what it is told', async () => {
+  test('[orm-t70] shares an attached pool, queries with the schema and indexes what it is told', async () => {
     const database = SqlPostgres.create().configure(options).attach();
     await database.connect();
     const engine = SearchMemory.create().configure({}).attach();
@@ -148,7 +148,7 @@ describe.skipIf(!isSet)('[2.2] PostgreSQL server', () => {
     }
   });
 
-  test('[2.2.2] opens a connection of its own and closes it', async () => {
+  test('[orm-t71] opens a connection of its own and closes it', async () => {
     const item = OrmDrizzle.create().configure('postgres', options).schema(schema).attach();
     const host = new OrmDrizzleHost();
     await host.resolve();
@@ -184,8 +184,8 @@ async function memoDatabase(): Promise<OrmDrizzle<{ memos: typeof memos }, 'sqli
   return item;
 }
 
-describe('[2.3] SQLite', () => {
-  test('[2.3.1] a rolled-back transaction never takes another write of the connection with it', async () => {
+describe('SQLite', () => {
+  test('[orm-t72] a rolled-back transaction never takes another write of the connection with it', async () => {
     const item = await memoDatabase();
     const db = item.native;
     try {
@@ -215,7 +215,7 @@ describe('[2.3] SQLite', () => {
     }
   });
 
-  test('[2.3.2] two concurrent transactions both commit, one after the other', async () => {
+  test('[orm-t73] two concurrent transactions both commit, one after the other', async () => {
     const item = await memoDatabase();
     const db = item.native;
     try {
@@ -239,7 +239,7 @@ describe('[2.3] SQLite', () => {
     }
   });
 
-  test('[2.3.3] the statements of the work and a nested transaction run on the held connection', async () => {
+  test('[orm-t74] the statements of the work and a nested transaction run on the held connection', async () => {
     const item = await memoDatabase();
     const db = item.native;
     try {
@@ -260,7 +260,7 @@ describe('[2.3] SQLite', () => {
     }
   });
 
-  test('[2.3.4] shares the driver queue of an attached connection when the driver has one', async () => {
+  test('[orm-t75] shares the driver queue of an attached connection when the driver has one', async () => {
     const database = SqlSqlite.create().configure({ file: ':memory:' }).attach();
     await database.connect();
     try {
@@ -272,7 +272,7 @@ describe('[2.3] SQLite', () => {
     }
   });
 
-  test('[2.3.5] a second resolve while one runs opens one connection; a close during it closes that one', async () => {
+  test('[orm-t76] a second resolve while one runs opens one connection; a close during it closes that one', async () => {
     const connect = vi.spyOn(SqlSqlite.prototype, 'connect');
     const close = vi.spyOn(SqlSqlite.prototype, 'close');
     try {
@@ -293,8 +293,8 @@ describe('[2.3] SQLite', () => {
   });
 });
 
-describe('[2.4] database errors', () => {
-  test('[2.4.1] a taken key maps to the duplicate class of @leyyo/sql, not DrizzleQueryError', async () => {
+describe('database errors', () => {
+  test('[orm-t77] a taken key maps to the duplicate class of @leyyo/sql, not DrizzleQueryError', async () => {
     const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
     const item = await memoDatabase();
     try {

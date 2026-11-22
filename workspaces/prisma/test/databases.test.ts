@@ -66,8 +66,8 @@ async function start(
   return { item, host };
 }
 
-describe('[3.1] SQLite', () => {
-  test('[3.1.1] opens a database of its own through better-sqlite3 and has no leyyo connection', async () => {
+describe('SQLite', () => {
+  test('[orm-t115] opens a database of its own through better-sqlite3 and has no leyyo connection', async () => {
     const folder = vitestKit.tempFolder({});
     const { item, host } = await start('sqlite', { file: folder.pathOf('notes.db') }, SqliteClient);
     assert.equal(item.isOwned, true);
@@ -80,7 +80,7 @@ describe('[3.1] SQLite', () => {
     await host.close();
   });
 
-  test('[3.1.2] a rolled-back transaction never takes a write of another caller with it', async () => {
+  test('[orm-t116] a rolled-back transaction never takes a write of another caller with it', async () => {
     const folder = vitestKit.tempFolder({});
     const { item, host } = await start(
       'sqlite',
@@ -109,7 +109,7 @@ describe('[3.1] SQLite', () => {
     }
   });
 
-  test('[3.1.3] a second resolve while one runs reads the settings once; a close during it forgets them', async () => {
+  test('[orm-t117] a second resolve while one runs reads the settings once; a close during it forgets them', async () => {
     const build = vi.spyOn(ormSqlType, 'build');
     try {
       const folder = vitestKit.tempFolder({});
@@ -126,8 +126,8 @@ describe('[3.1] SQLite', () => {
   });
 });
 
-describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.2] MySQL server', () => {
-  test('[3.2.1] opens a pool of its own through mariadb from the driver settings', async () => {
+describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('MySQL server', () => {
+  test('[orm-t118] opens a pool of its own through mariadb from the driver settings', async () => {
     const { item, host } = await start('mysql', serverOf('SQL_MYSQL'), MysqlClient);
     assert.equal(item.isOwned, true);
     await roundTrip(
@@ -139,8 +139,8 @@ describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('[3.2] MySQL 
   });
 });
 
-describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.3] SQL Server', () => {
-  test('[3.3.1] opens a pool of its own through mssql from the driver settings', async () => {
+describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('SQL Server', () => {
+  test('[orm-t119] opens a pool of its own through mssql from the driver settings', async () => {
     const { item, host } = await start('mssql', serverOf('SQL_MSSQL'), MssqlClient);
     assert.equal(item.isOwned, true);
     await roundTrip(
@@ -152,8 +152,8 @@ describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('[3.3] SQL Se
   });
 });
 
-describe('[3.4] database errors', () => {
-  test('[3.4.1] a taken key is the duplicate class of @leyyo/sql, not P2002 of Prisma', async () => {
+describe('database errors', () => {
+  test('[orm-t120] a taken key is the duplicate class of @leyyo/sql, not P2002 of Prisma', async () => {
     const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
     const folder = vitestKit.tempFolder({});
     const { item, host } = await start('sqlite', { file: folder.pathOf('keys.db') }, SqliteClient);
