@@ -1,4 +1,4 @@
-import { DeveloperError } from '@leyyo/core';
+import type { DeveloperError } from '@leyyo/core';
 
 /** What an adapter needs of a SQL driver of leyyo: an instance built without opening it. */
 export interface OrmSqlDriver<B> {
@@ -17,18 +17,24 @@ export interface OrmSqlTypeEntry<B> {
   readonly load: () => Promise<OrmSqlDriver<B>>;
 }
 
-/** Who asks, for the texts of the errors. */
+/**
+ * The developer errors of an adapter about its database types. The tool gives the values; each
+ * adapter writes its own key, message, `hint` and `fix` as literals (`err.2.4`, `err.2.11`), so
+ * the error pages of leyyo/site find every key.
+ */
 export interface OrmSqlTypeAsker {
-  /** The key of the error of an unknown type: `leyyo.orm.typeorm.unknown-type`. */
-  readonly unknownTypeKey: string;
-  /** The key of the error of a driver not installed: `leyyo.orm.typeorm.missing-driver`. */
-  readonly missingDriverKey: string;
-  /** The adapter's name in texts: `TypeORM`. */
-  readonly label: string;
-  /** The adapter's instance class, for the fix of `unknown-type`: `OrmTypeorm`. */
-  readonly className: string;
-  /** Why the type needs its driver, for the hint of `missing-driver`. */
-  readonly hint: string;
+  /** `leyyo.orm.{kind}.unknown-type`: no database type of the name; `known` are the types. */
+  readonly unknownType: (type: string, known: readonly string[]) => DeveloperError;
+  /**
+   * `leyyo.orm.{kind}.missing-driver`: the SQL driver package of the type could not be loaded;
+   * `reason` is the loader's message.
+   */
+  readonly missingDriver: (
+    name: string,
+    type: string,
+    packageName: string,
+    reason: string,
+  ) => DeveloperError;
 }
 
 /**
@@ -39,19 +45,13 @@ export interface OrmSqlTypeAsker {
 export interface OrmSqlTypeTool {
   /**
    * The entry of a type.
-   * `about` says what else a type maps to (`a TypeORM driver`), `usage` the rest of a setup's
-   * chain for the fix (`.entities(...)`).
-   * @throws {DeveloperError} `leyyo.orm.{kind}.unknown-type` for a type without one.
+   * @throws {DeveloperError} the asker's `unknown-type` error for a type without one.
    */
-  entryOf<E>(
-    types: Readonly<Record<string, E>>,
-    type: string,
-    asker: OrmSqlTypeAsker & { readonly about: string; readonly usage: string },
-  ): E;
+  entryOf<E>(types: Readonly<Record<string, E>>, type: string, asker: OrmSqlTypeAsker): E;
   /**
    * Imports the type's driver and builds an instance of it named `name`, from `options` or, when
    * they are missing, from the driver's config; it is not opened.
-   * @throws {DeveloperError} `leyyo.orm.{kind}.missing-driver` when the driver is not installed,
+   * @throws {DeveloperError} the asker's `missing-driver` error when the driver is not installed,
    * and the errors of the driver's config.
    */
   build<B>(
@@ -70,24 +70,10 @@ export interface OrmSqlTypeTool {
 }
 
 class OrmSqlTypeToolImpl implements OrmSqlTypeTool {
-  entryOf<E>(
-    types: Readonly<Record<string, E>>,
-    type: string,
-    asker: OrmSqlTypeAsker & { readonly about: string; readonly usage: string },
-  ): E {
+  entryOf<E>(types: Readonly<Record<string, E>>, type: string, asker: OrmSqlTypeAsker): E {
     const entry = Object.hasOwn(types, type) ? types[type] : undefined;
     if (entry === undefined) {
-      const known = Object.keys(types);
-      throw new DeveloperError(
-        asker.unknownTypeKey,
-        `No ${asker.label} database type "${type}"; known: ${known.join(', ')}`,
-        {
-          type,
-          known,
-          hint: `Each type maps to a SQL driver of leyyo and ${asker.about}; only the listed types have one.`,
-          fix: `Use one of the known types: ${asker.className}.create().configure('${known[0] ?? 'postgres'}')${asker.usage}.`,
-        },
-      );
+      throw asker.unknownType(type, Object.keys(types));
     }
     return entry;
   }
@@ -101,17 +87,11 @@ class OrmSqlTypeToolImpl implements OrmSqlTypeTool {
     try {
       driver = await entry.load();
     } catch (e) {
-      throw new DeveloperError(
-        asker.missingDriverKey,
-        `The ${asker.label} type ${given.type} needs ${entry.packageName}; install it`,
-        {
-          name: given.name,
-          type: given.type,
-          packageName: entry.packageName,
-          reason: e instanceof Error ? e.message : String(e),
-          hint: asker.hint,
-          fix: `npm install ${entry.packageName}, or configure the instance with a type whose driver is installed.`,
-        },
+      throw asker.missingDriver(
+        given.name,
+        given.type,
+        entry.packageName,
+        e instanceof Error ? e.message : String(e),
       );
     }
     // Built outside the pool and never attached: the adapter owns it, to read its settings and

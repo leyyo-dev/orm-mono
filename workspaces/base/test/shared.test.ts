@@ -24,11 +24,26 @@ class Item implements OrmItem {
 }
 
 const ASKER: OrmSqlTypeAsker = {
-  unknownTypeKey: 'leyyo.orm.sample.unknown-type',
-  missingDriverKey: 'leyyo.orm.sample.missing-driver',
-  label: 'Sample',
-  className: 'OrmSample',
-  hint: 'The sample needs its driver.',
+  unknownType: (type, known) =>
+    new DeveloperError('leyyo.orm.sample.unknown-type', `No Sample database type "${type}"`, {
+      type,
+      known,
+      hint: 'Each type maps to a SQL driver of leyyo.',
+      fix: `Use one of the known types: OrmSample.create().configure('${known[0] ?? 'postgres'}').rows(...).`,
+    }),
+  missingDriver: (name, type, packageName, reason) =>
+    new DeveloperError(
+      'leyyo.orm.sample.missing-driver',
+      `The Sample type ${type} needs ${packageName}`,
+      {
+        name,
+        type,
+        packageName,
+        reason,
+        hint: 'The sample needs its driver.',
+        fix: `npm install ${packageName}`,
+      },
+    ),
 };
 
 describe('relational decorators', () => {
@@ -128,11 +143,10 @@ describe('SQL types', () => {
   };
 
   test('[orm-t64] gives the entry of a known type and refuses another', async () => {
-    const about = { ...ASKER, about: 'a sample driver', usage: '.rows(...)' };
-    assert.equal(ormSqlType.entryOf(TYPES, 'postgres', about), TYPES.postgres);
+    assert.equal(ormSqlType.entryOf(TYPES, 'postgres', ASKER), TYPES.postgres);
     for (const type of ['oracle', 'toString']) {
       const error = (await testTool.rejectionOf(() =>
-        ormSqlType.entryOf(TYPES, type, about),
+        ormSqlType.entryOf(TYPES, type, ASKER),
       )) as DeveloperError;
       assert.ok(error instanceof DeveloperError);
       assert.equal(error.code, 'leyyo.orm.sample.unknown-type');

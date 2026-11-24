@@ -106,13 +106,32 @@ const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
 const log = logger.named('leyyo.orm.OrmMikroorm');
 
-/** The adapter, for the errors of `ormSqlType`. */
+/** The adapter's errors about its database types, for `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
-  unknownTypeKey: 'leyyo.orm.mikroorm.unknown-type',
-  missingDriverKey: 'leyyo.orm.mikroorm.missing-driver',
-  label: 'MikroORM',
-  className: 'OrmMikroorm',
-  hint: 'The instance opens or shares its connection through the SQL driver of its type, an optional peer installed by the application.',
+  unknownType: (type, known) =>
+    new DeveloperError(
+      'leyyo.orm.mikroorm.unknown-type',
+      `No MikroORM database type "${type}"; known: ${known.join(', ')}`,
+      {
+        type,
+        known,
+        hint: 'Each type maps to a SQL driver of leyyo and a MikroORM driver; only the listed types have one.',
+        fix: `Use one of the known types: OrmMikroorm.create().configure('${known[0] ?? 'postgres'}').entities(...).`,
+      },
+    ),
+  missingDriver: (name, type, packageName, reason) =>
+    new DeveloperError(
+      'leyyo.orm.mikroorm.missing-driver',
+      `The MikroORM type ${type} needs ${packageName}; install it`,
+      {
+        name,
+        type,
+        packageName,
+        reason,
+        hint: 'The instance opens or shares its connection through the SQL driver of its type, an optional peer installed by the application.',
+        fix: `npm install ${packageName}, or configure the instance with a type whose driver is installed.\nIf it is installed, the reason param says why it did not load.`,
+      },
+    ),
 };
 
 const TYPES: Readonly<Record<OrmMikroormType, OrmMikroormTypeEntry>> = {
@@ -222,11 +241,7 @@ export class OrmMikroormSetup extends OrmSetup<OrmMikroorm> {
   configure<T extends OrmMikroormType>(type: T, options?: OrmMikroormTypes[T]): this {
     this.assertOpen();
     this.assertOnce(this._given, 'configure');
-    const entry = ormSqlType.entryOf(TYPES, type, {
-      ...SQL_TYPE,
-      about: 'a MikroORM driver',
-      usage: '.entities(...)',
-    });
+    const entry = ormSqlType.entryOf(TYPES, type, SQL_TYPE);
     this._given = { type, entry, options };
     return this;
   }

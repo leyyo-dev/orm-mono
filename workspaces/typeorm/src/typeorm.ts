@@ -101,13 +101,32 @@ interface OrmTypeormTypeEntry {
 /** The error classes of `@leyyo/sql` the errors of the ORM map to. */
 const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
-/** The adapter, for the errors of `ormSqlType`. */
+/** The adapter's errors about its database types, for `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
-  unknownTypeKey: 'leyyo.orm.typeorm.unknown-type',
-  missingDriverKey: 'leyyo.orm.typeorm.missing-driver',
-  label: 'TypeORM',
-  className: 'OrmTypeorm',
-  hint: 'The instance takes its connection settings from the SQL driver of its type, an optional peer installed by the application.',
+  unknownType: (type, known) =>
+    new DeveloperError(
+      'leyyo.orm.typeorm.unknown-type',
+      `No TypeORM database type "${type}"; known: ${known.join(', ')}`,
+      {
+        type,
+        known,
+        hint: 'Each type maps to a SQL driver of leyyo and a TypeORM driver; only the listed types have one.',
+        fix: `Use one of the known types: OrmTypeorm.create().configure('${known[0] ?? 'postgres'}').entities(...).`,
+      },
+    ),
+  missingDriver: (name, type, packageName, reason) =>
+    new DeveloperError(
+      'leyyo.orm.typeorm.missing-driver',
+      `The TypeORM type ${type} needs ${packageName}; install it`,
+      {
+        name,
+        type,
+        packageName,
+        reason,
+        hint: 'The instance takes its connection settings from the SQL driver of its type, an optional peer installed by the application.',
+        fix: `npm install ${packageName}, or configure the instance with a type whose driver is installed.\nIf it is installed, the reason param says why it did not load.`,
+      },
+    ),
 };
 
 const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
@@ -428,11 +447,7 @@ export class OrmTypeormSetup extends OrmSetup<OrmTypeorm> {
   configure<T extends OrmTypeormType>(type: T, options?: OrmTypeormTypes[T]): this {
     this.assertOpen();
     this.assertOnce(this._given, 'configure');
-    const entry = ormSqlType.entryOf(TYPES, type, {
-      ...SQL_TYPE,
-      about: 'a TypeORM driver',
-      usage: '.entities(...)',
-    });
+    const entry = ormSqlType.entryOf(TYPES, type, SQL_TYPE);
     this._given = { type, entry, options };
     return this;
   }

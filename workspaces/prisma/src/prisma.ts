@@ -96,13 +96,32 @@ const log = logger.named('leyyo.orm.OrmPrisma');
 /** The error classes of `@leyyo/sql` the errors of the ORM map to. */
 const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
-/** The adapter, for the errors of `ormSqlType`. */
+/** The adapter's errors about its database types, for `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
-  unknownTypeKey: 'leyyo.orm.prisma.unknown-type',
-  missingDriverKey: 'leyyo.orm.prisma.missing-driver',
-  label: 'Prisma',
-  className: 'OrmPrisma',
-  hint: 'The instance takes its connection settings or pool from the SQL driver of its type, an optional peer installed by the application.',
+  unknownType: (type, known) =>
+    new DeveloperError(
+      'leyyo.orm.prisma.unknown-type',
+      `No Prisma database type "${type}"; known: ${known.join(', ')}`,
+      {
+        type,
+        known,
+        hint: 'Each type maps to a SQL driver of leyyo and a Prisma driver adapter; only the listed types have one.',
+        fix: `Use one of the known types: OrmPrisma.create().configure('${known[0] ?? 'postgres'}').client(PrismaClient).`,
+      },
+    ),
+  missingDriver: (name, type, packageName, reason) =>
+    new DeveloperError(
+      'leyyo.orm.prisma.missing-driver',
+      `The Prisma type ${type} needs ${packageName}; install it`,
+      {
+        name,
+        type,
+        packageName,
+        reason,
+        hint: 'The instance takes its connection settings or pool from the SQL driver of its type, an optional peer installed by the application.',
+        fix: `npm install ${packageName}, or configure the instance with a type whose driver is installed.\nIf it is installed, the reason param says why it did not load.`,
+      },
+    ),
 };
 
 const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
@@ -266,11 +285,7 @@ export class OrmPrismaSetup<
   configure<T extends OrmPrismaType>(type: T, options?: OrmPrismaTypes[T]): this {
     this.assertOpen();
     this.assertOnce(this._given, 'configure');
-    const entry = ormSqlType.entryOf(TYPES, type, {
-      ...SQL_TYPE,
-      about: 'a Prisma driver adapter',
-      usage: '.client(PrismaClient)',
-    });
+    const entry = ormSqlType.entryOf(TYPES, type, SQL_TYPE);
     this._given = { type, entry, options };
     return this;
   }

@@ -147,13 +147,32 @@ function sqliteDatabaseOf(
 /** The error classes of `@leyyo/sql` the errors of the ORM map to. */
 const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
-/** The adapter, for the errors of `ormSqlType`. */
+/** The adapter's errors about its database types, for `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
-  unknownTypeKey: 'leyyo.orm.drizzle.unknown-type',
-  missingDriverKey: 'leyyo.orm.drizzle.missing-driver',
-  label: 'Drizzle',
-  className: 'OrmDrizzle',
-  hint: 'The instance opens or shares its connection through the SQL driver of its type, an optional peer installed by the application.',
+  unknownType: (type, known) =>
+    new DeveloperError(
+      'leyyo.orm.drizzle.unknown-type',
+      `No Drizzle database type "${type}"; known: ${known.join(', ')}`,
+      {
+        type,
+        known,
+        hint: 'Each type maps to a SQL driver of leyyo and a Drizzle dialect; only the listed types have one.',
+        fix: `Use one of the known types: OrmDrizzle.create().configure('${known[0] ?? 'postgres'}').schema(schema).`,
+      },
+    ),
+  missingDriver: (name, type, packageName, reason) =>
+    new DeveloperError(
+      'leyyo.orm.drizzle.missing-driver',
+      `The Drizzle type ${type} needs ${packageName}; install it`,
+      {
+        name,
+        type,
+        packageName,
+        reason,
+        hint: 'The instance opens or shares its connection through the SQL driver of its type, an optional peer installed by the application.',
+        fix: `npm install ${packageName}, or configure the instance with a type whose driver is installed.\nIf it is installed, the reason param says why it did not load.`,
+      },
+    ),
 };
 
 const TYPES: Readonly<Record<OrmDrizzleType, OrmDrizzleTypeEntry>> = {
@@ -231,11 +250,7 @@ export class OrmDrizzleSetup<
   ): OrmDrizzleSetup<S, K> {
     this.assertOpen();
     this.assertOnce(this._given, 'configure');
-    const entry = ormSqlType.entryOf(TYPES, type, {
-      ...SQL_TYPE,
-      about: 'a Drizzle dialect',
-      usage: '.schema(schema)',
-    });
+    const entry = ormSqlType.entryOf(TYPES, type, SQL_TYPE);
     this._given = { type, entry, options };
     return this as unknown as OrmDrizzleSetup<S, K>;
   }

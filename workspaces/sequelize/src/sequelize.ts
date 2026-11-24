@@ -121,13 +121,32 @@ function poolOf(o: SqlServerOptions): NonNullable<Options['pool']> {
 /** The error classes of `@leyyo/sql` the errors of the ORM map to. */
 const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
-/** The adapter, for the errors of `ormSqlType`. */
+/** The adapter's errors about its database types, for `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
-  unknownTypeKey: 'leyyo.orm.sequelize.unknown-type',
-  missingDriverKey: 'leyyo.orm.sequelize.missing-driver',
-  label: 'Sequelize',
-  className: 'OrmSequelize',
-  hint: 'The instance takes its connection settings from the SQL driver of its type, an optional peer installed by the application.',
+  unknownType: (type, known) =>
+    new DeveloperError(
+      'leyyo.orm.sequelize.unknown-type',
+      `No Sequelize database type "${type}"; known: ${known.join(', ')}`,
+      {
+        type,
+        known,
+        hint: 'Each type maps to a SQL driver of leyyo and a Sequelize dialect; only the listed types have one.',
+        fix: `Use one of the known types: OrmSequelize.create().configure('${known[0] ?? 'postgres'}').models(...).`,
+      },
+    ),
+  missingDriver: (name, type, packageName, reason) =>
+    new DeveloperError(
+      'leyyo.orm.sequelize.missing-driver',
+      `The Sequelize type ${type} needs ${packageName}; install it`,
+      {
+        name,
+        type,
+        packageName,
+        reason,
+        hint: 'The instance takes its connection settings from the SQL driver of its type, an optional peer installed by the application.',
+        fix: `npm install ${packageName}, or configure the instance with a type whose driver is installed.\nIf it is installed, the reason param says why it did not load.`,
+      },
+    ),
 };
 
 const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
@@ -309,11 +328,7 @@ export class OrmSequelizeSetup extends OrmSetup<OrmSequelize> {
   configure<T extends OrmSequelizeType>(type: T, options?: OrmSequelizeTypes[T]): this {
     this.assertOpen();
     this.assertOnce(this._given, 'configure');
-    const entry = ormSqlType.entryOf(TYPES, type, {
-      ...SQL_TYPE,
-      about: 'a Sequelize dialect',
-      usage: '.models(...)',
-    });
+    const entry = ormSqlType.entryOf(TYPES, type, SQL_TYPE);
     this._given = { type, entry, options };
     return this;
   }
