@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-prisma",
-  "version": "2.0.8",
+  "version": "2.0.9",
   "description": "Prisma on a SQL connection of the Leyyo SQL base, shared with an attached one when the parameters match",
   "keywords": [
     "leyyo",
@@ -12,13 +12,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/orm-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/orm-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/orm-mono/issues"
+    "url": "https://github.com/leyyo-dev/orm-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/orm-mono.git",
+    "url": "git+https://github.com/leyyo-dev/orm-mono.git",
     "directory": "workspaces/prisma"
   },
   "license": "ISC",
