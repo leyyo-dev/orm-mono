@@ -72,7 +72,7 @@ an adapter (`@leyyo/orm-prisma`, ...), which builds on it.
   (the failed constraint; a taken key of MongoDB's collection, index and key fields, never their
   values). A taken key also gets its `table` and `fields`, never their values: Prisma's
   `meta.target` (or its driver adapter's constraint), Sequelize's `fields`, MongoDB's
-  `keyPattern`; through the leyyo connection, what the driver tells and `.uniques(...)` declares.
+  `keyPattern`; else the driver under the ORM (SQLite's `UNIQUE constraint failed: t.a` for TypeORM, PostgreSQL's `detail` for MikroORM); through the leyyo connection, what the driver tells and `.uniques(...)` declares.
   A service turns it into its own error of the field (`e.fields.includes('email')`), which a front
   end shows under that field; "this e-mail is taken" is never an async validator. Each adapter has
   `mapError(e, op?)`, `op` being `execute` by default.

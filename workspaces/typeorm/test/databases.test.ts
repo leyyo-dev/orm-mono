@@ -226,6 +226,9 @@ describe('database errors', () => {
       // The message has the params of its class, no placeholder left.
       const { message } = item.mapError(error) as Error;
       assert.ok(!message.includes('{{'), message);
+      // better-sqlite3 names the table and the column in its message: both reach the params.
+      const { params } = item.mapError(error) as Error & { params: Record<string, unknown> };
+      testMatch.like(params, { table: 'orm_typeorm_key', fields: ['id'] });
     } finally {
       await host.close();
     }

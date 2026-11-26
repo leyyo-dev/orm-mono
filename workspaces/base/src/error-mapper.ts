@@ -212,11 +212,15 @@ class OrmErrorMapperImpl implements OrmErrorMapper {
       params['constraint'] = constraint;
     }
     if (isDuplicate) {
+      const reported = this._driverKeyOf(cause);
       const table = this._isObject(cause) ? cause['table'] : undefined;
       if (typeof table === 'string' && table !== '') {
         params['table'] = table;
+      } else if (reported.table !== undefined) {
+        params['table'] = reported.table;
       }
-      const fields = this._fieldsOf(e);
+      const ormFields = this._fieldsOf(e);
+      const fields = ormFields.length > 0 ? ormFields : reported.fields;
       if (fields.length > 0) {
         params['fields'] = fields;
       }
@@ -275,6 +279,37 @@ class OrmErrorMapperImpl implements OrmErrorMapper {
       return pattern.length > 0 ? pattern : keys(e['keyValue']);
     }
     return [];
+  }
+
+  /**
+   * The table and the fields of a taken key as the database driver under the ORM tells them, never
+   * their values: SQLite's message (`UNIQUE constraint failed: shops.name, shops.city`) and
+   * PostgreSQL's `detail` (`Key (name, city)=(...) already exists.`). The others name only the
+   * constraint.
+   */
+  private _driverKeyOf(cause: unknown): { table?: string; fields: string[] } {
+    if (!this._isObject(cause)) {
+      return { fields: [] };
+    }
+    const message = typeof cause['message'] === 'string' ? cause['message'] : '';
+    const sqlite = /UNIQUE constraint failed: ([^\n]+)/.exec(message)?.[1];
+    if (sqlite !== undefined) {
+      const columns = sqlite.split(',').map((c) => c.trim().split('.'));
+      const table = columns[0]?.length === 2 ? columns[0][0] : undefined;
+      const fields = columns.map((c) => c[c.length - 1] ?? '').filter((f) => f !== '');
+      return table === undefined ? { fields } : { table, fields };
+    }
+    const detail = typeof cause['detail'] === 'string' ? cause['detail'] : '';
+    const key = /^Key \((.+?)\)=\(/.exec(detail)?.[1];
+    if (key !== undefined) {
+      return {
+        fields: key
+          .split(',')
+          .map((f) => f.trim().replace(/^"|"$/g, ''))
+          .filter((f) => f !== ''),
+      };
+    }
+    return { fields: [] };
   }
 
   private _isObject(e: unknown): e is Record<string, unknown> {

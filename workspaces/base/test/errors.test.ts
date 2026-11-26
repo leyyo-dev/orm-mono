@@ -178,6 +178,30 @@ describe('errors of the ORMs', () => {
     testMatch.like(fromBulk.params, { collection: 'users', key: 'email_1' });
   });
 
+  test('[orm-t195] a duplicate the ORM does not describe takes its table and fields from the driver under it', () => {
+    const params = { database: 'shop', op: 'save' };
+    const map = (error: Error): BaseError =>
+      ormErrorMapper.map(error, CLASSES, undefined, params) as BaseError;
+    const sqlite = map(
+      libraryError('QueryFailedError', {
+        driverError: Object.assign(new Error('UNIQUE constraint failed: shops.name, shops.city'), {
+          code: 'SQLITE_CONSTRAINT_UNIQUE',
+        }),
+      }),
+    );
+    testMatch.like(sqlite.params, { table: 'shops', fields: ['name', 'city'] });
+    // MikroORM's exception copies the fields of pg's error (`table`, `detail`).
+    const postgres = map(
+      libraryError('UniqueConstraintViolationException', {
+        code: '23505',
+        table: 'shops',
+        detail: 'Key (name, "City")=(Velo, Izmir) already exists.',
+      }),
+    );
+    testMatch.like(postgres.params, { table: 'shops', fields: ['name', 'City'] });
+    assert.ok(!JSON.stringify(postgres.params).includes('Velo'));
+  });
+
   test('[orm-t194] a taken key names its table and fields as the ORM tells them, never the values', () => {
     const params = { database: 'shop', op: 'save' };
     const map = (error: Error): BaseError =>
