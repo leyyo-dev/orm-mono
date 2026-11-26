@@ -182,6 +182,29 @@ describe('setup', () => {
     assert.ok(item.mapError(failure('MongoNetworkError')) instanceof DocumentUnavailableError);
   });
 
+  test('[orm-t192] the errors of MongoDB get the params their messages need, no placeholder left', () => {
+    const item = OrmMongoose.create('shop').configure(OPTIONS).models(Note).attach();
+    const taken = Object.assign(
+      new Error(
+        'E11000 duplicate key error collection: shop.notes index: title_1 dup key: { title: "x" }',
+      ),
+      { name: 'MongoServerError', code: 11000, keyValue: { title: 'x' } },
+    );
+    const exists = item.mapError(taken, 'save');
+    assert.ok(exists instanceof DocumentExistsError);
+    testMatch.like(exists.params, { store: 'shop', op: 'save', collection: 'notes', key: 'title' });
+    const failure = (name: string): Error => Object.assign(new Error(name), { name });
+    const errors = [
+      exists,
+      item.mapError(failure('MongoNetworkTimeoutError')),
+      item.mapError(failure('MongoServerSelectionError')),
+    ] as Error[];
+    for (const { message } of errors) {
+      assert.ok(!message.includes('{{'), message);
+      assert.ok(message.includes('shop') || message.includes('notes'), message);
+    }
+  });
+
   test('[orm-t106] a second resolve while one runs opens one store; a close during it closes that one', async () => {
     let opened = 0;
     let finish: () => void = () => undefined;
@@ -396,6 +419,8 @@ describe.skipIf(!isSet)('MongoDB server', () => {
       const name = `dup-${String(Date.now())}`;
       await authors.create({ name });
       await assert.rejects(authors.create({ name }), DocumentExistsError);
+      const taken = (await authors.create({ name }).catch((e: unknown) => e)) as Error;
+      assert.ok(!taken.message.includes('{{'), taken.message);
       await authors.deleteMany({ name });
     } finally {
       await host.close();

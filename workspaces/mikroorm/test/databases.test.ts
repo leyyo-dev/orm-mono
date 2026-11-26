@@ -160,6 +160,9 @@ describe('database errors', () => {
         item.mapError(error) instanceof
           (duplicate as unknown as abstract new (...args: never[]) => object),
       );
+      // The message has the params of its class, no placeholder left.
+      const { message } = item.mapError(error) as Error;
+      assert.ok(!message.includes('{{'), message);
     } finally {
       await host.close();
     }

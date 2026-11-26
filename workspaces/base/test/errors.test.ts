@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
 import { BaseError, ConflictError, ServiceUnavailableError } from '@leyyo/core';
 import { ormErrorMapper, type OrmErrorClasses, type OrmErrorDatabase } from '@leyyo/orm';
+import * as leyyoSql from '@leyyo/sql';
 
 class DuplicateError extends ConflictError {}
 class IntegrityError extends ConflictError {}
@@ -114,5 +115,66 @@ describe('errors of the ORMs', () => {
     assert.equal(old.deadlock, undefined);
     const fresh = ormErrorMapper.sqlClassesOf({ SqlConstraintError, SqlDuplicateError });
     assert.equal(fresh.duplicate, SqlDuplicateError);
+  });
+
+  test('[orm-t190] a kind the ORM names itself gets the params its message needs, no placeholder left', () => {
+    const classes = ormErrorMapper.sqlClassesOf(leyyoSql);
+    const params = { database: 'notes', op: 'execute' };
+    const errors = [
+      libraryError('PrismaClientKnownRequestError', { code: 'P2002' }),
+      libraryError('SequelizeUniqueConstraintError', { parent: { constraint: 'uq_note' } }),
+      libraryError('UniqueConstraintViolationException', { code: '23505' }),
+      libraryError('DeadlockException'),
+      libraryError('PrismaClientInitializationError', { code: 'P1001' }),
+      libraryError('QueryFailedError', {
+        driverError: libraryError('SqliteError', { code: 'SQLITE_CONSTRAINT_UNIQUE' }),
+      }),
+    ];
+    for (const error of errors) {
+      const mapped = ormErrorMapper.map(error, classes, undefined, params) as BaseError;
+      assert.ok(mapped instanceof BaseError, error.name);
+      assert.ok(!mapped.message.includes('{{'), mapped.message);
+      assert.ok(mapped.message.includes('notes'), mapped.message);
+    }
+    const unique = ormErrorMapper.map(errors[1], classes, undefined, params) as BaseError;
+    testMatch.like(unique.params, { database: 'notes', op: 'execute', constraint: 'uq_note' });
+    // The connection that maps the library's error gets the call's op.
+    const ops: (string | undefined)[] = [];
+    const db: OrmErrorDatabase = {
+      mapError: (e, op) => {
+        ops.push(op);
+        return MappedError.from(e);
+      },
+    };
+    const pg = libraryError('error', { code: '23505' });
+    ormErrorMapper.map(libraryError('QueryFailedError', { driverError: pg }), classes, db, params);
+    testMatch.same(ops, ['execute']);
+  });
+
+  test('[orm-t191] a taken key of MongoDB tells its collection, its index and the fields of the key', () => {
+    class ExistsError extends ConflictError {}
+    const message =
+      'E11000 duplicate key error collection: shop.users index: email_1 dup key: { email: "a@b.c" }';
+    const single = libraryError('MongoServerError', {
+      code: 11000,
+      message,
+      keyValue: { email: 'a@b.c' },
+    });
+    const mapped = ormErrorMapper.map(single, { duplicate: ExistsError }, undefined, {
+      store: 'shop',
+      op: 'save',
+    }) as BaseError;
+    testMatch.like(mapped.params, {
+      store: 'shop',
+      op: 'save',
+      collection: 'users',
+      index: 'email_1',
+      key: 'email',
+    });
+    // The value of the key may be personal data; it never reaches the params.
+    assert.ok(!JSON.stringify(mapped.params).includes('a@b.c'));
+    const bulk = libraryError('MongoBulkWriteError', { code: 11000, message });
+    const fromBulk = ormErrorMapper.map(bulk, { duplicate: ExistsError }) as BaseError;
+    testMatch.like(fromBulk.params, { collection: 'users', key: 'email_1' });
   });
 });

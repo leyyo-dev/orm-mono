@@ -530,9 +530,13 @@ export class OrmDrizzle<
    * is. Drizzle has no hooks and wraps every error of the driver in its own
    * `DrizzleQueryError`, so the application maps them: `throw drizzle.mapError(e)`, or in its
    * error handler.
+   * `op` names the call in the message (`execute` by default).
    */
-  mapError(e: unknown): unknown {
-    return ormErrorMapper.map(e, SQL_ERRORS, this._database);
+  mapError(e: unknown, op = 'execute'): unknown {
+    return ormErrorMapper.map(e, SQL_ERRORS, this._database, {
+      database: this._database?.name ?? this.name,
+      op,
+    });
   }
 
   /**

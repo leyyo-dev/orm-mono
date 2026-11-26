@@ -606,9 +606,13 @@ export class OrmSequelize {
    * is. Sequelize's own code catches its error classes (`findOrCreate` waits for
    * `UniqueConstraintError`), so they are not replaced inside it; the application maps them:
    * `throw sequelize.mapError(e)`, or in its error handler.
+   * `op` names the call in the message (`execute` by default).
    */
-  mapError(e: unknown): unknown {
-    return ormErrorMapper.map(e, SQL_ERRORS, this._errors);
+  mapError(e: unknown, op = 'execute'): unknown {
+    return ormErrorMapper.map(e, SQL_ERRORS, this._errors, {
+      database: this._errors?.name ?? this.name,
+      op,
+    });
   }
 
   /** Closes the connection; an opening that runs is waited for, then closed. */

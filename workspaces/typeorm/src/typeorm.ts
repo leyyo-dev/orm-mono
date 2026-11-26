@@ -726,9 +726,13 @@ export class OrmTypeorm {
    * is. TypeORM wraps every error of the driver in its own `QueryFailedError` and has no
    * hook to replace it, so the application maps them: `throw typeorm.mapError(e)`, or in its
    * error handler.
+   * `op` names the call in the message (`execute` by default).
    */
-  mapError(e: unknown): unknown {
-    return ormErrorMapper.map(e, SQL_ERRORS, this._errors);
+  mapError(e: unknown, op = 'execute'): unknown {
+    return ormErrorMapper.map(e, SQL_ERRORS, this._errors, {
+      database: this._errors?.name ?? this.name,
+      op,
+    });
   }
 
   /** Writes every row of an entity into its index again; returns how many. */

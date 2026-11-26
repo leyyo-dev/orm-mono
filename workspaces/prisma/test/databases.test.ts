@@ -168,6 +168,12 @@ describe('database errors', () => {
       await client.ormPrismaNote.create({ data: { title: 'once' } });
       assert.ok(duplicate !== undefined);
       await assert.rejects(client.ormPrismaNote.create({ data: { title: 'once' } }), duplicate);
+      // The message has the params of its class, no placeholder left.
+      const error = (await client.ormPrismaNote
+        .create({ data: { title: 'once' } })
+        .catch((e: unknown) => e)) as Error;
+      assert.ok(!error.message.includes('{{'), error.message);
+      assert.ok(error.message.includes('(create)'), error.message);
     } finally {
       await host.close();
     }

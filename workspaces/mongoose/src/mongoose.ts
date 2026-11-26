@@ -449,10 +449,11 @@ export class OrmMongoose {
    * key (11000) is `DocumentExistsError` (409), a lost or unreachable server
    * `DocumentUnavailableError`; any other error is returned as it is. The operations of the models
    * that are measured map their errors with it already; others (`insertMany`, `bulkWrite`, the
-   * native driver) are mapped by the application: `throw mongoose.mapError(e)`.
+   * native driver) are mapped by the application: `throw mongoose.mapError(e)`. `op` names the
+   * call in the message (`execute` by default).
    */
-  mapError(e: unknown): unknown {
-    return ormErrorMapper.map(e, MONGO_ERRORS);
+  mapError(e: unknown, op = 'execute'): unknown {
+    return ormErrorMapper.map(e, MONGO_ERRORS, undefined, { store: this.name, op });
   }
 
   /**
@@ -461,6 +462,7 @@ export class OrmMongoose {
    */
   private _measure(schema: Schema, model: string): void {
     const connection = this.name;
+    const mapError = (e: unknown, op: string): unknown => this.mapError(e, op);
     const starts = new WeakMap<object, number>();
     for (const operation of MEASURED) {
       const done = (target: object, result: 'ok' | 'error'): void => {
@@ -494,7 +496,7 @@ export class OrmMongoose {
         function (this: object, e: unknown, _res: unknown, next: (e?: unknown) => void) {
           done(this, 'error');
           // A taken unique key is a 409 of leyyo, not the error 11000 answered as a 500.
-          next(ormErrorMapper.map(e, MONGO_ERRORS));
+          next(mapError(e, operation));
         },
       );
     }

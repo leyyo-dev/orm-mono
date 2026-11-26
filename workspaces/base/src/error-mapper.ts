@@ -1,9 +1,9 @@
-import { BaseError } from '@leyyo/core';
+import { BaseError, type ErrorParams } from '@leyyo/core';
 import type { OrmErrorKind } from './orm-error-kind.ts';
 
 /** An error class an ORM error is wrapped in, with the cause kept: `SqlDuplicateError`. */
 export interface OrmErrorClass {
-  from(e: unknown): BaseError;
+  from(e: unknown, params?: ErrorParams): BaseError;
 }
 
 /** The error class of each kind; a kind without one is left to the driver's mapping. */
@@ -11,7 +11,7 @@ export type OrmErrorClasses = Readonly<Partial<Record<OrmErrorKind, OrmErrorClas
 
 /** A leyyo SQL connection, which maps the errors of its library: `SqlBase.mapError`. */
 export interface OrmErrorDatabase {
-  mapError(e: unknown): BaseError;
+  mapError(e: unknown, op?: string): BaseError;
 }
 
 /**
@@ -27,8 +27,19 @@ export interface OrmErrorMapper {
    * otherwise the error of the database library inside the ORM's error (TypeORM's `driverError`,
    * Sequelize's `parent`, Drizzle's `cause`) is mapped by the leyyo connection of the same
    * library, `database`. Any other error, not one of a database, is returned as it is.
+   *
+   * `params` are what the messages of the classes need: `{ database, op }` for the classes of
+   * `@leyyo/sql`, `{ store, op }` for the ones of `@leyyo/document`. The wrapped error gets them
+   * with what the error itself tells: the failed constraint, and for a taken key of MongoDB its
+   * collection, its index and the fields of the key as `key` (never their values, which may be
+   * personal data). `database` gets the `op` of `params`.
    */
-  map(e: unknown, classes: OrmErrorClasses, database?: OrmErrorDatabase): unknown;
+  map(
+    e: unknown,
+    classes: OrmErrorClasses,
+    database?: OrmErrorDatabase,
+    params?: ErrorParams,
+  ): unknown;
   /** The kind an ORM gives an error itself (by its code or class name), if any. */
   kindOf(e: unknown): OrmErrorKind | undefined;
   /**
@@ -105,18 +116,24 @@ const SQL_CLASSES: Readonly<Record<OrmErrorKind, readonly string[]>> = {
 };
 
 class OrmErrorMapperImpl implements OrmErrorMapper {
-  map(e: unknown, classes: OrmErrorClasses, database?: OrmErrorDatabase): unknown {
+  map(
+    e: unknown,
+    classes: OrmErrorClasses,
+    database?: OrmErrorDatabase,
+    params: ErrorParams = {},
+  ): unknown {
     if (e instanceof BaseError) {
       return e;
     }
     const kind = this.kindOf(e);
     const cls = kind === undefined ? undefined : classes[kind];
     if (cls !== undefined) {
-      return cls.from(e);
+      return cls.from(e, { ...params, ...this._paramsOf(e) });
     }
     const cause = this.causeOf(e);
     if (cause !== undefined && database !== undefined) {
-      return database.mapError(cause);
+      const { op } = params;
+      return database.mapError(cause, typeof op === 'string' ? op : undefined);
     }
     return e;
   }
@@ -177,6 +194,41 @@ class OrmErrorMapperImpl implements OrmErrorMapper {
       }
     }
     return classes;
+  }
+
+  /**
+   * What an error tells about itself for the message of its class: the failed constraint (pg,
+   * mysql2), and for a taken key of MongoDB (`E11000 duplicate key error collection: db.users
+   * index: email_1 dup key: ...`) the collection, the index and the fields of the key (the index
+   * when the error has no `keyValue`).
+   */
+  private _paramsOf(e: unknown): ErrorParams {
+    const params: ErrorParams = {};
+    const cause = this.causeOf(e);
+    const constraint = this._isObject(cause) ? cause['constraint'] : undefined;
+    if (typeof constraint === 'string') {
+      params['constraint'] = constraint;
+    }
+    if (!this._isObject(e) || !this._isMongo(e) || !MONGO_DUPLICATES.has(e['code'] as number)) {
+      return params;
+    }
+    const message = typeof e['message'] === 'string' ? e['message'] : '';
+    const collection = /collection: [^.\s]+\.(\S+)/.exec(message)?.[1];
+    if (collection !== undefined) {
+      params['collection'] = collection;
+    }
+    const index = /index: (\S+)/.exec(message)?.[1];
+    if (index !== undefined) {
+      params['index'] = index;
+    }
+    // A bulk write tells the key without its fields; the index names them then.
+    const keyValue = e['keyValue'];
+    const fields = this._isObject(keyValue) ? Object.keys(keyValue) : [];
+    const key = fields.length > 0 ? fields.join(', ') : index;
+    if (key !== undefined) {
+      params['key'] = key;
+    }
+    return params;
   }
 
   private _isObject(e: unknown): e is Record<string, unknown> {

@@ -217,6 +217,9 @@ describe('database errors', () => {
           item.mapError(error) instanceof
             (duplicate as unknown as abstract new (...args: never[]) => object),
         );
+        // The message has the params of its class, no placeholder left.
+        const { message } = item.mapError(error) as Error;
+        assert.ok(!message.includes('{{'), message);
         const other = new Error('not of a database');
         assert.equal(item.mapError(other), other);
       } finally {

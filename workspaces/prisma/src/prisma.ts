@@ -494,7 +494,7 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
     const connection = this.name;
     const written = (model: string, operation: string, args: unknown, result: unknown) =>
       this._written(model, operation, args, result);
-    const mapError = (e: unknown): unknown => this.mapError(e);
+    const mapError = (e: unknown, op: string): unknown => this.mapError(e, op);
     const deferred = this._deferred;
     const extend = client.$extends as (extension: object) => C;
     const extended = extend.call(client, {
@@ -520,7 +520,7 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
           } catch (e) {
             ormPrismaMetrics.executed(connection, label, operation, 'error', seconds(startedAt));
             // A taken key is a 409 of leyyo, not Prisma's P2002 answered as a 500.
-            throw mapError(e);
+            throw mapError(e, operation);
           }
           if (model !== undefined) {
             const task = (): Promise<void> => written(model, operation, args, result);
@@ -581,9 +581,13 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
    * `SqlIntegrityError`, a deadlock `SqlDeadlockError`, a lost connection `SqlUnavailableError`
    * (`SqlConstraintError` for both on an older `@leyyo/sql`); any other error is returned as it
    * is. Every operation of `native` maps its errors with it already.
+   * `op` names the call in the message (`execute` by default).
    */
-  mapError(e: unknown): unknown {
-    return ormErrorMapper.map(e, SQL_ERRORS, this._database);
+  mapError(e: unknown, op = 'execute'): unknown {
+    return ormErrorMapper.map(e, SQL_ERRORS, this._database, {
+      database: this._database?.name ?? this.name,
+      op,
+    });
   }
 
   /**
