@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-mongoose",
-  "version": "2.0.11",
+  "version": "2.0.12",
   "description": "Mongoose on a MongoDB store of the Leyyo document base, with schemas built from @Field",
   "keywords": [
     "leyyo",
@@ -58,7 +58,7 @@
   },
   "peerDependencies": {
     "@leyyo/core": "^2.0.0",
-    "@leyyo/document": "^2.0.0",
+    "@leyyo/document": "^2.0.23",
     "@leyyo/document-mongodb": "^2.0.0",
     "@leyyo/orm": "^2.0.3",
     "@leyyo/search": "^2.0.0",
@@ -66,7 +66,7 @@
   },
   "devDependencies": {
     "@leyyo/core": "^2.0.0",
-    "@leyyo/document": "^2.0.0",
+    "@leyyo/document": "^2.0.23",
     "@leyyo/document-mongodb": "^2.0.0",
     "@leyyo/orm": "*",
     "@leyyo/rule-validator": "^2.0.0",

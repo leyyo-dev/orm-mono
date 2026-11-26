@@ -32,7 +32,9 @@ export interface OrmErrorMapper {
    * `@leyyo/sql`, `{ store, op }` for the ones of `@leyyo/document`. The wrapped error gets them
    * with what the error itself tells: the failed constraint, and for a taken key of MongoDB its
    * collection, its index and the fields of the key as `key` (never their values, which may be
-   * personal data). `database` gets the `op` of `params`.
+   * personal data). A taken key also gets its `table` (the library's `table` field) and its
+   * `fields` (Prisma's `meta.target`, Sequelize's `fields`, MongoDB's `keyPattern`), never their
+   * values. `database` gets the `op` of `params`.
    */
   map(
     e: unknown,
@@ -128,7 +130,7 @@ class OrmErrorMapperImpl implements OrmErrorMapper {
     const kind = this.kindOf(e);
     const cls = kind === undefined ? undefined : classes[kind];
     if (cls !== undefined) {
-      return cls.from(e, { ...params, ...this._paramsOf(e) });
+      return cls.from(e, { ...params, ...this._paramsOf(e, kind === 'duplicate') });
     }
     const cause = this.causeOf(e);
     if (cause !== undefined && database !== undefined) {
@@ -202,12 +204,22 @@ class OrmErrorMapperImpl implements OrmErrorMapper {
    * index: email_1 dup key: ...`) the collection, the index and the fields of the key (the index
    * when the error has no `keyValue`).
    */
-  private _paramsOf(e: unknown): ErrorParams {
+  private _paramsOf(e: unknown, isDuplicate: boolean): ErrorParams {
     const params: ErrorParams = {};
     const cause = this.causeOf(e);
     const constraint = this._isObject(cause) ? cause['constraint'] : undefined;
     if (typeof constraint === 'string') {
       params['constraint'] = constraint;
+    }
+    if (isDuplicate) {
+      const table = this._isObject(cause) ? cause['table'] : undefined;
+      if (typeof table === 'string' && table !== '') {
+        params['table'] = table;
+      }
+      const fields = this._fieldsOf(e);
+      if (fields.length > 0) {
+        params['fields'] = fields;
+      }
     }
     if (!this._isObject(e) || !this._isMongo(e) || !MONGO_DUPLICATES.has(e['code'] as number)) {
       return params;
@@ -229,6 +241,40 @@ class OrmErrorMapperImpl implements OrmErrorMapper {
       params['key'] = key;
     }
     return params;
+  }
+
+  /**
+   * The fields of a taken key as the ORM tells them, never their values: Prisma's `meta.target`
+   * (or the constraint of its driver adapter's error), Sequelize's `fields` (a list, or the keys of an object), MongoDB's
+   * `keyPattern` (else the keys of `keyValue`).
+   */
+  private _fieldsOf(e: unknown): string[] {
+    if (!this._isObject(e)) {
+      return [];
+    }
+    const names = (value: unknown): string[] =>
+      Array.isArray(value) ? value.filter((i): i is string => typeof i === 'string') : [];
+    const keys = (value: unknown): string[] => (this._isObject(value) ? Object.keys(value) : []);
+    if (this._isPrisma(e)) {
+      const meta = e['meta'];
+      const adapter = this._isObject(meta) ? meta['driverAdapterError'] : undefined;
+      const cause = this._isObject(adapter) ? adapter['cause'] : undefined;
+      const constraint = this._isObject(cause) ? cause['constraint'] : undefined;
+      const fields = names(this._isObject(meta) ? meta['target'] : undefined);
+      return fields.length > 0
+        ? fields
+        : names(this._isObject(constraint) ? constraint['fields'] : undefined);
+    }
+    if (typeof e['name'] === 'string' && e['name'].startsWith('Sequelize')) {
+      // An object of the fields and their values, or (SQLite) a list of the fields.
+      const fields = e['fields'];
+      return Array.isArray(fields) ? names(fields) : keys(fields);
+    }
+    if (this._isMongo(e)) {
+      const pattern = keys(e['keyPattern']);
+      return pattern.length > 0 ? pattern : keys(e['keyValue']);
+    }
+    return [];
   }
 
   private _isObject(e: unknown): e is Record<string, unknown> {

@@ -218,6 +218,9 @@ describe('database errors', () => {
             (duplicate as unknown as abstract new (...args: never[]) => object),
         );
         // The message has the params of its class, no placeholder left.
+        testMatch.like((item.mapError(error) as { params: object }).params, {
+          fields: ['id'],
+        });
         const { message } = item.mapError(error) as Error;
         assert.ok(!message.includes('{{'), message);
         const other = new Error('not of a database');

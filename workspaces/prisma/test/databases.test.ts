@@ -174,6 +174,9 @@ describe('database errors', () => {
         .catch((e: unknown) => e)) as Error;
       assert.ok(!error.message.includes('{{'), error.message);
       assert.ok(error.message.includes('(create)'), error.message);
+      // The fields of the key, never the value.
+      testMatch.like((error as unknown as { params: object }).params, { fields: ['title'] });
+      assert.ok(!JSON.stringify((error as unknown as { params: object }).params).includes('once'));
     } finally {
       await host.close();
     }

@@ -177,4 +177,65 @@ describe('errors of the ORMs', () => {
     const fromBulk = ormErrorMapper.map(bulk, { duplicate: ExistsError }) as BaseError;
     testMatch.like(fromBulk.params, { collection: 'users', key: 'email_1' });
   });
+
+  test('[orm-t194] a taken key names its table and fields as the ORM tells them, never the values', () => {
+    const params = { database: 'shop', op: 'save' };
+    const map = (error: Error): BaseError =>
+      ormErrorMapper.map(error, CLASSES, undefined, params) as BaseError;
+    const prisma = map(
+      libraryError('PrismaClientKnownRequestError', {
+        code: 'P2002',
+        meta: { modelName: 'User', target: ['email'] },
+      }),
+    );
+    testMatch.like(prisma.params, { fields: ['email'] });
+    const adapter = map(
+      libraryError('PrismaClientKnownRequestError', {
+        code: 'P2002',
+        meta: {
+          modelName: 'User',
+          driverAdapterError: {
+            cause: { kind: 'UniqueConstraintViolation', constraint: { fields: ['org', 'email'] } },
+          },
+        },
+      }),
+    );
+    testMatch.like(adapter.params, { fields: ['org', 'email'] });
+    const sequelize = map(
+      libraryError('SequelizeUniqueConstraintError', {
+        fields: { email: 'ann@example.com' },
+        parent: {
+          constraint: 'users_email_key',
+          table: 'users',
+          detail: 'Key (email)=(ann@example.com)',
+        },
+      }),
+    );
+    testMatch.like(sequelize.params, {
+      constraint: 'users_email_key',
+      table: 'users',
+      fields: ['email'],
+    });
+    assert.ok(!JSON.stringify(sequelize.params).includes('ann@'));
+    const mongo = map(
+      libraryError('MongoServerError', {
+        code: 11000,
+        message:
+          'E11000 duplicate key error collection: shop.users index: ux_email dup key: { email: "ann@example.com" }',
+        keyPattern: { email: 1 },
+        keyValue: { email: 'ann@example.com' },
+      }),
+    );
+    testMatch.like(mongo.params, { index: 'ux_email', fields: ['email'] });
+    assert.ok(!JSON.stringify(mongo.params).includes('ann@'));
+    // Only a taken key names fields: a failed foreign key does not.
+    const foreign = map(
+      libraryError('SequelizeForeignKeyConstraintError', {
+        fields: ['user_id'],
+        parent: { table: 'orders' },
+      }),
+    );
+    assert.equal(foreign.params['fields'], undefined);
+    assert.equal(foreign.params['table'], undefined);
+  });
 });

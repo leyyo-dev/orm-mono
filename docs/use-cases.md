@@ -195,6 +195,31 @@ MikroORM's own) and Oracle (MikroORM sets the session schema itself) are planned
 
 **orm-u13**
 
+## "This e-mail is taken" as the error of its field, through any ORM (2026-11-26)
+
+**Situation.** A sign-up through Prisma, TypeORM, Sequelize, MikroORM, Drizzle or Mongoose must
+say "this e-mail is already taken" under the e-mail field. Each ORM reports the clash its own way:
+Prisma's `P2002` with `meta.target`, Sequelize's `UniqueConstraintError` with `fields` (values
+included), TypeORM's `QueryFailedError` around the driver's error, MongoDB's 11000 with
+`keyPattern` and `keyValue`.
+
+**In NestJS.** An async class-validator constraint (`@IsEmailUnique()`) queries the repository
+before the handler; it needs `useContainer(...)` and an `@Injectable()` constraint (nest#528), races
+with a parallel sign-up and tells strangers which addresses have accounts. The clash that still
+comes is parsed per ORM in an exception filter.
+
+**What Leyyo offers.** `ormErrorMapper` turns the taken key of every ORM into the duplicate class of
+leyyo (`SqlDuplicateError`, `DocumentExistsError`, 409) with its `table` and `fields`, never the
+values; the service maps it to its own error of the field, which a front end shows under that
+field. Field rules stay synchronous and pure (rule-mono's `CONTRIBUTING.md`).
+
+**What it brings.**
+
+- One check for six ORMs: `e.fields.includes('email')`.
+- No race, no query before the write, no account enumeration, no value in a log line.
+
+**orm-u197** orm-t194, orm-t120, orm-t145
+
 ## At parity with NestJS
 
 - Opening, closing and injecting the ORM: the Nest modules of TypeORM, Mongoose, Sequelize,

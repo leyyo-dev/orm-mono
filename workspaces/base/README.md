@@ -70,7 +70,12 @@ an adapter (`@leyyo/orm-prisma`, ...), which builds on it.
   `SqlConstraintError`). `params` are what the messages of the classes need (`{ database, op }`
   for `@leyyo/sql`, `{ store, op }` for `@leyyo/document`); the mapper adds what the error tells
   (the failed constraint; a taken key of MongoDB's collection, index and key fields, never their
-  values). Each adapter has `mapError(e, op?)`, `op` being `execute` by default.
+  values). A taken key also gets its `table` and `fields`, never their values: Prisma's
+  `meta.target` (or its driver adapter's constraint), Sequelize's `fields`, MongoDB's
+  `keyPattern`; through the leyyo connection, what the driver tells and `.uniques(...)` declares.
+  A service turns it into its own error of the field (`e.fields.includes('email')`), which a front
+  end shows under that field; "this e-mail is taken" is never an async validator. Each adapter has
+  `mapError(e, op?)`, `op` being `execute` by default.
 - `OrmMetricsImpl`: the two metrics of an adapter, created through `metricFactory` of
   `@leyyo/core` at their first use.
 - What the adapters share instead of copying it (`mon.3.11`): `ormRelational.create(...)` makes
