@@ -233,6 +233,29 @@ describe('setup', () => {
       vi.restoreAllMocks();
     }
   });
+
+  test('[orm-t199] opens a shared attached store that is not open yet and leaves it to its host', async () => {
+    const shared = DocumentMongodb.create().configure(OPTIONS).attach();
+    const opened: unknown[] = [];
+    vi.spyOn(DocumentMongodb.prototype, 'connect').mockImplementation(function (
+      this: DocumentMongodb,
+    ) {
+      opened.push(this);
+      return Promise.resolve();
+    });
+    const close = vi.spyOn(DocumentMongodb.prototype, 'close').mockResolvedValue();
+    try {
+      const item = OrmMongoose.create().configure(OPTIONS).models(Note).attach();
+      await item.resolve();
+      assert.equal(item.isOwned, false);
+      assert.equal(item.store, shared);
+      assert.deepEqual(opened, [shared]);
+      await item.close();
+      assert.equal(close.mock.calls.length, 0);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
 
 // Runs against a real server when DOCUMENT_MONGODB_URL is set, with the other DOCUMENT_MONGODB_*

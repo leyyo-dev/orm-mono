@@ -350,6 +350,10 @@ export class OrmMongoose {
     if (shared === undefined) {
       await own.connect();
       this._isOwned = true;
+    } else {
+      // A shared store opens on its first use (dsr.3.8), so it may not be open yet; opening it
+      // again is nothing, and its own host closes it.
+      await shared.connect();
     }
     this._store = (shared as DocumentMongodb | undefined) ?? own;
     try {
