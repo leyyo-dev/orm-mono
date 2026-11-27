@@ -67,8 +67,8 @@ import { ManyToOne, MikroormEntity, OrmMikroorm, PrimaryKey } from '@leyyo/orm-m
 
 @MikroormEntity('books')
 export class Book {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @Search('high') title!: string;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText') @Search('high') title!: string;
   @Field('unknown') @ManyToOne(() => Author, { inverse: 'books' }) author!: Author;
 }
 

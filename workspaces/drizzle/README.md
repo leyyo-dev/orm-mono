@@ -94,8 +94,8 @@ Drizzle's own tables stay the typed way. For one class that is both the DTO and 
 @DrizzleTable('tasks')
 @Index({ fields: ['state', 'title'] })
 class Task {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @MaxLength(80) @Index({ isUnique: true }) title!: string;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText') @MaxLength(80) @Index({ isUnique: true }) title!: string;
   @Field("'open' | 'done'") state!: 'open' | 'done';
 }
 

@@ -67,8 +67,8 @@ import { BelongsTo, OrmSequelize, PrimaryKey, SequelizeModel } from '@leyyo/orm-
 
 @SequelizeModel('items')
 export class Item {
-  @Field('integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('text') @Search('high') name!: string;
+  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.PlainText') @Search('high') name!: string;
   @Field('leyyo.core.Integer | undefined') shelfId?: number;
   @Field('unknown | undefined') @BelongsTo(() => Shelf, { foreignKey: 'shelfId' }) shelf?: unknown;
 }
