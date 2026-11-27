@@ -99,14 +99,16 @@ is hand work, when the ORM allows it at all.
 **What Leyyo offers.** When a Leyyo connection with the same driver and parameters is attached,
 the adapter shares it (`ormShare.find`): Prisma runs on the pool of `@leyyo/sql-postgres` through
 `@prisma/adapter-pg`, Mongoose on the client of `@leyyo/document-mongodb` (`setClient`), MikroORM
-on the pool through a Kysely dialect. TypeORM takes no outside pool and opens its own.
+on the pool through a Kysely dialect. TypeORM takes no outside pool and opens its own. Mongoose
+opens a shared store that has not opened yet (a document store opens on its first call), and still
+leaves it to its host.
 
 **What it brings.**
 
 - One pool, one health check and one set of metrics per database.
 - The connection belongs to the Leyyo driver; the adapter never closes it.
 
-**orm-u9**
+**orm-u9** orm-t199
 
 ## ORM errors as Leyyo error classes
 

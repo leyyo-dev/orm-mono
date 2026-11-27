@@ -35,7 +35,9 @@
 Mongoose on a MongoDB store of `@leyyo/document-mongodb`, with schemas built from the `@Field`s of
 a DTO class: one class is the DTO and the model. The store is opened with the driver's config and
 checks; when the application has attached a store with the same parameters, Mongoose shares its
-client instead of opening one (`dsr.5.5`, through Mongoose's `setClient`).
+client instead of opening one (`dsr.5.5`, through Mongoose's `setClient`). A shared store that has
+not opened yet (a store of `@leyyo/document-mongodb` opens on its first call unless it is eager) is
+opened by Mongoose then; it still belongs to its own host.
 
 ## Setup
 
@@ -150,7 +152,7 @@ related rows kept current on write) are not offered: they belong to leyyo/entity
 ## Lifecycle, health and metrics
 
 `OrmMongooseHost` joins the application on import: at bootstrap it opens or shares every
-instance's store, at shutdown it closes the stores the instances own; a shared store closes with
+instance's store (opening a shared store that has not opened yet), at shutdown it closes the stores the instances own; a shared store closes with
 its own lifecycle. Through the contracts of `@leyyo/core` (served once the application imports `@leyyo/app-infra`), an instance that owns its store gets a
 non-critical health check, `orm-mongoose-<name>`; a shared one has the check of its driver. The
 operations of every model are measured through middleware of its schema (query, document and
