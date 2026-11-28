@@ -1,5 +1,5 @@
 import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
-import { ormHost } from '@leyyo/orm';
+import { ORM_SEARCH_HOST, ormHost } from '@leyyo/orm';
 import { prismas } from './prisma.ts';
 
 /**
@@ -12,10 +12,12 @@ import { prismas } from './prisma.ts';
 export class OrmPrismaHost {
   /**
    * Opens or shares the connection of every attached instance; one that fails stops the start.
+   * Runs after `SearchHost` (`ORM_SEARCH_HOST`), so the indexes of `.search(...)` find its
+   * engines attached.
    * @throws {DeveloperError} `leyyo.orm.prisma.missing-driver`,
    * `leyyo.orm.ambiguous-share`, and the errors of the driver's config and connect.
    */
-  @OnBootstrap()
+  @OnBootstrap({ after: [ORM_SEARCH_HOST] })
   async resolve(): Promise<void> {
     await ormHost.open(prismas, () => ({
       tech: 'prisma',
@@ -25,8 +27,8 @@ export class OrmPrismaHost {
     }));
   }
 
-  /** Disconnects every client and closes the connections the instances own. */
-  @OnShutdown()
+  /** Disconnects every client and closes the connections the instances own, before `SearchHost` closes the engines (`ORM_SEARCH_HOST`). */
+  @OnShutdown({ before: [ORM_SEARCH_HOST] })
   async close(): Promise<void> {
     await ormHost.close(prismas);
   }

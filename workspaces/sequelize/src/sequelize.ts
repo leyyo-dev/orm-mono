@@ -243,7 +243,7 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
     config: 'leyyo.sql.oracle.SqlOracleConfig',
     load: async () => (await import('@leyyo/sql-oracle')).SqlOracle,
     pingSql: 'SELECT 1 FROM DUAL',
-    libraryOf: async () => (await import('@leyyo/sql-oracle')).oracledb,
+    libraryOf: async () => (await import('@leyyo/sql-oracle/sdk')).oracledb,
     // The leyyo driver's `database` is Oracle's service name; TLS is the tcps scheme.
     optionsOf: (settings, native) => {
       const o = settings as SqlServerOptions;

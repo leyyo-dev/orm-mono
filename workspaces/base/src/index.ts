@@ -41,7 +41,12 @@ export {
   type OrmPairRequest,
   type OrmRows,
 } from './listing.ts';
-export { ormSearchEngines, type OrmSearchEngines, type OrmSearchRef } from './search.ts';
+export {
+  ORM_SEARCH_HOST,
+  ormSearchEngines,
+  type OrmSearchEngines,
+  type OrmSearchRef,
+} from './search.ts';
 export { ormInfra, type OrmInfraTarget, type OrmInfraTool } from './infra.ts';
 
 export { OrmFieldKindItems, type OrmFieldKind } from './orm-field-kind.ts';

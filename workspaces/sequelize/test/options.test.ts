@@ -20,7 +20,7 @@ const seen = vi.hoisted(() => ({
 
 // node-oracledb as Sequelize gets it from the leyyo driver: it gives a connection that answers no
 // statement.
-vi.mock('@leyyo/sql-oracle', async (importOriginal) => ({
+vi.mock('@leyyo/sql-oracle/sdk', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   oracledb: {
     getConnection: (options: Record<string, unknown>) => {

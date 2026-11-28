@@ -1,5 +1,5 @@
 import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
-import { ormHost } from '@leyyo/orm';
+import { ORM_SEARCH_HOST, ormHost } from '@leyyo/orm';
 import { mongooses } from './mongoose.ts';
 
 /**
@@ -12,10 +12,12 @@ import { mongooses } from './mongoose.ts';
 export class OrmMongooseHost {
   /**
    * Opens or shares the store of every attached instance; one that fails stops the start.
+   * Runs after `SearchHost` (`ORM_SEARCH_HOST`), so the indexes of `.search(...)` find its
+   * engines attached.
    * @throws {DeveloperError} `leyyo.orm.mongoose.missing-driver`,
    * `leyyo.orm.ambiguous-share`, and the errors of the store's config and connect.
    */
-  @OnBootstrap()
+  @OnBootstrap({ after: [ORM_SEARCH_HOST] })
   async resolve(): Promise<void> {
     await ormHost.open(mongooses, () => ({
       tech: 'mongoose',
@@ -25,8 +27,8 @@ export class OrmMongooseHost {
     }));
   }
 
-  /** Closes the stores the instances own. */
-  @OnShutdown()
+  /** Closes the stores the instances own, before `SearchHost` closes the engines (`ORM_SEARCH_HOST`). */
+  @OnShutdown({ before: [ORM_SEARCH_HOST] })
   async close(): Promise<void> {
     await ormHost.close(mongooses);
   }

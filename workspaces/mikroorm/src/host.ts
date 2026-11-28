@@ -1,5 +1,5 @@
 import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
-import { ormHost } from '@leyyo/orm';
+import { ORM_SEARCH_HOST, ormHost } from '@leyyo/orm';
 import { mikroorms } from './mikroorm.ts';
 
 /**
@@ -11,10 +11,12 @@ import { mikroorms } from './mikroorm.ts';
 export class OrmMikroormHost {
   /**
    * Starts every attached instance; one that fails stops the start.
+   * Runs after `SearchHost` (`ORM_SEARCH_HOST`), so the indexes of `.search(...)` find its
+   * engines attached.
    * @throws {DeveloperError} `leyyo.orm.mikroorm.missing-driver`,
    * `leyyo.orm.ambiguous-share`, and the errors of the driver's config and of MikroORM's start.
    */
-  @OnBootstrap()
+  @OnBootstrap({ after: [ORM_SEARCH_HOST] })
   async resolve(): Promise<void> {
     await ormHost.open(mikroorms, () => ({
       tech: 'mikroorm',
@@ -24,8 +26,8 @@ export class OrmMikroormHost {
     }));
   }
 
-  /** Closes every instance. */
-  @OnShutdown()
+  /** Closes every instance, before `SearchHost` closes the engines (`ORM_SEARCH_HOST`). */
+  @OnShutdown({ before: [ORM_SEARCH_HOST] })
   async close(): Promise<void> {
     await ormHost.close(mikroorms);
   }

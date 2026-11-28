@@ -18,7 +18,7 @@ const seen = vi.hoisted(() => ({
 }));
 
 // node-oracledb as TypeORM gets it from the leyyo driver: it records the pool and refuses it.
-vi.mock('@leyyo/sql-oracle', async (importOriginal) => ({
+vi.mock('@leyyo/sql-oracle/sdk', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   oracledb: {
     createPool: (options: Record<string, unknown>, done: (e: unknown) => void) => {

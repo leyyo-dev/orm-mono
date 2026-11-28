@@ -1,5 +1,5 @@
 import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
-import { ormHost } from '@leyyo/orm';
+import { ORM_SEARCH_HOST, ormHost } from '@leyyo/orm';
 import { drizzles } from './drizzle.ts';
 
 /**
@@ -11,10 +11,12 @@ import { drizzles } from './drizzle.ts';
 export class OrmDrizzleHost {
   /**
    * Opens or shares the connection of every attached instance; one that fails stops the start.
+   * Runs after `SearchHost` (`ORM_SEARCH_HOST`), so the indexes of `.search(...)` find its
+   * engines attached.
    * @throws {DeveloperError} `leyyo.orm.drizzle.missing-driver`,
    * `leyyo.orm.ambiguous-share`, and the errors of the driver's config and of its connect.
    */
-  @OnBootstrap()
+  @OnBootstrap({ after: [ORM_SEARCH_HOST] })
   async resolve(): Promise<void> {
     await ormHost.open(drizzles, () => ({
       tech: 'drizzle',
@@ -24,8 +26,8 @@ export class OrmDrizzleHost {
     }));
   }
 
-  /** Closes every instance. */
-  @OnShutdown()
+  /** Closes every instance, before `SearchHost` closes the engines (`ORM_SEARCH_HOST`). */
+  @OnShutdown({ before: [ORM_SEARCH_HOST] })
   async close(): Promise<void> {
     await ormHost.close(drizzles);
   }

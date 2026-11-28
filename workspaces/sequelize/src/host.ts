@@ -1,5 +1,5 @@
 import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
-import { ormHost } from '@leyyo/orm';
+import { ORM_SEARCH_HOST, ormHost } from '@leyyo/orm';
 import { sequelizes } from './sequelize.ts';
 
 /**
@@ -13,10 +13,12 @@ import { sequelizes } from './sequelize.ts';
 export class OrmSequelizeHost {
   /**
    * Opens every attached instance; one that fails stops the start.
+   * Runs after `SearchHost` (`ORM_SEARCH_HOST`), so the indexes of `.search(...)` find its
+   * engines attached.
    * @throws {DeveloperError} `leyyo.orm.sequelize.missing-driver`, and
    * the errors of the driver's config and of Sequelize's connect.
    */
-  @OnBootstrap()
+  @OnBootstrap({ after: [ORM_SEARCH_HOST] })
   async resolve(): Promise<void> {
     await ormHost.open(sequelizes, () => ({
       tech: 'sequelize',
@@ -24,8 +26,8 @@ export class OrmSequelizeHost {
     }));
   }
 
-  /** Closes every connection. */
-  @OnShutdown()
+  /** Closes every connection, before `SearchHost` closes the engines (`ORM_SEARCH_HOST`). */
+  @OnShutdown({ before: [ORM_SEARCH_HOST] })
   async close(): Promise<void> {
     await ormHost.close(sequelizes);
   }

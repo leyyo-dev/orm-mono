@@ -219,7 +219,7 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
     config: 'leyyo.sql.oracle.SqlOracleConfig',
     load: async () => (await import('@leyyo/sql-oracle')).SqlOracle,
     pingSql: 'SELECT 1 FROM DUAL',
-    libraryOf: async () => (await import('@leyyo/sql-oracle')).oracledb,
+    libraryOf: async () => (await import('@leyyo/sql-oracle/sdk')).oracledb,
     optionsOf: (settings) => {
       const o = settings as SqlServerOptions;
       const { database, ...rest } = server(o);
