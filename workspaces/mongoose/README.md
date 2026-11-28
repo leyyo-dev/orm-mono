@@ -158,6 +158,8 @@ non-critical health check, `orm-mongoose-<name>`; a shared one has the check of 
 operations of every model are measured through middleware of its schema (query, document and
 aggregate operations, failed ones too):
 
+`OrmMongooseHost` starts after `SearchHost` of `@leyyo/search` and stops before it, whatever the order of the imports or of the classes, so the engine of `.search(...)` may be left without `.attach()` and is never opened by hand: `SearchHost` attaches it before the indexes are made, and it opens on its first call. Without `@leyyo/search` there is nothing to order.
+
 | Metric                                | Type      | Labels                                       |
 | ------------------------------------- | --------- | -------------------------------------------- |
 | `mongoose_operations_total`           | counter   | `connection`, `model`, `operation`, `result` |

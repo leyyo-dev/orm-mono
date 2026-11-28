@@ -162,6 +162,8 @@ the `sql-<name>` check of its driver. The operations of every client are measure
 hook of Prisma (`$extends`); `connection` is the instance's name, `model` the model or `raw` for
 `$queryRaw`, `$executeRaw` and the like:
 
+`OrmPrismaHost` starts after `SearchHost` of `@leyyo/search` and stops before it, whatever the order of the imports or of the classes, so the engine of `.search(...)` may be left without `.attach()` and is never opened by hand: `SearchHost` attaches it before the indexes are made, and it opens on its first call. Without `@leyyo/search` there is nothing to order.
+
 | Metric                              | Type      | Labels                                       |
 | ----------------------------------- | --------- | -------------------------------------------- |
 | `prisma_operations_total`           | counter   | `connection`, `model`, `operation`, `result` |

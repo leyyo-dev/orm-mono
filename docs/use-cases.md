@@ -163,13 +163,15 @@ await db.pairs(Note, { query: 'apple', offset: 0, limit: 20 }); // { items: Pair
 - The front end's pair pool works the same for ORM models and entities.
 - TypeORM and Sequelize index after the commit; a failure of the engine is logged, never thrown
   to the writer, and `reindex` brings a missed write back.
+- The adapters' hosts start after `SearchHost` and stop before it, so the engine needs neither
+  `.attach()` nor a `connect()` by hand, whatever the order of the imports or of the classes.
 
 **Why it is shaped this way.** There is no outbox here, so delivery is best effort: Drizzle has no
 hooks (the application hands written rows to `written`), bulk writes are not seen, and MikroORM
 and Mongoose index inside the transaction. Portions are not offered; they belong to
 leyyo/entity-mono.
 
-**orm-u11**
+**orm-u11** orm-t200, orm-t201
 
 ## Health, optional connections and metrics
 

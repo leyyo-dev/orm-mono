@@ -54,7 +54,14 @@ an adapter (`@leyyo/orm-prisma`, ...), which builds on it.
   one per model with its rows and keeps the index current from its write hooks. `pairsOf` leaves
   out the ids the key cannot hold (`OrmIdType`: `number`, `bigint`, `uuid`, `object-id`; by the
   `@Field` of the id, or what the adapter knows), so they never reach the database.
-  `ormSearchEngines.resolve(ref)` finds an engine by name or takes it as it is.
+  `ormSearchEngines.resolve(ref)` finds an engine by name or takes it as it is, at bootstrap.
+- `ORM_SEARCH_HOST` (internal, for the adapters): `SearchHost` of `@leyyo/search`, read without
+  importing the optional peer. The adapters' hosts start with `@OnBootstrap({ after: [ORM_SEARCH_HOST] })`
+  and stop with `@OnShutdown({ before: [ORM_SEARCH_HOST] })`, so their indexes are made once the
+  engines are attached (an engine opens on its first call) and the adapters close before their
+  engines, whatever the order of the imports or of the classes. An engine left without `.attach()`
+  needs no `connect()` by hand. Without `@leyyo/search` it names a token no class has, which orders
+  nothing.
 - `OrmListing.keepIndexed(work)`: an index write that follows a database write; a failure of the
   engine is logged, never thrown to the writer (whose row is written already and who would write
   it twice on a retry). There is no outbox: `reindex` brings a missed write back. The adapters

@@ -131,6 +131,8 @@ connection closes with its own lifecycle. Through the contracts of `@leyyo/core`
 its connection gets a non-critical health check, `orm-mikroorm-<name>`. Every query of the shared
 types is measured on its Kysely connection, by its first keyword (never the query):
 
+`OrmMikroormHost` starts after `SearchHost` of `@leyyo/search` and stops before it, whatever the order of the imports or of the classes, so the engine of `.search(...)` may be left without `.attach()` and is never opened by hand: `SearchHost` attaches it before the indexes are made, and it opens on its first call. Without `@leyyo/search` there is nothing to order.
+
 | Metric                            | Type      | Labels                              |
 | --------------------------------- | --------- | ----------------------------------- |
 | `mikroorm_queries_total`          | counter   | `connection`, `statement`, `result` |

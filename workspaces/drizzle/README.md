@@ -136,6 +136,8 @@ ones at shutdown. Through the contracts of `@leyyo/core` (served once the applic
 non-critical health check, `orm-drizzle-<name>`. Metrics are not measured (Drizzle has no query
 hook; its `logger` sees the statements without their duration).
 
+`OrmDrizzleHost` starts after `SearchHost` of `@leyyo/search` and stops before it, whatever the order of the imports or of the classes, so the engine of `.search(...)` may be left without `.attach()` and is never opened by hand: `SearchHost` attaches it before the indexes are made, and it opens on its first call. Without `@leyyo/search` there is nothing to order.
+
 ## Errors
 
 Drizzle wraps every error of the driver in its own `DrizzleQueryError` and has no hook, so the
