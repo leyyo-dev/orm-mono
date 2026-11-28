@@ -1,9 +1,10 @@
 {
   "name": "@leyyo/orm",
-  "version": "2.0.21",
+  "version": "2.0.22",
   "description": "The base of the ORM adapters of Leyyo: named pools, setups, connection sharing and the reader of @Field",
   "keywords": [
     "leyyo",
+    "stable",
     "typescript",
     "x-be-component",
     "x-mr-child"
