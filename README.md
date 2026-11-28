@@ -54,5 +54,5 @@ Each workspace versions on its own. The later adapters and steps are in `docs/to
 | `leyyo publish`            | pushes, tests, builds and publishes every workspace the registry lacks |
 
 The tests of a server run when its keys are set and are skipped otherwise: PostgreSQL with the
-`SQL_POSTGRES_*` keys of the `my-postgres` container of the Docker catalog, MongoDB with the
-`DOCUMENT_MONGODB_*` keys of `my-mongo`.
+`SQL_POSTGRES_*` keys of the `ly-postgres` container of the leyyo catalog, MongoDB with the
+`DOCUMENT_MONGODB_*` keys of `ly-mongo`.
