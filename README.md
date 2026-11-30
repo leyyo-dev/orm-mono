@@ -26,7 +26,7 @@
 # @leyyo/orm-mono
 
 Thin adapters for outside ORMs of the Leyyo platform for Node.js, so a project keeps its ORM when
-it moves to Leyyo: Prisma, Mongoose, TypeORM (through `EntitySchema`), MikroORM, Drizzle and Sequelize. Pairs and search (an engine of `@leyyo/search`) are offered on every adapter (Prisma's through its setup). They
+it moves to Leyyo: Prisma, Mongoose, TypeORM (through `EntitySchema`), MikroORM, Drizzle and Sequelize. Lookups and search (an engine of `@leyyo/search`) are offered on every adapter (Prisma's through its setup). They
 stay thin; Leyyo's own data layer is leyyo/sql-mono, leyyo/document-mono and leyyo/entity-mono.
 The design and its decisions are in leyyo/common-mono's `docs/orm-adapters.md`.
 

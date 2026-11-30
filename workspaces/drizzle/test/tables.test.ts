@@ -56,7 +56,7 @@ async function roundTrip(type: OrmDrizzleType, options: object): Promise<void> {
   const item = OrmDrizzle.create()
     .configure(type, options as never)
     .schema({ tasks })
-    .listings({ tasks: { pair: { name: 'title' }, idType: 'number' } })
+    .listings({ tasks: { lookup: { name: 'title' }, idType: 'number' } })
     .attach();
   const host = new OrmDrizzleHost();
   await host.resolve();
@@ -91,7 +91,7 @@ async function roundTrip(type: OrmDrizzleType, options: object): Promise<void> {
     });
     assert.equal((task?.['dueAt'] as Date).getTime(), dueAt.getTime());
     testMatch.same(
-      (await item.pairs('tasks')).items.map((p) => p.name),
+      (await item.lookups('tasks')).items.map((p) => p.name),
       ['Built from @Field'],
     );
     await exec('DROP TABLE orm_drizzle_task');

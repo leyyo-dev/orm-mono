@@ -2,18 +2,18 @@ import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { Field } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { InPair, OrmListing, ormSearchEngines, Search, SearchIndex } from '@leyyo/orm';
+import { InLookup, OrmListing, ormSearchEngines, Search, SearchIndex } from '@leyyo/orm';
 import { SearchMemory, searches } from '@leyyo/search';
 
 @SearchIndex('notes')
 class Note {
   @Field('leyyo.core.PlainText') id!: string;
-  @Field('leyyo.core.PlainText') @InPair() @Search('high') title!: string;
-  @Field("'draft' | 'sent'") @InPair('color') @Search('middle') status!: 'draft' | 'sent';
+  @Field('leyyo.core.PlainText') @InLookup() @Search('high') title!: string;
+  @Field("'draft' | 'sent'") @InLookup('color') @Search('middle') status!: 'draft' | 'sent';
   @Field('leyyo.core.Integer') @Search('middle') score!: number;
   @Field('List<leyyo.core.PlainText>') @Search('middle', { type: 'keyword' }) tags!: string[];
   @Field('date') @Search('middle') at!: Date;
-  @Field('leyyo.core.PlainText | null') @InPair('icon') icon!: string | null;
+  @Field('leyyo.core.PlainText | null') @InLookup('icon') icon!: string | null;
 }
 
 class Bad {
@@ -74,21 +74,21 @@ const memoryEngine = async (): Promise<SearchMemory> => {
   return engine;
 };
 
-describe('pairs', () => {
+describe('lookups', () => {
   const listing = new OrmListing(Note, rows);
 
-  test('[orm-t20] builds the pair of a row from its @InPair fields', () => {
-    testMatch.same(listing.pair(NOTES[1]), {
+  test('[orm-t20] builds the lookup of a row from its @InLookup fields', () => {
+    testMatch.same(listing.lookup(NOTES[1]), {
       id: 'n2',
       name: 'Banana bread',
       color: 'sent',
       icon: 'cake',
     });
-    testMatch.same(new OrmListing(Plain, rows).pair(NOTES[0]), { id: 'n1', name: 'n1' });
+    testMatch.same(new OrmListing(Plain, rows).lookup(NOTES[0]), { id: 'n1', name: 'n1' });
   });
 
-  test('[orm-t21] pages the pairs without a query and corrects the page', async () => {
-    const page = await listing.pairs({ offset: 1, limit: 500 });
+  test('[orm-t21] pages the lookups without a query and corrects the page', async () => {
+    const page = await listing.lookups({ offset: 1, limit: 500 });
     testMatch.same(page.pagination, { limit: 100, offset: 1, total: 3 });
     testMatch.same(
       page.items.map((p) => p.id),
@@ -96,22 +96,22 @@ describe('pairs', () => {
     );
   });
 
-  test('[orm-t22] gives the pairs of ids in their order', async () => {
+  test('[orm-t22] gives the lookups of ids in their order', async () => {
     testMatch.same(
-      (await listing.pairsOf(['n3', 'x', 'n1'])).map((p) => p.id),
+      (await listing.lookupsOf(['n3', 'x', 'n1'])).map((p) => p.id),
       ['n3', 'n1'],
     );
   });
 
   test('[orm-t23] a query needs a search index', async () => {
     await assert.rejects(
-      listing.pairs({ query: 'pie' }),
+      listing.lookups({ query: 'pie' }),
       testMatch.error({
         code: 'leyyo.orm.no-search',
       }),
     );
   });
-  test('[orm-t24] pairs from the database reach every row; only a search stops at its window', async () => {
+  test('[orm-t24] lookups from the database reach every row; only a search stops at its window', async () => {
     const asked: number[] = [];
     const many = new OrmListing(Note, {
       byIds: rows.byIds,
@@ -120,12 +120,12 @@ describe('pairs', () => {
         return Promise.resolve({ rows: NOTES.slice(0, Math.min(limit, 1)), total: 5000 });
       },
     });
-    const page = await many.pairs({ offset: 4000, limit: 10 });
+    const page = await many.lookups({ offset: 4000, limit: 10 });
     testMatch.same(page.pagination, { limit: 10, offset: 4000, total: 5000 });
     testMatch.same(asked, [4000]);
     const engine = await memoryEngine();
     await many.attachSearch(engine);
-    const found = await many.pairs({ query: 'pie', offset: 4000, limit: 10 });
+    const found = await many.lookups({ query: 'pie', offset: 4000, limit: 10 });
     assert.equal(found.pagination.offset, 990);
   });
 });
@@ -169,7 +169,7 @@ describe('search', () => {
     const listing = new OrmListing(Note, rows);
     await listing.attachSearch(await ormSearchEngines.resolve('main'));
     await listing.indexRows(NOTES);
-    const found = await listing.pairs({ query: 'bread' });
+    const found = await listing.lookups({ query: 'bread' });
     testMatch.same(
       found.items.map((p) => p.name),
       ['Banana bread'],
@@ -203,7 +203,7 @@ describe('search', () => {
     );
   });
 
-  test('[orm-t29] the pair search looks at high and middle texts, a search at every text', async () => {
+  test('[orm-t29] the lookup search looks at high and middle texts, a search at every text', async () => {
     await memoryEngine();
     const listing = new OrmListing(Note, rows);
     await listing.attachSearch(await ormSearchEngines.resolve('main'));
@@ -212,14 +212,14 @@ describe('search', () => {
       (await listing.search({ query: 'cake' })).items.map((n) => n.id),
       ['n2'],
     );
-    testMatch.same((await listing.pairs({ query: 'cake' })).items, []);
+    testMatch.same((await listing.lookups({ query: 'cake' })).items, []);
   });
 
   test('[orm-t30] takes a model described without a class', () => {
     const listing = new OrmListing(
       {
         name: 'OrderLine',
-        pair: { name: 'title' },
+        lookup: { name: 'title' },
         search: { title: 'high', tags: { level: 'middle', type: 'keyword', isArray: true } },
         low: ['note'],
       },
@@ -233,7 +233,7 @@ describe('search', () => {
         low: { type: 'text', isArray: true },
       },
     });
-    testMatch.same(listing.pair(NOTES[0]), { id: 'n1', name: 'Apple pie' });
+    testMatch.same(listing.lookup(NOTES[0]), { id: 'n1', name: 'Apple pie' });
     assert.throws(
       () =>
         new OrmListing(
@@ -247,7 +247,7 @@ describe('search', () => {
 
 class Counted {
   @Field('leyyo.core.Integer') id!: number;
-  @Field('leyyo.core.PlainText') @InPair() title!: string;
+  @Field('leyyo.core.PlainText') @InLookup() title!: string;
 }
 
 /** Rows that record the ids they were asked for and know none. */
@@ -265,16 +265,16 @@ const asked = (): { ids: string[][]; rows: typeof rows } => {
   };
 };
 
-describe('ids of pairs', () => {
+describe('ids of lookups', () => {
   test('[orm-t31] ids a number key cannot hold never reach the rows', async () => {
     const { ids, rows: counted } = asked();
     const listing = new OrmListing<object>(Counted, counted);
     testMatch.same(
-      await listing.pairsOf(['7', 'abc', '1.5', '', '1e3', '007', '-3', '9007199254740993']),
+      await listing.lookupsOf(['7', 'abc', '1.5', '', '1e3', '007', '-3', '9007199254740993']),
       [],
     );
     testMatch.same(ids, [['7', '-3']]);
-    testMatch.same(await listing.pairsOf(['x', 'NaN']), []);
+    testMatch.same(await listing.lookupsOf(['x', 'NaN']), []);
     assert.equal(ids.length, 1);
   });
 
@@ -285,7 +285,7 @@ describe('ids of pairs', () => {
       expected: string[],
     ): Promise<void> => {
       const { ids, rows: some } = asked();
-      await new OrmListing<object>({ name: 'Thing' }, some, 'id', idType).pairsOf(given);
+      await new OrmListing<object>({ name: 'Thing' }, some, 'id', idType).lookupsOf(given);
       testMatch.same(ids.flat(), expected, idType);
     };
     await check('string', ['a', 'b'], ['a', 'b']);

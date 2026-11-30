@@ -15,7 +15,7 @@ import {
   PrimaryKey,
   Property,
 } from '@leyyo/orm-mikroorm';
-import { InPair, Search } from '@leyyo/orm';
+import { InLookup, Search } from '@leyyo/orm';
 import { MaxLength } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
 import { sqls } from '@leyyo/sql';
@@ -27,7 +27,7 @@ class OrmMikroormAuthor {
   @Field('leyyo.core.PlainText')
   @MaxLength(50)
   @Index({ isUnique: true })
-  @InPair()
+  @InLookup()
   @Search('high')
   name!: string;
   @Field('unknown | undefined') @OneToMany(() => OrmMikroormBook, 'author') books?: unknown;
@@ -37,7 +37,7 @@ class OrmMikroormAuthor {
 @Index({ fields: ['status', 'pages'] })
 class OrmMikroormBook {
   @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') @MaxLength(80) @InPair() @Search('high') title!: string;
+  @Field('leyyo.core.PlainText') @MaxLength(80) @InLookup() @Search('high') title!: string;
   @Field('leyyo.core.Integer') pages!: number;
   @Field("'draft' | 'out'") @Search('middle') status!: 'draft' | 'out';
   @Field('List<leyyo.core.PlainText>') tags!: string[];
@@ -207,7 +207,7 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
         tags: ['sf'],
         author: { name: 'Ursula' },
       });
-      testMatch.same((await item.pairs(OrmMikroormBook, { query: 'dispossessed' })).items, [
+      testMatch.same((await item.lookups(OrmMikroormBook, { query: 'dispossessed' })).items, [
         { id: String(book.id), name: 'The Dispossessed' },
       ]);
       const em2 = item.fork();
@@ -215,11 +215,11 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
       again.title = 'The Left Hand';
       await em2.flush();
       testMatch.same(
-        (await item.pairs(OrmMikroormBook, { query: 'left' })).items.map((p) => p.id),
+        (await item.lookups(OrmMikroormBook, { query: 'left' })).items.map((p) => p.id),
         [String(book.id)],
       );
       await em2.remove(again).flush();
-      testMatch.same((await item.pairs(OrmMikroormBook, { query: 'left' })).items, []);
+      testMatch.same((await item.lookups(OrmMikroormBook, { query: 'left' })).items, []);
       assert.equal(await item.reindex(OrmMikroormAuthor), 1);
       await connection.execute(drop);
       await host.close();

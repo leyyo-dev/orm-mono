@@ -1,14 +1,14 @@
 import { builtin, registry, type AnyClass, type DecoratorDef } from '@leyyo/core';
-import type { PairKey, SearchLevel } from '@leyyo/entity-types';
+import type { LookupKey, SearchLevel } from '@leyyo/entity-types';
 import type { SearchFieldType } from '@leyyo/search';
 
 const CATEGORY = 'orm';
 
 registry.defineCategory(CATEGORY);
 
-const inPairDef = builtin('leyyo.orm.InPair', () =>
-  registry.define<{ readonly key: PairKey }>({
-    fqn: 'leyyo.orm.InPair',
+const inLookupDef = builtin('leyyo.orm.InLookup', () =>
+  registry.define<{ readonly key: LookupKey }>({
+    fqn: 'leyyo.orm.InLookup',
     targets: ['field'],
     category: CATEGORY,
   }),
@@ -42,14 +42,16 @@ const searchIndexDef = builtin('leyyo.orm.SearchIndex', () =>
 );
 
 /**
- * The field fills a key of the model's pair (`{ id, name, icon, color, bgColor, url }`):
- * `@InPair('name')`. Without a `name` field the pair's name is the id.
+ * The field fills a key of the model's lookup (`{ id, name, icon, color, bgColor, url }`):
+ * `@InLookup('name')`. Without a `name` field the lookup's name is the id.
  */
-export const InPair = inPairDef.factory((key: PairKey = 'name') => inPairDef.decorate({ key }));
+export const InLookup = inLookupDef.factory((key: LookupKey = 'name') =>
+  inLookupDef.decorate({ key }),
+);
 
 /**
  * The field goes into the model's search index at a level, as in leyyo/entity-mono:
- * `@Search('high')` (names, codes), `@Search('middle')`. The pair search looks at the `high` and
+ * `@Search('high')` (names, codes), `@Search('middle')`. The lookup search looks at the `high` and
  * `middle` texts only; `search` sees every text of the model, and filters and sorts these fields.
  * The type in the index comes from the field (`text` for texts, `keyword` for a union of
  * literals, `number`, `boolean`, `date`), or `@Search('middle', { type: 'keyword' })` names it.
@@ -74,10 +76,10 @@ function optionsOf<O>(cls: AnyClass, def: DecoratorDef<O>, member?: string): rea
     .map((e) => e.options as O);
 }
 
-/** What the pair and search decorators say about a model class. */
+/** What the lookup and search decorators say about a model class. */
 export interface OrmMeta {
-  /** The pair keys of the fields: `{ name: 'title', icon: 'kind' }`. */
-  pairFields(cls: AnyClass, fields: readonly string[]): Partial<Record<PairKey, string>>;
+  /** The lookup keys of the fields: `{ name: 'title', icon: 'kind' }`. */
+  lookupFields(cls: AnyClass, fields: readonly string[]): Partial<Record<LookupKey, string>>;
   /** The fields with `@Search`, with their level and the type each names, if any. */
   searchFields(cls: AnyClass, fields: readonly string[]): ReadonlyMap<string, OrmSearchField>;
   /** The name `@SearchIndex` gives, if any. */
@@ -85,10 +87,10 @@ export interface OrmMeta {
 }
 
 class OrmMetaImpl implements OrmMeta {
-  pairFields(cls: AnyClass, fields: readonly string[]): Partial<Record<PairKey, string>> {
-    const keys: Partial<Record<PairKey, string>> = {};
+  lookupFields(cls: AnyClass, fields: readonly string[]): Partial<Record<LookupKey, string>> {
+    const keys: Partial<Record<LookupKey, string>> = {};
     for (const field of fields) {
-      const [options] = optionsOf(cls, inPairDef, field);
+      const [options] = optionsOf(cls, inLookupDef, field);
       if (options !== undefined) {
         keys[options.key] = field;
       }
@@ -112,5 +114,5 @@ class OrmMetaImpl implements OrmMeta {
   }
 }
 
-/** Reads what the pair and search decorators say: `ormMeta.pairFields(Note, fields)`. */
+/** Reads what the lookup and search decorators say: `ormMeta.lookupFields(Note, fields)`. */
 export const ormMeta: OrmMeta = new OrmMetaImpl();

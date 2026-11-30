@@ -85,7 +85,7 @@ OrmMikroorm.create().configure('postgres').entities(Book, Author).search().attac
 | `.entities(...)`             | yes      | classes with `@MikroormEntity`, or `EntitySchema`s written by hand        |
 | `.schema(hook)`              | no       | `(metadata, cls) => metadata`: changes an entity schema before it is made |
 | `.native(options)`           | no       | MikroORM's own options: `debug`, `subscribers`, `filters`, ...            |
-| `.search(engine?)`           | no       | the engine of `@leyyo/search` for pairs and search                        |
+| `.search(engine?)`           | no       | the engine of `@leyyo/search` for lookups and search                      |
 
 ## From `@Field` to the properties
 
@@ -120,10 +120,10 @@ export class BookService {
 }
 ```
 
-## Pairs and search
+## Lookups and search
 
-`@InPair` and `@Search('high' | 'middle')` of `@leyyo/orm` work as in the other adapters: `pairs`,
-`pairsOf`, `search` and `reindex` on the instance; created, updated and deleted entities are
+`@InLookup` and `@Search('high' | 'middle')` of `@leyyo/orm` work as in the other adapters: `lookups`,
+`lookupsOf`, `search` and `reindex` on the instance; created, updated and deleted entities are
 written into the index by a subscriber. `nativeUpdate` and `nativeDelete` carry no entity and are
 not seen; `reindex` covers them.
 

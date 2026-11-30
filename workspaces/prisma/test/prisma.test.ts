@@ -204,14 +204,14 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
     ]);
   });
 
-  test('[orm-t135] keeps the search index of a model current and answers pairs from it', async () => {
+  test('[orm-t135] keeps the search index of a model current and answers lookups from it', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmPrisma.create()
       .configure('postgres', options)
       .client(PrismaClient)
       .listings({
-        ormPrismaNote: { pair: { name: 'title' }, search: { title: 'high' }, idType: 'number' },
+        ormPrismaNote: { lookup: { name: 'title' }, search: { title: 'high' }, idType: 'number' },
       })
       .search()
       .attach();
@@ -225,19 +225,19 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
       await notes.deleteMany({});
       const first = await notes.create({ data: { title: 'Buy apples' }, select: { id: true } });
       const second = await notes.create({ data: { title: 'Fix the car' } });
-      const found = await item.pairs('ormPrismaNote', { query: 'apples' });
+      const found = await item.lookups('ormPrismaNote', { query: 'apples' });
       testMatch.same(found.items, [{ id: String(first.id), name: 'Buy apples' }]);
       await notes.update({ where: { id: second.id }, data: { title: 'Fix the bike' } });
       testMatch.same(
-        (await item.pairs('ormPrismaNote', { query: 'bike' })).items.map((p) => p.id),
+        (await item.lookups('ormPrismaNote', { query: 'bike' })).items.map((p) => p.id),
         [String(second.id)],
       );
       await notes.delete({ where: { id: second.id } });
-      testMatch.same((await item.pairs('ormPrismaNote', { query: 'bike' })).items, []);
+      testMatch.same((await item.lookups('ormPrismaNote', { query: 'bike' })).items, []);
       const made = await notes.createManyAndReturn({ data: [{ title: 'Paint the fence' }] });
       testMatch.same((await item.search('ormPrismaNote', { query: 'fence' })).items, made);
-      assert.equal((await item.pairs('ormPrismaNote')).pagination.total, 2);
-      testMatch.same(await item.pairsOf('ormPrismaNote', [String(first.id)]), [
+      assert.equal((await item.lookups('ormPrismaNote')).pagination.total, 2);
+      testMatch.same(await item.lookupsOf('ormPrismaNote', [String(first.id)]), [
         { id: String(first.id), name: 'Buy apples' },
       ]);
       assert.equal(await item.reindex('ormPrismaNote'), 2);
@@ -257,7 +257,7 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
       .configure('postgres', options)
       .client(PrismaClient)
       .listings({
-        ormPrismaNote: { pair: { name: 'title' }, search: { title: 'high' }, idType: 'number' },
+        ormPrismaNote: { lookup: { name: 'title' }, search: { title: 'high' }, idType: 'number' },
       })
       .search()
       .attach();
@@ -276,7 +276,7 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
         }),
         { message: /roll back/ },
       );
-      assert.equal((await item.pairs('ormPrismaNote', { query: 'rolled' })).pagination.total, 0);
+      assert.equal((await item.lookups('ormPrismaNote', { query: 'rolled' })).pagination.total, 0);
       // A row created in the transaction is read back and indexed once the transaction commits.
       const created = await item.native.$transaction(async (tx) => {
         const note = await tx.ormPrismaNote.create({ data: { title: 'Committed' } });
@@ -286,7 +286,7 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
         });
         return note;
       });
-      testMatch.same((await item.pairs('ormPrismaNote', { query: 'twice' })).items, [
+      testMatch.same((await item.lookups('ormPrismaNote', { query: 'twice' })).items, [
         { id: String(created.id), name: 'Committed twice' },
       ]);
       vi.spyOn(engine, 'upsert').mockRejectedValue(new Error('engine down'));

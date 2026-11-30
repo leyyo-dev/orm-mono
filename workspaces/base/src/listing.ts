@@ -1,5 +1,10 @@
 import { DeveloperError, logger, type AnyClass } from '@leyyo/core';
-import { PairKeyItems, type Pair, type PairKey, type SearchLevel } from '@leyyo/entity-types';
+import {
+  LookupKeyItems,
+  type DisplayLookup,
+  type LookupKey,
+  type SearchLevel,
+} from '@leyyo/entity-types';
 import type {
   SearchBase,
   SearchDocument,
@@ -27,13 +32,13 @@ export type OrmListingSearchField =
 
 /**
  * A model described without a DTO class, for adapters whose models are not classes (Prisma): its
- * pair, its search fields and its index.
+ * lookup, its search fields and its index.
  */
 export interface OrmListingModel {
   /** The name of the model, for errors and the default index name. */
   readonly name: string;
-  /** The field of each pair key: `{ name: 'title', icon: 'kind' }`. */
-  readonly pair?: Readonly<Partial<Record<PairKey, string>>>;
+  /** The field of each lookup key: `{ name: 'title', icon: 'kind' }`. */
+  readonly lookup?: Readonly<Partial<Record<LookupKey, string>>>;
   /** The search fields by name: `{ title: 'high', status: { level: 'middle', type: 'keyword' } }`. */
   readonly search?: Readonly<Record<string, OrmListingSearchField>>;
   /** The texts a list search also sees, at no level (`low`). */
@@ -59,8 +64,8 @@ export interface OrmRows<R> {
   page(offset: number, limit: number): Promise<{ readonly rows: R[]; readonly total: number }>;
 }
 
-/** What a page of pairs asks: the search text and the page (`g:pag.5.1`). */
-export interface OrmPairRequest {
+/** What a page of lookups asks: the search text and the page (`g:pag.5.1`). */
+export interface OrmLookupRequest {
   /** The search text; needs the model's search index. */
   readonly query?: string | undefined;
   readonly offset?: number | undefined;
@@ -77,7 +82,7 @@ export interface OrmPage<T> {
 const LIMIT = { min: 1, max: 100, fallback: 20 } as const;
 /** The types of search fields that may hold arrays. */
 const ARRAY_TYPES: readonly SearchFieldType[] = ['text', 'keyword', 'number'];
-/** The suffix of the index the pair search uses. */
+/** The suffix of the index the lookup search uses. */
 const SUGGEST = '_suggest';
 /** The field of the texts without `@Search`. */
 const LOW = 'low';
@@ -92,25 +97,25 @@ const snakeOf = (name: string): string =>
     .toLowerCase();
 
 /**
- * The listing of one model of an adapter: its pairs (`@InPair`) and its search index
+ * The listing of one model of an adapter: its lookups (`@InLookup`) and its search index
  * (`@Search`, `@SearchIndex`) in a `@leyyo/search` engine. The adapter creates one per model
  * class with the rows it reads, keeps the index current from its write hooks (`index`, `remove`)
- * and answers `pairs` and `search` with it.
+ * and answers `lookups` and `search` with it.
  */
 export class OrmListing<R extends object> {
   /** The name of the model: the class name, or the description's. */
   readonly name: string;
   /**
-   * The name of the search index; `undefined` when no field has `@Search`. The pair search uses a
+   * The name of the search index; `undefined` when no field has `@Search`. The lookup search uses a
    * second index, `{index}_suggest`, with the `high` and `middle` texts only.
    */
   readonly index: string | undefined;
   private readonly _rows: OrmRows<R>;
   private readonly _idField: string;
   private readonly _isId: (id: string) => boolean;
-  private readonly _pairFields: Partial<Record<PairKey, string>>;
+  private readonly _lookupFields: Partial<Record<LookupKey, string>>;
   private readonly _searchFields: ReadonlyMap<string, SearchFieldSpec>;
-  /** The `@Search` fields of type `text`: the pair search looks at them. */
+  /** The `@Search` fields of type `text`: the lookup search looks at them. */
   private readonly _suggestFields: readonly string[];
   /** The texts of the model without `@Search`: a list search sees them as `low`. */
   private readonly _lowFields: readonly string[];
@@ -131,7 +136,7 @@ export class OrmListing<R extends object> {
 
   /**
    * An id as the database's key takes it: a number for `number`, a bigint for `bigint`, the text
-   * otherwise. The id is one `pairsOf` let through (its form matches the type).
+   * otherwise. The id is one `lookupsOf` let through (its form matches the type).
    */
   static idValueOf(id: string, idType: OrmIdType | undefined): unknown {
     return idType === 'number' ? Number(id) : idType === 'bigint' ? BigInt(id) : id;
@@ -161,7 +166,7 @@ export class OrmListing<R extends object> {
       this.name = model.name;
       const fields = ormModel.fields(model);
       const names = fields.map((f) => f.name);
-      this._pairFields = ormMeta.pairFields(model, names);
+      this._lookupFields = ormMeta.lookupFields(model, names);
       const searched = ormMeta.searchFields(model, names);
       const low: string[] = [];
       for (const field of fields) {
@@ -180,7 +185,7 @@ export class OrmListing<R extends object> {
         specs.size === 0 ? undefined : (ormMeta.searchIndex(model) ?? snakeOf(model.name));
     } else {
       this.name = model.name;
-      this._pairFields = { ...model.pair };
+      this._lookupFields = { ...model.lookup };
       for (const [name, field] of Object.entries(model.search ?? {})) {
         const spec: { readonly type?: SearchFieldType; readonly isArray?: boolean } =
           typeof field === 'string' ? {} : field;
@@ -212,48 +217,48 @@ export class OrmListing<R extends object> {
     return this._engine;
   }
 
-  /** The pair of a row: `{ id, name, icon, color, bgColor, url }`; the name falls back to the id. */
-  pair(row: R): Pair {
+  /** The lookup of a row: `{ id, name, icon, color, bgColor, url }`; the name falls back to the id. */
+  lookup(row: R): DisplayLookup {
     const values = row as Record<string, unknown>;
     const id = String(values[this._idField]);
-    const pair: Pair = { id, name: id };
-    for (const key of PairKeyItems) {
-      const field = this._pairFields[key];
+    const lookup: DisplayLookup = { id, name: id };
+    for (const key of LookupKeyItems) {
+      const field = this._lookupFields[key];
       const value = field === undefined ? undefined : values[field];
       if (
         (typeof value === 'string' && value !== '') ||
         typeof value === 'number' ||
         typeof value === 'boolean'
       ) {
-        pair[key] = String(value);
+        lookup[key] = String(value);
       }
     }
-    return pair;
+    return lookup;
   }
 
   /**
-   * The pairs of the ids, in their order; missing ones are left out, and so are ids the key cannot
+   * The lookups of the ids, in their order; missing ones are left out, and so are ids the key cannot
    * hold (`abc` of a number key, a text that is no UUID or ObjectId): they never reach the
    * database.
    */
-  async pairsOf(ids: readonly string[]): Promise<Pair[]> {
-    return (await this._inOrder(ids.filter((id) => this._isId(id)))).map((r) => this.pair(r));
+  async lookupsOf(ids: readonly string[]): Promise<DisplayLookup[]> {
+    return (await this._inOrder(ids.filter((id) => this._isId(id)))).map((r) => this.lookup(r));
   }
 
   /**
-   * A page of pairs: the matches of `query` in the search index, or every row in the order of
+   * A page of lookups: the matches of `query` in the search index, or every row in the order of
    * its id without one. `limit` and `offset` are corrected into their limits.
    * @throws {DeveloperError} `leyyo.orm.no-search` for a query on a model without a search index
    * or before `attachSearch`; the errors of the engine.
    */
-  async pairs(request: OrmPairRequest = {}): Promise<OrmPage<Pair>> {
+  async lookups(request: OrmLookupRequest = {}): Promise<OrmPage<DisplayLookup>> {
     const query = request.query?.trim() ?? '';
     // The window of the engine limits a search only; the database pages every row.
     const { limit, offset } = this._pageOf(request, query !== '');
     if (query === '') {
       const page = await this._rows.page(offset, limit);
       return {
-        items: page.rows.map((r) => this.pair(r)),
+        items: page.rows.map((r) => this.lookup(r)),
         pagination: { limit, offset, total: page.total },
       };
     }
@@ -261,7 +266,7 @@ export class OrmListing<R extends object> {
     const result = await engine.search(`${index}${SUGGEST}`, { query, limit, offset });
     const items = await this._inOrder(result.items.map((d) => d.id));
     return {
-      items: items.map((r) => this.pair(r)),
+      items: items.map((r) => this.lookup(r)),
       pagination: { limit, offset, total: result.total },
     };
   }
@@ -419,7 +424,7 @@ export class OrmListing<R extends object> {
         `${this.name} has no search index; mark its fields with @Search and give the adapter .search(...)`,
         {
           model: this.name,
-          hint: 'Pair queries, search and reindex run on an engine of @leyyo/search, and need search fields and an engine for the model.',
+          hint: 'DisplayLookup queries, search and reindex run on an engine of @leyyo/search, and need search fields and an engine for the model.',
           fix: "Mark fields with @Search('high' | 'middle') (or give search: { ... } in .listings(...)), and add .search() or .search('engine-name') to the setup.",
         },
       );

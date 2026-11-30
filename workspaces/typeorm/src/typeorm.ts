@@ -1,13 +1,13 @@
 import { createRequire } from 'node:module';
 import { DeveloperError, logger, type AnyClass } from '@leyyo/core';
-import type { Pair } from '@leyyo/entity-types';
+import type { DisplayLookup } from '@leyyo/entity-types';
 import {
   createOrmOpening,
   createOrmPool,
   OrmListing,
   OrmMetricsImpl,
   type OrmPage,
-  type OrmPairRequest,
+  type OrmLookupRequest,
   type OrmPool,
   ormSearchEngines,
   type OrmSearchRef,
@@ -501,7 +501,7 @@ export class OrmTypeormSetup extends OrmSetup<OrmTypeorm> {
   /**
    * The engine of `@leyyo/search` the entities with `@Search` fields are indexed in: its name in
    * `searches` or the engine. Inserted, saved and removed entities are written into it by a
-   * subscriber; `pairs` and `search` read it.
+   * subscriber; `lookups` and `search` read it.
    * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
    */
   search(engine: OrmSearchRef = 'main'): this {
@@ -658,7 +658,7 @@ export class OrmTypeorm {
   }
 
   /**
-   * The listing of an entity class given to `.entities(...)`: its pairs and its search index.
+   * The listing of an entity class given to `.entities(...)`: its lookups and its search index.
    * @throws {DeveloperError} `leyyo.orm.typeorm.unknown-entity`, and the errors of `OrmListing`.
    */
   listing(cls: AnyClass): OrmListing<ObjectLiteral> {
@@ -700,14 +700,14 @@ export class OrmTypeorm {
     return listing;
   }
 
-  /** A page of pairs of an entity (`g:pag.5.1`); a query searches its index. */
-  pairs(cls: AnyClass, request?: OrmPairRequest): Promise<OrmPage<Pair>> {
-    return this.listing(cls).pairs(request);
+  /** A page of lookups of an entity (`g:pag.5.1`); a query searches its index. */
+  lookups(cls: AnyClass, request?: OrmLookupRequest): Promise<OrmPage<DisplayLookup>> {
+    return this.listing(cls).lookups(request);
   }
 
-  /** The pairs of the ids of an entity, in their order. */
-  pairsOf(cls: AnyClass, ids: readonly string[]): Promise<Pair[]> {
-    return this.listing(cls).pairsOf(ids);
+  /** The lookups of the ids of an entity, in their order. */
+  lookupsOf(cls: AnyClass, ids: readonly string[]): Promise<DisplayLookup[]> {
+    return this.listing(cls).lookupsOf(ids);
   }
 
   /** The entities that match a search of their index. */

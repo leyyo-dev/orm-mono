@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { DeveloperError, logger } from '@leyyo/core';
-import type { Pair } from '@leyyo/entity-types';
+import type { DisplayLookup } from '@leyyo/entity-types';
 import {
   createOrmOpening,
   createOrmPool,
@@ -8,7 +8,7 @@ import {
   OrmListing,
   type OrmListingModel,
   type OrmPage,
-  type OrmPairRequest,
+  type OrmLookupRequest,
   type OrmPool,
   ormSearchEngines,
   type OrmSearchRef,
@@ -212,7 +212,7 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
 
 /** What `.configure(...)` was given. */
 /**
- * The listing of a Prisma model, keyed by its property on the client (`ormPrismaNote`): its pair
+ * The listing of a Prisma model, keyed by its property on the client (`ormPrismaNote`): its lookup
  * and its search fields, since Prisma's models are not DTO classes. `id` is the field of its id
  * (`id` by default) and `idType` the type of it (`number` for an `Int` id; `string` by default).
  */
@@ -303,8 +303,8 @@ export class OrmPrismaSetup<
   }
 
   /**
-   * The pairs and search fields of the models, keyed by their property on the client:
-   * `.listings({ ormPrismaNote: { pair: { name: 'title' }, search: { title: 'high' }, idType:
+   * The lookups and search fields of the models, keyed by their property on the client:
+   * `.listings({ ormPrismaNote: { lookup: { name: 'title' }, search: { title: 'high' }, idType:
    * 'number' } })`. Prisma's models are not DTO classes, so the decorators of `@leyyo/orm` don't
    * reach them.
    * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
@@ -319,7 +319,7 @@ export class OrmPrismaSetup<
   /**
    * The engine of `@leyyo/search` the models of `.listings(...)` with search fields are indexed
    * in: its name in `searches` or the engine. Created, updated and deleted rows are written into it
-   * by the client's query hook; `pairs` and `search` read it.
+   * by the client's query hook; `lookups` and `search` read it.
    * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
    */
   search(engine: OrmSearchRef = 'main'): this {
@@ -640,7 +640,7 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
   }
 
   /**
-   * The listing of a model of `.listings(...)`, by its property on the client: its pairs and its
+   * The listing of a model of `.listings(...)`, by its property on the client: its lookups and its
    * search index.
    * @throws {DeveloperError} `leyyo.orm.prisma.unknown-listing`, and the errors of `OrmListing`.
    */
@@ -656,8 +656,8 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
             name: this.name,
             model,
             known: Object.keys(this._listingsGiven.listings),
-            hint: 'Prisma models carry no pair or search metadata, so only the models given in .listings(...) have pairs and search.',
-            fix: `Add the model to the setup, keyed by its property on the client: .listings({ ${model}: { pair: { name: 'title' }, search: { title: 'high' } } }).`,
+            hint: 'Prisma models carry no lookup or search metadata, so only the models given in .listings(...) have lookups and search.',
+            fix: `Add the model to the setup, keyed by its property on the client: .listings({ ${model}: { lookup: { name: 'title' }, search: { title: 'high' } } }).`,
           },
         );
       }
@@ -686,14 +686,14 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
     return listing;
   }
 
-  /** A page of pairs of a model (`g:pag.5.1`); a query searches its `high` and `middle` texts. */
-  pairs(model: string, request?: OrmPairRequest): Promise<OrmPage<Pair>> {
-    return this.listing(model).pairs(request);
+  /** A page of lookups of a model (`g:pag.5.1`); a query searches its `high` and `middle` texts. */
+  lookups(model: string, request?: OrmLookupRequest): Promise<OrmPage<DisplayLookup>> {
+    return this.listing(model).lookups(request);
   }
 
-  /** The pairs of the ids of a model, in their order. */
-  pairsOf(model: string, ids: readonly string[]): Promise<Pair[]> {
-    return this.listing(model).pairsOf(ids);
+  /** The lookups of the ids of a model, in their order. */
+  lookupsOf(model: string, ids: readonly string[]): Promise<DisplayLookup[]> {
+    return this.listing(model).lookupsOf(ids);
   }
 
   /** The rows of a model that match a search of its index. */

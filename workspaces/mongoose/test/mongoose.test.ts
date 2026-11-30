@@ -26,7 +26,7 @@ import {
   Prop,
   Ref,
 } from '@leyyo/orm-mongoose';
-import { InPair, Search } from '@leyyo/orm';
+import { InLookup, Search } from '@leyyo/orm';
 import { Max, MaxLength, Min } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
 import { infraReset, metricsRecorder } from '../../../test/support.ts';
@@ -64,7 +64,7 @@ class Note {
 @MongooseModel('orm_mongoose_memos')
 class Memo {
   @Field('leyyo.core.PlainText') id!: string;
-  @Field('leyyo.core.PlainText') @InPair() @Search('high') title!: string;
+  @Field('leyyo.core.PlainText') @InLookup() @Search('high') title!: string;
   @Field("'low' | 'high'") @Search('middle') level!: 'low' | 'high';
 }
 
@@ -350,7 +350,7 @@ describe.skipIf(!isSet)('MongoDB server', () => {
     }
   });
 
-  test('[orm-t110] keeps the search index of a model current and answers pairs from it', async () => {
+  test('[orm-t110] keeps the search index of a model current and answers lookups from it', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmMongoose.create().configure(options).models(Memo).search().attach();
@@ -361,7 +361,7 @@ describe.skipIf(!isSet)('MongoDB server', () => {
       await memos.deleteMany({});
       const first = await memos.create({ title: 'Buy apples', level: 'low' });
       const second = await memos.create({ title: 'Fix the car', level: 'high' });
-      const found = await item.pairs(Memo, { query: 'apples' });
+      const found = await item.lookups(Memo, { query: 'apples' });
       testMatch.same(found.items, [{ id: first.id, name: 'Buy apples' }]);
       testMatch.same(found.pagination, { limit: 20, offset: 0, total: 1 });
       const high = await item.search(Memo, {
@@ -373,16 +373,18 @@ describe.skipIf(!isSet)('MongoDB server', () => {
       );
       await memos.findOneAndUpdate({ _id: second._id }, { title: 'Fix the bike' }, { new: true });
       testMatch.same(
-        (await item.pairs(Memo, { query: 'bike' })).items.map((p) => p.id),
+        (await item.lookups(Memo, { query: 'bike' })).items.map((p) => p.id),
         [second.id],
       );
       await second.deleteOne();
-      testMatch.same((await item.pairs(Memo, { query: 'bike' })).items, []);
+      testMatch.same((await item.lookups(Memo, { query: 'bike' })).items, []);
       testMatch.same(
-        (await item.pairs(Memo)).items.map((p) => p.name),
+        (await item.lookups(Memo)).items.map((p) => p.name),
         ['Buy apples'],
       );
-      testMatch.same(await item.pairsOf(Memo, [first.id]), [{ id: first.id, name: 'Buy apples' }]);
+      testMatch.same(await item.lookupsOf(Memo, [first.id]), [
+        { id: first.id, name: 'Buy apples' },
+      ]);
       assert.equal(await item.reindex(Memo), 1);
       await memos.deleteMany({});
     } finally {
@@ -415,7 +417,7 @@ describe.skipIf(!isSet)('MongoDB server', () => {
     );
   });
 
-  test('[orm-t112] pairsOf leaves out ids that are no ObjectId, instead of failing the query', async () => {
+  test('[orm-t112] lookupsOf leaves out ids that are no ObjectId, instead of failing the query', async () => {
     const item = OrmMongoose.create().configure(options).models(Memo).attach();
     const host = new OrmMongooseHost();
     await host.resolve();
@@ -423,7 +425,7 @@ describe.skipIf(!isSet)('MongoDB server', () => {
       const memos = item.model(Memo);
       await memos.deleteMany({});
       const first = await memos.create({ title: 'Buy apples', level: 'low' });
-      testMatch.same(await item.pairsOf(Memo, ['abc', first.id, '']), [
+      testMatch.same(await item.lookupsOf(Memo, ['abc', first.id, '']), [
         { id: first.id, name: 'Buy apples' },
       ]);
       await memos.deleteMany({});

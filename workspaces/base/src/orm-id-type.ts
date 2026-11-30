@@ -1,7 +1,7 @@
 // leyyo-define:literal
 const ITEMS = ['string', 'number', 'bigint', 'uuid', 'object-id'] as const;
 /**
- * How the ids of a model look, so `pairsOf` asks the database only with ids its key can hold:
+ * How the ids of a model look, so `lookupsOf` asks the database only with ids its key can hold:
  * `number` an integer (`7`, `-3`), `bigint` an integer of any size, `uuid` a UUID, `object-id` a
  * MongoDB ObjectId (24 hex digits), `string` any text.
  */

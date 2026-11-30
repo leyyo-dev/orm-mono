@@ -25,7 +25,7 @@ export {
 } from './model.ts';
 export { ormShare, type OrmShare, type OrmShareable, type OrmShareContext } from './share.ts';
 export {
-  InPair,
+  InLookup,
   ormMeta,
   Search,
   SearchIndex,
@@ -38,7 +38,7 @@ export {
   type OrmListingModel,
   type OrmListingSearchField,
   type OrmPage,
-  type OrmPairRequest,
+  type OrmLookupRequest,
   type OrmRows,
 } from './listing.ts';
 export {

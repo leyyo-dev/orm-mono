@@ -1,5 +1,5 @@
 import { DeveloperError, logger } from '@leyyo/core';
-import type { Pair } from '@leyyo/entity-types';
+import type { DisplayLookup } from '@leyyo/entity-types';
 import {
   createOrmOpening,
   createOrmPool,
@@ -7,7 +7,7 @@ import {
   OrmListing,
   type OrmListingModel,
   type OrmPage,
-  type OrmPairRequest,
+  type OrmLookupRequest,
   type OrmPool,
   ormSearchEngines,
   type OrmSearchRef,
@@ -64,7 +64,7 @@ export type OrmDrizzleSchema = Record<string, unknown>;
 export type OrmDrizzleNative = Omit<DrizzleConfig, 'schema'>;
 
 /**
- * The listing of a table of the schema, keyed by its name there (`notes`): its pair and its
+ * The listing of a table of the schema, keyed by its name there (`notes`): its lookup and its
  * search fields. `id` is the column of its id (`id` by default) and `idType` the type of it
  * (`number` for an integer id; `string` by default).
  */
@@ -280,8 +280,8 @@ export class OrmDrizzleSetup<
   }
 
   /**
-   * The pairs and search fields of the tables, keyed by their name in the schema:
-   * `.listings({ notes: { pair: { name: 'title' }, search: { title: 'high' }, idType: 'number' } })`.
+   * The lookups and search fields of the tables, keyed by their name in the schema:
+   * `.listings({ notes: { lookup: { name: 'title' }, search: { title: 'high' }, idType: 'number' } })`.
    * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
    */
   listings(listings: Readonly<Record<string, OrmDrizzleListing>>): this {
@@ -454,7 +454,7 @@ export class OrmDrizzle<
   }
 
   /**
-   * The listing of a table of `.listings(...)`, by its name in the schema: its pairs and its
+   * The listing of a table of `.listings(...)`, by its name in the schema: its lookups and its
    * search index.
    * @throws {DeveloperError} `leyyo.orm.drizzle.unknown-listing`, `leyyo.orm.drizzle.unknown-table`,
    * and the errors of `OrmListing`.
@@ -471,8 +471,8 @@ export class OrmDrizzle<
             name: this.name,
             table: key,
             known: Object.keys(this._given.listings),
-            hint: 'Drizzle tables carry no pair or search metadata, so only the tables given in .listings(...) have pairs and search.',
-            fix: `Add the table to the setup: .listings({ ${key}: { pair: { name: 'title' }, search: { title: 'high' } } }), or use one of the listed tables.`,
+            hint: 'Drizzle tables carry no lookup or search metadata, so only the tables given in .listings(...) have lookups and search.',
+            fix: `Add the table to the setup: .listings({ ${key}: { lookup: { name: 'title' }, search: { title: 'high' } } }), or use one of the listed tables.`,
           },
         );
       }
@@ -552,14 +552,14 @@ export class OrmDrizzle<
     return this.listing(key).removeIds(ids.map(String));
   }
 
-  /** A page of pairs of a table (`g:pag.5.1`); a query searches its `high` and `middle` texts. */
-  pairs(key: string, request?: OrmPairRequest): Promise<OrmPage<Pair>> {
-    return this.listing(key).pairs(request);
+  /** A page of lookups of a table (`g:pag.5.1`); a query searches its `high` and `middle` texts. */
+  lookups(key: string, request?: OrmLookupRequest): Promise<OrmPage<DisplayLookup>> {
+    return this.listing(key).lookups(request);
   }
 
-  /** The pairs of the ids of a table, in their order. */
-  pairsOf(key: string, ids: readonly string[]): Promise<Pair[]> {
-    return this.listing(key).pairsOf(ids);
+  /** The lookups of the ids of a table, in their order. */
+  lookupsOf(key: string, ids: readonly string[]): Promise<DisplayLookup[]> {
+    return this.listing(key).lookupsOf(ids);
   }
 
   /** The rows of a table that match a search of its index. */

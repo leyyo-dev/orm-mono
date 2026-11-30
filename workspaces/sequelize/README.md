@@ -88,7 +88,7 @@ OrmSequelize.create().configure('postgres').models(Item, Shelf).search().attach(
 | `.models(...)`               | yes      | classes with `@SequelizeModel`                                                                         |
 | `.define(hook)`              | no       | `(definition, cls) => definition`: changes what `define()` gets                                        |
 | `.native(options)`           | no       | Sequelize's own options (`logging`, `define`, ...)                                                     |
-| `.search(engine?)`           | no       | the engine of `@leyyo/search` for pairs and search                                                     |
+| `.search(engine?)`           | no       | the engine of `@leyyo/search` for lookups and search                                                   |
 
 ## From `@Field` to the attributes
 
@@ -119,10 +119,10 @@ export class ItemService {
 }
 ```
 
-## Pairs and search
+## Lookups and search
 
-`@InPair` and `@Search('high' | 'middle')` of `@leyyo/orm` work as in the other adapters: `pairs`,
-`pairsOf`, `search` and `reindex` on the instance. Saved and destroyed rows and the rows of
+`@InLookup` and `@Search('high' | 'middle')` of `@leyyo/orm` work as in the other adapters: `lookups`,
+`lookupsOf`, `search` and `reindex` on the instance. Saved and destroyed rows and the rows of
 `bulkCreate` are written into the index by hooks of the models; `update` and `destroy` by a
 condition (without `individualHooks`) give no rows and are not seen, `reindex` covers them.
 

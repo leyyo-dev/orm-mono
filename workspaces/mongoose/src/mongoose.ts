@@ -7,7 +7,7 @@ import {
   type DocumentBase,
 } from '@leyyo/document';
 import type { DocumentMongodb, DocumentMongodbOptions } from '@leyyo/document-mongodb';
-import type { Pair } from '@leyyo/entity-types';
+import type { DisplayLookup } from '@leyyo/entity-types';
 import {
   createOrmOpening,
   createOrmPool,
@@ -16,7 +16,7 @@ import {
   OrmSetup,
   ormShare,
   type OrmPage,
-  type OrmPairRequest,
+  type OrmLookupRequest,
   type OrmPool,
   type OrmSearchRef,
   ormErrorMapper,
@@ -163,7 +163,7 @@ export class OrmMongooseSetup extends OrmSetup<OrmMongoose> {
   /**
    * The engine of `@leyyo/search` the models with `@Search` fields are indexed in: its name in
    * `searches` or the engine. Saved and deleted documents are written into it by hooks of the
-   * schemas; `pairs` and `search` read it.
+   * schemas; `lookups` and `search` read it.
    * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
    */
   search(engine: OrmSearchRef = 'main'): this {
@@ -369,7 +369,7 @@ export class OrmMongoose {
   }
 
   /**
-   * The listing of a model class given to `.models(...)`: its pairs and its search index.
+   * The listing of a model class given to `.models(...)`: its lookups and its search index.
    * @throws {DeveloperError} `leyyo.orm.mongoose.unknown-model`, and the errors of `OrmListing`.
    */
   listing(cls: AnyClass): OrmListing<MongooseRow> {
@@ -388,7 +388,7 @@ export class OrmMongoose {
         );
       }
       const model = (): Model<MongooseRow> => this.model<MongooseRow>(mongooseSchemas.nameOf(cls));
-      // The pairs are read by `_id`, an ObjectId: another text never reaches the query.
+      // The lookups are read by `_id`, an ObjectId: another text never reaches the query.
       listing = new OrmListing<MongooseRow>(
         cls,
         {
@@ -409,14 +409,14 @@ export class OrmMongoose {
     return listing;
   }
 
-  /** A page of pairs of a model (`g:pag.5.1`); a query searches its index. */
-  pairs(cls: AnyClass, request?: OrmPairRequest): Promise<OrmPage<Pair>> {
-    return this.listing(cls).pairs(request);
+  /** A page of lookups of a model (`g:pag.5.1`); a query searches its index. */
+  lookups(cls: AnyClass, request?: OrmLookupRequest): Promise<OrmPage<DisplayLookup>> {
+    return this.listing(cls).lookups(request);
   }
 
-  /** The pairs of the ids of a model, in their order. */
-  pairsOf(cls: AnyClass, ids: readonly string[]): Promise<Pair[]> {
-    return this.listing(cls).pairsOf(ids);
+  /** The lookups of the ids of a model, in their order. */
+  lookupsOf(cls: AnyClass, ids: readonly string[]): Promise<DisplayLookup[]> {
+    return this.listing(cls).lookupsOf(ids);
   }
 
   /** The documents of a model that match a search of its index. */

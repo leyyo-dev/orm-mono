@@ -38,7 +38,7 @@ async function roundTrip(item: OrmPrisma, create: string, drop: string): Promise
     (await client.ormPrismaNote.findMany()).map((n) => n.title),
     ['Pick up milk'],
   );
-  testMatch.same((await item.pairs('ormPrismaNote', { query: 'milk' })).items, [
+  testMatch.same((await item.lookups('ormPrismaNote', { query: 'milk' })).items, [
     { id: String(note.id), name: 'Pick up milk' },
   ]);
   await item.ping();
@@ -57,7 +57,7 @@ async function start(
     .configure(type, options as never)
     .client(client as never)
     .listings({
-      ormPrismaNote: { pair: { name: 'title' }, search: { title: 'high' }, idType: 'number' },
+      ormPrismaNote: { lookup: { name: 'title' }, search: { title: 'high' }, idType: 'number' },
     })
     .search()
     .attach();

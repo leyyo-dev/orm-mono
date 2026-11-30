@@ -16,7 +16,7 @@ import {
   typeormSchemas,
   typeorms,
 } from '@leyyo/orm-typeorm';
-import { InPair, Search } from '@leyyo/orm';
+import { InLookup, Search } from '@leyyo/orm';
 import { Max, MaxLength, Min } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
 import { SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
@@ -53,7 +53,7 @@ class OrmTypeormNote {
 @TypeormEntity('orm_typeorm_memo')
 class OrmTypeormMemo {
   @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') @InPair() @Search('high') title!: string;
+  @Field('leyyo.core.PlainText') @InLookup() @Search('high') title!: string;
   @Field("'low' | 'high'") @Search('middle') level!: 'low' | 'high';
 }
 
@@ -247,7 +247,7 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
     );
   });
 
-  test('[orm-t184] keeps the search index of an entity current and answers pairs from it', async () => {
+  test('[orm-t184] keeps the search index of an entity current and answers lookups from it', async () => {
     const engine = SearchMemory.create().configure({}).attach();
     await engine.connect();
     const item = OrmTypeorm.create()
@@ -263,7 +263,7 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
       await memos.clear();
       const first = await memos.save(memos.create({ title: 'Buy apples', level: 'low' }));
       const second = await memos.save(memos.create({ title: 'Fix the car', level: 'high' }));
-      const found = await item.pairs(OrmTypeormMemo, { query: 'apples' });
+      const found = await item.lookups(OrmTypeormMemo, { query: 'apples' });
       testMatch.same(found.items, [{ id: String(first.id), name: 'Buy apples' }]);
       const high = await item.search(OrmTypeormMemo, {
         where: [{ name: 'level', op: 'eq', values: ['high'] }],
@@ -275,13 +275,13 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
       second.title = 'Fix the bike';
       await memos.save(second);
       testMatch.same(
-        (await item.pairs(OrmTypeormMemo, { query: 'bike' })).items.map((p) => p.id),
+        (await item.lookups(OrmTypeormMemo, { query: 'bike' })).items.map((p) => p.id),
         [String(second.id)],
       );
       await memos.remove(second);
-      testMatch.same((await item.pairs(OrmTypeormMemo, { query: 'bike' })).items, []);
+      testMatch.same((await item.lookups(OrmTypeormMemo, { query: 'bike' })).items, []);
       testMatch.same(
-        (await item.pairs(OrmTypeormMemo)).items.map((p) => p.name),
+        (await item.lookups(OrmTypeormMemo)).items.map((p) => p.name),
         ['Buy apples'],
       );
       assert.equal(await item.reindex(OrmTypeormMemo), 1);
@@ -337,11 +337,11 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
         }),
         { message: /roll back/ },
       );
-      assert.equal((await item.pairs(OrmTypeormMemo, { query: 'rolled' })).pagination.total, 0);
+      assert.equal((await item.lookups(OrmTypeormMemo, { query: 'rolled' })).pagination.total, 0);
       await item.native.transaction(async (manager) => {
         await manager.save(manager.create(OrmTypeormMemo, { title: 'Committed', level: 'low' }));
       });
-      assert.equal((await item.pairs(OrmTypeormMemo, { query: 'committed' })).items.length, 1);
+      assert.equal((await item.lookups(OrmTypeormMemo, { query: 'committed' })).items.length, 1);
       vi.spyOn(engine, 'upsert').mockRejectedValue(new Error('engine down'));
       const saved = await memos.save(memos.create({ title: 'While down', level: 'low' }));
       assert.notEqual(await memos.findOneBy({ id: saved.id }), null);

@@ -119,11 +119,11 @@ export class NoteService {
 `prismas.get(name?)` reads an instance outside DI. `native` is the client, created on first use
 after bootstrap; `database` is the SQL connection, `isOwned` tells whether the instance opened it.
 
-## Pairs and search
+## Lookups and search
 
-Prisma's models are not DTO classes, so their pairs and search fields are given in the setup,
+Prisma's models are not DTO classes, so their lookups and search fields are given in the setup,
 keyed by the model's property on the client; the levels mean what `@Search` means in
-leyyo/entity-mono (the pair search looks at `high` and `middle` texts only, `search` at every
+leyyo/entity-mono (the lookup search looks at `high` and `middle` texts only, `search` at every
 field given, `low` included):
 
 ```ts
@@ -132,7 +132,7 @@ OrmPrisma.create()
   .client(PrismaClient)
   .listings({
     note: {
-      pair: { name: 'title', icon: 'kind' },
+      lookup: { name: 'title', icon: 'kind' },
       search: { title: 'high', code: 'middle', status: { level: 'middle', type: 'keyword' } },
       low: ['body'],
       idType: 'number', // an Int id; `string` by default, `id` names another field
@@ -141,8 +141,8 @@ OrmPrisma.create()
   .search() // the engine `main` of @leyyo/search, or the engine itself
   .attach();
 
-await db.pairs('note', { query: 'apple' }); // { items: Pair[], pagination }
-await db.pairsOf('note', ['1', '2']);
+await db.lookups('note', { query: 'apple' }); // { items: DisplayLookup[], pagination }
+await db.lookupsOf('note', ['1', '2']);
 await db.search('note', {
   query: 'apple',
   where: [{ name: 'status', op: 'eq', values: ['open'] }],
@@ -181,13 +181,13 @@ A failed operation of `native` is mapped to the error classes of leyyo (`mapErro
 the rows written are read back and indexed after the commit, and not at all after a rollback; a
 failure of the search engine is logged, never thrown to the writer.
 
-| Key                                | When                                                             |
-| ---------------------------------- | ---------------------------------------------------------------- |
-| `leyyo.orm.prisma.unknown-type`    | `.configure(...)` with a type that is not supported              |
-| `leyyo.orm.prisma.reserved-option` | `.native(...)` with `adapter`                                    |
-| `leyyo.orm.prisma.missing-driver`  | the type's SQL driver package is not installed                   |
-| `leyyo.orm.prisma.own-pool`        | `database` on a type whose Prisma adapter opens its own pool     |
-| `leyyo.orm.ambiguous-share`        | several attached connections have the instance's parameters      |
-| `leyyo.orm.prisma.unknown-listing` | `listing(...)`, `pairs(...)` of a model without `.listings(...)` |
-| `leyyo.orm.no-search`              | a pair query or `search` without search fields or `.search(...)` |
-| `leyyo.orm.not-resolved`           | `native` or `database` read before bootstrap                     |
+| Key                                | When                                                               |
+| ---------------------------------- | ------------------------------------------------------------------ |
+| `leyyo.orm.prisma.unknown-type`    | `.configure(...)` with a type that is not supported                |
+| `leyyo.orm.prisma.reserved-option` | `.native(...)` with `adapter`                                      |
+| `leyyo.orm.prisma.missing-driver`  | the type's SQL driver package is not installed                     |
+| `leyyo.orm.prisma.own-pool`        | `database` on a type whose Prisma adapter opens its own pool       |
+| `leyyo.orm.ambiguous-share`        | several attached connections have the instance's parameters        |
+| `leyyo.orm.prisma.unknown-listing` | `listing(...)`, `lookups(...)` of a model without `.listings(...)` |
+| `leyyo.orm.no-search`              | a lookup query or `search` without search fields or `.search(...)` |
+| `leyyo.orm.not-resolved`           | `native` or `database` read before bootstrap                       |

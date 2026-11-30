@@ -60,13 +60,13 @@ export const notes = pg.pgTable('notes', {
 OrmDrizzle.create().configure('postgres').schema({ notes }).attach();
 ```
 
-| Method                       | Required | What it takes                                                          |
-| ---------------------------- | -------- | ---------------------------------------------------------------------- |
-| `.configure(type, options?)` | yes      | the type (`postgres`) and the options of its SQL driver, or none       |
-| `.schema(schema)`            | yes      | the tables and relations; `native` is typed by them                    |
-| `.native(options)`           | no       | Drizzle's own options (`logger`, `casing`, ...)                        |
-| `.listings(listings)`        | no       | the pairs and search fields of the tables, by their name in the schema |
-| `.search(engine?)`           | no       | the engine of `@leyyo/search` for pairs and search                     |
+| Method                       | Required | What it takes                                                            |
+| ---------------------------- | -------- | ------------------------------------------------------------------------ |
+| `.configure(type, options?)` | yes      | the type (`postgres`) and the options of its SQL driver, or none         |
+| `.schema(schema)`            | yes      | the tables and relations; `native` is typed by them                      |
+| `.native(options)`           | no       | Drizzle's own options (`logger`, `casing`, ...)                          |
+| `.listings(listings)`        | no       | the lookups and search fields of the tables, by their name in the schema |
+| `.search(engine?)`           | no       | the engine of `@leyyo/search` for lookups and search                     |
 
 ## Database types
 
@@ -123,11 +123,11 @@ export class NoteService {
 }
 ```
 
-## Pairs and search
+## Lookups and search
 
-Tables are not DTO classes, so their pairs and search fields are given in the setup, as for
-Prisma: `.listings({ notes: { pair: { name: 'title' }, search: { title: 'high' }, low: ['body'],
-idType: 'number' } })`, then `pairs`, `pairsOf`, `search` and `reindex` on the instance.
+Tables are not DTO classes, so their lookups and search fields are given in the setup, as for
+Prisma: `.listings({ notes: { lookup: { name: 'title' }, search: { title: 'high' }, low: ['body'],
+idType: 'number' } })`, then `lookups`, `lookupsOf`, `search` and `reindex` on the instance.
 **Drizzle has no hooks**, so nothing is indexed by itself: after a write, hand the rows to
 `written(table, rows)` (`.returning()` gives them) and the ids of deleted rows to
 `removed(table, ids)`, or run `reindex(table)`.
@@ -151,7 +151,7 @@ application maps it: `throw item.mapError(e)` gives `SqlDuplicateError` (409) fo
 | Key                                 | When                                                                           |
 | ----------------------------------- | ------------------------------------------------------------------------------ |
 | `leyyo.orm.drizzle.unknown-type`    | `.configure(...)` with a type that is not supported                            |
-| `leyyo.orm.drizzle.unknown-listing` | `listing(...)`, `pairs(...)` of a table without `.listings(...)`               |
+| `leyyo.orm.drizzle.unknown-listing` | `listing(...)`, `lookups(...)` of a table without `.listings(...)`             |
 | `leyyo.orm.drizzle.unknown-table`   | a listing of a key that is not a table of the schema, or without its id column |
 | `leyyo.orm.drizzle.missing-driver`  | the type's SQL driver package is not installed                                 |
 | `leyyo.orm.ambiguous-share`         | several attached connections have the parameters                               |

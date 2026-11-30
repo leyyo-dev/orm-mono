@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { config, envSource, Field, Injectable } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { InPair, Search } from '@leyyo/orm';
+import { InLookup, Search } from '@leyyo/orm';
 import {
   BelongsTo,
   HasMany,
@@ -26,7 +26,7 @@ class OrmSequelizeShelf {
   @Field('leyyo.core.PlainText')
   @MaxLength(40)
   @Index({ isUnique: true })
-  @InPair()
+  @InLookup()
   @Search('high')
   label!: string;
   @Field('unknown | undefined')
@@ -38,7 +38,7 @@ class OrmSequelizeShelf {
 @Index({ fields: ['kind', 'qty'] })
 class OrmSequelizeItem {
   @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') @MaxLength(60) @InPair() @Search('high') name!: string;
+  @Field('leyyo.core.PlainText') @MaxLength(60) @InLookup() @Search('high') name!: string;
   @Field('leyyo.core.Integer') @Min(0) @Max(100) qty!: number;
   @Field("'tool' | 'part'") @Search('middle') kind!: 'tool' | 'part';
   @Field('List<leyyo.core.PlainText>') tags!: string[];
@@ -171,13 +171,13 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
         items.create({ name: 'Too many', qty: 101, kind: 'part', tags: [], note: null }),
         sequelize.ValidationError,
       );
-      testMatch.same((await item.pairs(OrmSequelizeItem, { query: 'drill' })).items, [
+      testMatch.same((await item.lookups(OrmSequelizeItem, { query: 'drill' })).items, [
         { id: String(drill.id), name: 'Cordless drill' },
       ]);
       drill.name = 'Hammer drill';
       await drill.save();
       testMatch.same(
-        (await item.pairs(OrmSequelizeItem, { query: 'hammer' })).items.map((p) => p.id),
+        (await item.lookups(OrmSequelizeItem, { query: 'hammer' })).items.map((p) => p.id),
         [String(drill.id)],
       );
       await items.bulkCreate([
@@ -185,7 +185,7 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
       ]);
       assert.equal((await item.search(OrmSequelizeItem, { query: 'screws' })).items.length, 1);
       await drill.destroy();
-      testMatch.same((await item.pairs(OrmSequelizeItem, { query: 'hammer' })).items, []);
+      testMatch.same((await item.lookups(OrmSequelizeItem, { query: 'hammer' })).items, []);
       assert.equal(await item.reindex(OrmSequelizeShelf), 1);
       await db.getQueryInterface().dropTable('orm_sequelize_item', {});
       await db.getQueryInterface().dropTable('orm_sequelize_shelf', {});
@@ -221,11 +221,14 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
         }),
         { message: /roll back/ },
       );
-      assert.equal((await item.pairs(OrmSequelizeShelf, { query: 'rolled' })).pagination.total, 0);
+      assert.equal(
+        (await item.lookups(OrmSequelizeShelf, { query: 'rolled' })).pagination.total,
+        0,
+      );
       await item.native.transaction(async (transaction) => {
         await shelves.create({ label: 'Committed' }, { transaction });
       });
-      assert.equal((await item.pairs(OrmSequelizeShelf, { query: 'committed' })).items.length, 1);
+      assert.equal((await item.lookups(OrmSequelizeShelf, { query: 'committed' })).items.length, 1);
       vi.spyOn(engine, 'upsert').mockRejectedValue(new Error('engine down'));
       await shelves.create({ label: 'While down' });
       assert.equal(await shelves.count({ where: { label: 'While down' } }), 1);

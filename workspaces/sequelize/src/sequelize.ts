@@ -1,12 +1,12 @@
 import { DeveloperError, logger, type AnyClass } from '@leyyo/core';
-import type { Pair } from '@leyyo/entity-types';
+import type { DisplayLookup } from '@leyyo/entity-types';
 import {
   createOrmOpening,
   createOrmPool,
   OrmListing,
   OrmMetricsImpl,
   type OrmPage,
-  type OrmPairRequest,
+  type OrmLookupRequest,
   type OrmPool,
   ormSearchEngines,
   type OrmSearchRef,
@@ -381,7 +381,7 @@ export class OrmSequelizeSetup extends OrmSetup<OrmSequelize> {
   /**
    * The engine of `@leyyo/search` the models with `@Search` fields are indexed in: its name in
    * `searches` or the engine. Created, saved and destroyed rows are written into it by hooks of
-   * the models; `pairs` and `search` read it.
+   * the models; `lookups` and `search` read it.
    * @throws {DeveloperError} `leyyo.orm.repeated-option`, `leyyo.orm.attached`.
    */
   search(engine: OrmSearchRef = 'main'): this {
@@ -624,7 +624,7 @@ export class OrmSequelize {
   }
 
   /**
-   * The listing of a model class: its pairs and its search index.
+   * The listing of a model class: its lookups and its search index.
    * @throws {DeveloperError} `leyyo.orm.sequelize.unknown-model`, and the errors of `OrmListing`.
    */
   listing(cls: AnyClass): OrmListing<SequelizeRow> {
@@ -666,14 +666,14 @@ export class OrmSequelize {
     return listing;
   }
 
-  /** A page of pairs of a model (`g:pag.5.1`); a query searches its `high` and `middle` texts. */
-  pairs(cls: AnyClass, request?: OrmPairRequest): Promise<OrmPage<Pair>> {
-    return this.listing(cls).pairs(request);
+  /** A page of lookups of a model (`g:pag.5.1`); a query searches its `high` and `middle` texts. */
+  lookups(cls: AnyClass, request?: OrmLookupRequest): Promise<OrmPage<DisplayLookup>> {
+    return this.listing(cls).lookups(request);
   }
 
-  /** The pairs of the ids of a model, in their order. */
-  pairsOf(cls: AnyClass, ids: readonly string[]): Promise<Pair[]> {
-    return this.listing(cls).pairsOf(ids);
+  /** The lookups of the ids of a model, in their order. */
+  lookupsOf(cls: AnyClass, ids: readonly string[]): Promise<DisplayLookup[]> {
+    return this.listing(cls).lookupsOf(ids);
   }
 
   /** The rows of a model that match a search of its index. */

@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 /**
- * The application of the pairs example: a memory engine opened on its first call and a Drizzle
+ * The application of the lookups example: a memory engine opened on its first call and a Drizzle
  * instance on SQLite indexed in it, both left without `.attach()` and nothing opened by hand; the
  * classes are listed with the adapter's host first.
  */
@@ -32,7 +32,7 @@ async function startApp(): Promise<Awaited<ReturnType<typeof testKit.app>>> {
         .configure('sqlite', { file: ':memory:' })
         .schema({ memos })
         .listings({
-          memos: { pair: { name: 'title' }, search: { title: 'high' }, idType: 'number' },
+          memos: { lookup: { name: 'title' }, search: { title: 'high' }, idType: 'number' },
         })
         .search();
     },
@@ -58,7 +58,7 @@ describe('the search engine at start', () => {
       "INSERT INTO orm_drizzle_search_memo (id, title) VALUES (1, 'Buy apples'), (2, 'Fix the car')",
     );
     await item.written('memos', made);
-    testMatch.same((await item.pairs('memos', { query: 'apples' })).items, [
+    testMatch.same((await item.lookups('memos', { query: 'apples' })).items, [
       { id: '1', name: 'Buy apples' },
     ]);
   });

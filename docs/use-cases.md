@@ -83,7 +83,7 @@ OrmTypeorm.create().configure('postgres').entities(Note).attach();
 
 **Why it is shaped this way.** Prisma keeps its own `schema.prisma` and generated client, and
 Drizzle's own typed tables remain the typed way (`drizzleTables.of` gives an untyped table from a
-class). The entity-mono decorators are not reused: `@Relation` there embeds a portion, while in an
+class). The entity-mono decorators are not reused: `@Relation` there embeds a ref, while in an
 ORM a relation is a foreign key and a join.
 
 **orm-u8**
@@ -139,28 +139,28 @@ try {
 
 **orm-u10**
 
-## Pairs and search on any ORM (2026-11-08)
+## Lookups and search on any ORM (2026-11-08)
 
-**Situation.** Combo boxes and auto-suggest need the same `{ id, name }` pairs and the same search
+**Situation.** Combo boxes and auto-suggest need the same `{ id, name }` lookups and the same search
 as entities of leyyo/entity-mono, but this service's data lives in TypeORM or Prisma.
 
 **In NestJS.** A lookup route per model and a hand-written sync to Elasticsearch
 (`@nestjs/elasticsearch`) from service code.
 
-**What Leyyo offers.** `@InPair`, `@Search('high' | 'middle')` and `@SearchIndex` of `@leyyo/orm`
+**What Leyyo offers.** `@InLookup`, `@Search('high' | 'middle')` and `@SearchIndex` of `@leyyo/orm`
 on class-based models, or `.listings({...})` in the setup for Prisma and Drizzle; the adapter keeps
-an engine of `@leyyo/search` current from the ORM's write hooks and answers `pairs`, `pairsOf`,
+an engine of `@leyyo/search` current from the ORM's write hooks and answers `lookups`, `lookupsOf`,
 `search` and `reindex`.
 
 ```ts
 OrmTypeorm.create().configure('postgres').entities(Note).search().attach();
 
-await db.pairs(Note, { query: 'apple', offset: 0, limit: 20 }); // { items: Pair[], pagination }
+await db.lookups(Note, { query: 'apple', offset: 0, limit: 20 }); // { items: DisplayLookup[], pagination }
 ```
 
 **What it brings.**
 
-- The front end's pair pool works the same for ORM models and entities.
+- The front end's lookup pool works the same for ORM models and entities.
 - TypeORM and Sequelize index after the commit; a failure of the engine is logged, never thrown
   to the writer, and `reindex` brings a missed write back.
 - The adapters' hosts start after `SearchHost` and stop before it, so the engine needs neither
@@ -168,7 +168,7 @@ await db.pairs(Note, { query: 'apple', offset: 0, limit: 20 }); // { items: Pair
 
 **Why it is shaped this way.** There is no outbox here, so delivery is best effort: Drizzle has no
 hooks (the application hands written rows to `written`), bulk writes are not seen, and MikroORM
-and Mongoose index inside the transaction. Portions are not offered; they belong to
+and Mongoose index inside the transaction. Refs are not offered; they belong to
 leyyo/entity-mono.
 
 **orm-u11** orm-t200, orm-t201

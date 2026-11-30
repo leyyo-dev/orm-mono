@@ -103,7 +103,7 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
         .schema(schema)
         .listings({
           notes: {
-            pair: { name: 'title' },
+            lookup: { name: 'title' },
             search: { title: 'high' },
             low: ['body'],
             idType: 'number',
@@ -126,19 +126,19 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
         .returning();
       await item.written('notes', made);
       const [apples, car] = made;
-      testMatch.same((await item.pairs('notes', { query: 'apples' })).items, [
+      testMatch.same((await item.lookups('notes', { query: 'apples' })).items, [
         { id: String(apples?.id), name: 'Buy apples' },
       ]);
       testMatch.same(
         (await item.search('notes', { query: 'green' })).items.map((n) => n['id']),
         [apples?.id],
       );
-      testMatch.same((await item.pairs('notes', { query: 'green' })).items, []);
+      testMatch.same((await item.lookups('notes', { query: 'green' })).items, []);
       const read = await db.query.notes.findFirst({ where: drizzle.eq(notes.id, car?.id ?? 0) });
       assert.equal(read?.title, 'Fix the car');
       await db.delete(notes).where(drizzle.eq(notes.id, car?.id ?? 0));
       await item.removed('notes', [car?.id ?? 0]);
-      assert.equal((await item.pairs('notes')).pagination.total, 1);
+      assert.equal((await item.lookups('notes')).pagination.total, 1);
       assert.equal(await item.reindex('notes'), 1);
       await db.delete(notes);
       await host.close();
