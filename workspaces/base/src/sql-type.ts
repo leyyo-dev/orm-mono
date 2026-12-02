@@ -1,4 +1,9 @@
-import type { DeveloperError } from '@leyyo/core';
+import {
+  transportPolicy,
+  type DeveloperError,
+  type TransportInsecure,
+  type TransportTls,
+} from '@leyyo/core';
 
 /** What an adapter needs of a SQL driver of leyyo: an instance built without opening it. */
 export interface OrmSqlDriver<B> {
@@ -67,6 +72,67 @@ export interface OrmSqlTypeTool {
    * SQLite) come back as they are.
    */
   timeoutsOf<S extends object>(settings: S): Promise<S>;
+  /**
+   * Whether the pool the ORM opens itself to a SQL server goes with TLS, as the SQL drivers of
+   * leyyo decide it (todo common-1660): `ssl: true` on, `ssl: false` off, and when `ssl` is
+   * missing on off loopback and off on loopback (a developer machine and its containers). Settings
+   * without a `host` (a file of SQLite) are never on.
+   */
+  isTlsOn(settings: object): boolean;
+  /**
+   * How a pool with TLS `isOn` is protected, when the library's own TLS options are `own` (the
+   * `ssl` of `.native(...)`): `none` off, `unverified` when `own` turns the check of the
+   * certificate off (`rejectUnauthorized: false`), `verified` otherwise.
+   */
+  tlsOf(isOn: boolean, own?: unknown): TransportTls;
+  /**
+   * The `ssl` option of a library whose TLS is one option (pg, mysql2), as the SQL drivers of
+   * leyyo set it, with `own` the `ssl` of `.native(...)`: `off` for `ssl: false`; `own`, else
+   * `on`, when TLS is on (`isTlsOn`); `own` as it is, or nothing, on loopback without `ssl`. With
+   * how it is protected (`tlsOf`).
+   */
+  sslOf(
+    settings: object,
+    own: unknown,
+    values: { readonly on: unknown; readonly off: unknown },
+  ): { readonly options: { readonly ssl?: unknown }; readonly tls: TransportTls };
+  /**
+   * The TLS options of SQL Server (tedious, the `mssql` library): `encrypt` when TLS is on
+   * (`isTlsOn`), and the certificate verified unless `own` (the library's own options of
+   * `.native(...)`) has `trustServerCertificate: true`, which is `unverified`. Off, the
+   * certificate is trusted as before, on loopback only (the policy refuses `none` elsewhere).
+   */
+  mssqlOf(
+    settings: object,
+    own?: { readonly trustServerCertificate?: unknown },
+  ): {
+    readonly options: { readonly encrypt: boolean; readonly trustServerCertificate: boolean };
+    readonly tls: TransportTls;
+  };
+  /**
+   * Reports the pool the ORM opens itself to the transport policy of `@leyyo/core`: off loopback
+   * it goes with TLS and the certificate verified unless the settings have an exception
+   * (`insecure: { reason }` of the SQL driver's options, or its `<PREFIX>_INSECURE_REASON`). The
+   * kind is the database type (`mssql`), so the policy lists it once with the SQL driver's own
+   * report. Settings without a `host` are not reported.
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  checkTransport(given: {
+    readonly type: string;
+    readonly name: string;
+    readonly settings: object;
+    readonly tls: TransportTls;
+    readonly setting: string;
+  }): void;
+}
+
+/** The part of a SQL server's settings the transport policy reads. */
+interface OrmSqlServerTransport {
+  readonly host: string;
+  readonly port?: number | undefined;
+  readonly password?: string | undefined;
+  readonly ssl?: boolean | undefined;
+  readonly insecure?: TransportInsecure | undefined;
 }
 
 class OrmSqlTypeToolImpl implements OrmSqlTypeTool {
@@ -119,6 +185,85 @@ class OrmSqlTypeToolImpl implements OrmSqlTypeTool {
         acquireTimeoutMs: given.pool?.acquireTimeoutMs ?? SQL_TIMEOUT_DEFAULTS.acquireMs,
       },
     };
+  }
+
+  isTlsOn(settings: object): boolean {
+    if (!this._isServer(settings)) {
+      return false;
+    }
+    return settings.ssl ?? !transportPolicy.isLoopback(settings.host);
+  }
+
+  tlsOf(isOn: boolean, own?: unknown): TransportTls {
+    if (!isOn) {
+      return 'none';
+    }
+    return typeof own === 'object' &&
+      own !== null &&
+      (own as { readonly rejectUnauthorized?: unknown }).rejectUnauthorized === false
+      ? 'unverified'
+      : 'verified';
+  }
+
+  sslOf(
+    settings: object,
+    own: unknown,
+    values: { readonly on: unknown; readonly off: unknown },
+  ): { readonly options: { readonly ssl?: unknown }; readonly tls: TransportTls } {
+    if (this._isServer(settings) && settings.ssl === false) {
+      return { options: { ssl: values.off }, tls: 'none' };
+    }
+    if (this.isTlsOn(settings)) {
+      return { options: { ssl: own ?? values.on }, tls: this.tlsOf(true, own) };
+    }
+    return own === undefined
+      ? { options: {}, tls: 'none' }
+      : { options: { ssl: own }, tls: this.tlsOf(own !== false, own) };
+  }
+
+  mssqlOf(
+    settings: object,
+    own?: { readonly trustServerCertificate?: unknown },
+  ): {
+    readonly options: { readonly encrypt: boolean; readonly trustServerCertificate: boolean };
+    readonly tls: TransportTls;
+  } {
+    if (!this.isTlsOn(settings)) {
+      return { options: { encrypt: false, trustServerCertificate: true }, tls: 'none' };
+    }
+    const isTrusted = own?.trustServerCertificate === true;
+    return {
+      options: { encrypt: true, trustServerCertificate: isTrusted },
+      tls: isTrusted ? 'unverified' : 'verified',
+    };
+  }
+
+  checkTransport(given: {
+    readonly type: string;
+    readonly name: string;
+    readonly settings: object;
+    readonly tls: TransportTls;
+    readonly setting: string;
+  }): void {
+    const { settings } = given;
+    if (!this._isServer(settings)) {
+      return;
+    }
+    transportPolicy.check({
+      kind: given.type,
+      name: given.name,
+      address:
+        settings.port === undefined ? settings.host : `${settings.host}:${String(settings.port)}`,
+      tls: given.tls,
+      hasCredentials: settings.password !== undefined,
+      insecure: settings.insecure,
+      setting: given.setting,
+    });
+  }
+
+  /** Whether settings are a SQL server's (they have a `host`). */
+  private _isServer(settings: object): settings is OrmSqlServerTransport {
+    return 'host' in settings && typeof settings.host === 'string';
   }
 }
 

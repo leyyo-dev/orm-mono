@@ -92,7 +92,11 @@ describe('options of the leyyo driver that reach the database library', () => {
     testMatch.same(first.record.statements, ['SET SESSION max_execution_time = 300000']);
     typeorms.$testReset();
     const second = fakeMysql();
-    await resolve('mysql', { ssl: false }, { driver: second.driver, ssl: tls });
+    await resolve(
+      'mysql',
+      { ssl: false, insecure: { reason: 'a closed network' } },
+      { driver: second.driver, ssl: tls },
+    );
     assert.equal(second.record.pools[0]?.['ssl'], undefined);
   });
 
@@ -111,8 +115,8 @@ describe('options of the leyyo driver that reach the database library', () => {
     assert.equal(done.mock.calls.length, 1);
   });
 
-  test('[orm-t171] Oracle: without ssl the service name is used over TCP; the default statement limit is the call timeout', async () => {
-    await resolve('oracle', {});
+  test('[orm-t171] Oracle: with ssl: false the service name is used over TCP; the default statement limit is the call timeout', async () => {
+    await resolve('oracle', { ssl: false, insecure: { reason: 'a closed network' } });
     const options = seen.oracle[0] ?? {};
     assert.ok(String(options['connectString']).includes('(PROTOCOL=TCP)'));
     assert.ok(String(options['connectString']).includes('(SERVICE_NAME=shop)'));

@@ -152,8 +152,9 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
         ...(o.pool?.acquireTimeoutMs === undefined
           ? {}
           : { acquireTimeout: o.pool.acquireTimeoutMs }),
-        // TLS with the defaults of `mariadb` (the certificate is verified).
-        ...(o.ssl === undefined ? {} : { ssl: o.ssl }),
+        // TLS with the defaults of `mariadb` (the certificate is verified); on by default off
+        // loopback (common-1660).
+        ...(ormSqlType.isTlsOn(o) ? { ssl: true } : {}),
         // MySQL's limit of the session (it applies to SELECT); `queryTimeout` of `mariadb` works
         // only on a MariaDB server.
         ...(o.statementTimeoutMs === undefined
@@ -179,7 +180,9 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
         user: o.user,
         ...(o.password === undefined ? {} : { password: o.password }),
         database: o.database,
-        options: { encrypt: o.ssl ?? false, trustServerCertificate: o.ssl !== true },
+        // Encrypted with the certificate verified, by default off loopback (common-1660); a
+        // private CA goes to NODE_EXTRA_CA_CERTS. On loopback without `ssl`, plain as before.
+        options: ormSqlType.mssqlOf(o).options,
         pool: {
           ...(o.pool?.max === undefined ? {} : { max: o.pool.max }),
           ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
@@ -414,6 +417,10 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
     this._clientClass = clientClass;
     this._options = options;
     this._listingsGiven = listings;
+    // Options given in code are checked at attach; a config section when it is read (at start).
+    if (given.options !== undefined) {
+      this._checkTransport(given.options);
+    }
   }
 
   /**
@@ -617,7 +624,11 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
     const own = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
     if (entry.adapterFrom !== undefined) {
       // Built only to read its settings; Prisma's adapter opens the pool.
-      this._settings = await ormSqlType.timeoutsOf(own.$leyyo.options());
+      const settings = await ormSqlType.timeoutsOf(own.$leyyo.options());
+      if (options === undefined) {
+        this._checkTransport(settings);
+      }
+      this._settings = settings;
       this._isOwned = true;
     } else {
       const shared = ormShare.find(own, sqls.list(), { kind: 'prisma', name: this.name });
@@ -763,6 +774,30 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
           await listing.removeIds([String(id)]);
         }
       }
+    });
+  }
+
+  /**
+   * Reports the pool Prisma's adapter opens itself (`mysql`, `mssql`) to the transport policy of
+   * `@leyyo/core` (common-1660): off loopback it goes with TLS and the certificate verified unless
+   * the SQL driver's options have `insecure: { reason }`. On `postgres` the adapter runs on the
+   * leyyo driver's pool, which reports itself.
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  private _checkTransport(settings: object): void {
+    if (this._given.entry.adapterFrom === undefined) {
+      return;
+    }
+    const prefix = `SQL_${this.type.toUpperCase()}`;
+    ormSqlType.checkTransport({
+      type: this.type,
+      name: this.name,
+      settings,
+      tls:
+        this.type === 'mssql'
+          ? ormSqlType.mssqlOf(settings).tls
+          : ormSqlType.tlsOf(ormSqlType.isTlsOn(settings)),
+      setting: `${prefix}_SSL, or ${prefix}_INSECURE_REASON`,
     });
   }
 

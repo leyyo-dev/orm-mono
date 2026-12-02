@@ -47,10 +47,10 @@ describe('options of the leyyo driver that reach the database library', () => {
     testMatch.same(config['sessionVariables'], { max_execution_time: 1500 });
   });
 
-  test('[orm-t123] MySQL: without the options no TLS, and the 5-minute default limits every session', async () => {
+  test('[orm-t123] MySQL: without the options verified TLS off loopback (common-1660), and the 5-minute default limits every session', async () => {
     const config = await configOf({});
-    assert.ok(!('ssl' in (config ?? {})));
-    testMatch.same(config?.['sessionVariables'], { max_execution_time: 300_000 });
+    assert.equal(config?.['ssl'], true);
+    testMatch.same(config['sessionVariables'], { max_execution_time: 300_000 });
   });
 
   test('[orm-t124] MySQL: the pool waits for a free connection at most pool.acquireTimeoutMs, 10 s by default', async () => {

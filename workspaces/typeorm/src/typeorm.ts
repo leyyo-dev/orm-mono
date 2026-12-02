@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { DeveloperError, logger, type AnyClass } from '@leyyo/core';
+import { DeveloperError, logger, type AnyClass, type TransportTls } from '@leyyo/core';
 import type { DisplayLookup } from '@leyyo/entity-types';
 import {
   createOrmOpening,
@@ -88,6 +88,11 @@ interface OrmTypeormTypeEntry {
   readonly config: string;
   readonly load: () => Promise<OrmSqlDriver<SqlBase>>;
   readonly optionsOf: (settings: object, native: OrmTypeormNative) => Record<string, unknown>;
+  /**
+   * How the connection is protected as `optionsOf` opens it, for the transport policy of
+   * `@leyyo/core` (common-1660); missing for a file (SQLite).
+   */
+  readonly tlsOf?: (settings: object, native: OrmTypeormNative) => TransportTls;
   /** The statement of the health check. */
   readonly pingSql: string;
   /**
@@ -97,6 +102,15 @@ interface OrmTypeormTypeEntry {
    */
   readonly libraryOf?: (settings: object, native: OrmTypeormNative) => Promise<unknown>;
 }
+
+/** The `ssl` of `.native(...)` (PostgreSQL, MySQL). */
+const sslOfNative = (native: OrmTypeormNative): unknown => (native as { ssl?: unknown }).ssl;
+
+/** The `options` of `.native(...)` (SQL Server: tedious's own options). */
+const mssqlOfNative = (
+  native: OrmTypeormNative,
+): { readonly trustServerCertificate?: unknown } | undefined =>
+  (native as { options?: { readonly trustServerCertificate?: unknown } }).options;
 
 /** The error classes of `@leyyo/sql` the errors of the ORM map to. */
 const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
@@ -137,7 +151,11 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
     pingSql: 'SELECT 1',
     libraryOf: (_settings, native) =>
       Promise.resolve(pgWithErrorListener(native.driver ?? requireOfTypeorm('pg'))),
-    optionsOf: (settings) => {
+    // As the leyyo driver: verified TLS by default off loopback, or the `ssl` of `.native(...)`
+    // (common-1660).
+    tlsOf: (settings, native) =>
+      ormSqlType.sslOf(settings, sslOfNative(native), { on: true, off: false }).tls,
+    optionsOf: (settings, native) => {
       const o = settings as SqlServerOptions;
       return {
         type: 'postgres',
@@ -146,7 +164,7 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
         username: o.user,
         ...(o.password === undefined ? {} : { password: o.password }),
         database: o.database,
-        ...(o.ssl === undefined ? {} : { ssl: o.ssl }),
+        ...ormSqlType.sslOf(o, sslOfNative(native), { on: true, off: false }).options,
         ...(o.connectTimeoutMs === undefined ? {} : { connectTimeoutMS: o.connectTimeoutMs }),
         ...(o.pool?.max === undefined ? {} : { poolSize: o.pool.max }),
         extra: {
@@ -166,15 +184,16 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
     config: 'leyyo.sql.mysql.SqlMysqlConfig',
     load: async () => (await import('@leyyo/sql-mysql')).SqlMysql,
     pingSql: 'SELECT 1',
+    tlsOf: (settings, native) =>
+      ormSqlType.sslOf(settings, sslOfNative(native), { on: {}, off: undefined }).tls,
     optionsOf: (settings, native) => {
       const o = settings as SqlServerOptions;
-      // As the leyyo driver: TLS with mysql2's defaults, or the details of `.native({ ssl })`.
-      const own = (native as { ssl?: unknown }).ssl;
+      // As the leyyo driver: TLS with mysql2's defaults (verified) by default off loopback
+      // (common-1660), or the details of `.native({ ssl })`.
       return {
         type: 'mysql',
         ...server(o),
-        ...(o.ssl === true ? { ssl: own ?? {} } : {}),
-        ...(o.ssl === false ? { ssl: undefined } : {}),
+        ...ormSqlType.sslOf(o, sslOfNative(native), { on: {}, off: undefined }).options,
       };
     },
     libraryOf: (settings, native) => {
@@ -192,6 +211,9 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
     config: 'leyyo.sql.mssql.SqlMssqlConfig',
     load: async () => (await import('@leyyo/sql-mssql')).SqlMssql,
     pingSql: 'SELECT 1',
+    // Encrypted with the certificate verified by default off loopback (common-1660); a private
+    // CA goes to `.native({ options: { cryptoCredentialsDetails: { ca } } })`.
+    tlsOf: (settings, native) => ormSqlType.mssqlOf(settings, mssqlOfNative(native)).tls,
     optionsOf: (settings, native) => {
       const o = settings as SqlServerOptions;
       const { connectTimeout, poolSize, ...rest } = server(o);
@@ -200,7 +222,10 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
       return {
         type: 'mssql',
         ...rest,
-        options: { encrypt: o.ssl ?? false, trustServerCertificate: o.ssl !== true },
+        options: {
+          ...mssqlOfNative(native),
+          ...ormSqlType.mssqlOf(o, mssqlOfNative(native)).options,
+        },
         ...(connectTimeout === undefined ? {} : { connectionTimeout: connectTimeout }),
         ...(o.statementTimeoutMs === undefined ? {} : { requestTimeout: o.statementTimeoutMs }),
         pool: {
@@ -220,6 +245,9 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
     load: async () => (await import('@leyyo/sql-oracle')).SqlOracle,
     pingSql: 'SELECT 1 FROM DUAL',
     libraryOf: async () => (await import('@leyyo/sql-oracle/sdk')).oracledb,
+    // TLS is the tcps scheme, on by default off loopback (common-1660); node-oracledb checks the
+    // server's certificate and name.
+    tlsOf: (settings) => ormSqlType.tlsOf(ormSqlType.isTlsOn(settings)),
     optionsOf: (settings) => {
       const o = settings as SqlServerOptions;
       const { database, ...rest } = server(o);
@@ -227,7 +255,9 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
         type: 'oracle',
         ...rest,
         // The leyyo driver's `database` is Oracle's service name; TLS is the tcps scheme.
-        ...(o.ssl === true ? { connectString: oracleConnectString(o) } : { serviceName: database }),
+        ...(ormSqlType.isTlsOn(o)
+          ? { connectString: oracleConnectString(o) }
+          : { serviceName: database }),
         ...(o.statementTimeoutMs === undefined
           ? {}
           : { extra: { sessionCallback: oracleSessionCallback(o.statementTimeoutMs) } }),
@@ -568,6 +598,10 @@ export class OrmTypeorm {
     this.name = name;
     this.type = given.type;
     this._given = given;
+    // Options given in code are checked at attach; a config section when it is read (at start).
+    if (given.options !== undefined) {
+      this._checkTransport(given.options);
+    }
   }
 
   /**
@@ -621,6 +655,27 @@ export class OrmTypeorm {
     await this._opening.run(() => this._open());
   }
 
+  /**
+   * Reports the connection to the transport policy of `@leyyo/core` (common-1660): off loopback it
+   * goes with TLS and the certificate verified unless the SQL driver's options have
+   * `insecure: { reason }`.
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  private _checkTransport(settings: object): void {
+    const { tlsOf } = this._given.entry;
+    if (tlsOf === undefined) {
+      return;
+    }
+    const prefix = `SQL_${this.type.toUpperCase()}`;
+    ormSqlType.checkTransport({
+      type: this.type,
+      name: this.name,
+      settings,
+      tls: tlsOf(settings, this._given.native),
+      setting: `${prefix}_SSL, the ssl or options of .native(...), or ${prefix}_INSECURE_REASON`,
+    });
+  }
+
   /** Opens the data source; on a failure after it opened, it is destroyed again. */
   private async _open(): Promise<void> {
     if (this._native !== undefined) {
@@ -631,6 +686,9 @@ export class OrmTypeorm {
     const built = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
     this._errors = built;
     const settings = await ormSqlType.timeoutsOf(built.$leyyo.options());
+    if (options === undefined) {
+      this._checkTransport(settings);
+    }
     const library = await entry.libraryOf?.(settings, this._given.native);
     const source = new DataSource({
       ...this._given.native,

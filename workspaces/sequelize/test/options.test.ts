@@ -120,9 +120,9 @@ describe('options of the leyyo driver that reach the database library', () => {
     assert.equal(seen.sessions[0]?.callTimeout, 2500);
   });
 
-  test('[orm-t150] Oracle: without the options, plain TCP and the 5-minute default call timeout', async () => {
+  test('[orm-t150] Oracle: without the options tcps off loopback (common-1660), and the 5-minute default call timeout', async () => {
     await resolve('oracle', {});
-    assert.equal(seen.oracle[0]?.['connectString'], 'db.test:4406/shop');
+    assert.equal(seen.oracle[0]?.['connectString'], 'tcps://db.test:4406/shop');
     assert.equal(seen.sessions[0]?.callTimeout, 300_000);
   });
 

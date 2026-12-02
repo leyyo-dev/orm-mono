@@ -90,6 +90,25 @@ with mysql2's defaults (or the details of `.native({ ssl })`) and the statement 
 `max_execution_time` of every new session (MySQL applies it to `SELECT`); on Oracle `ssl: true`
 connects over `tcps://` and the statement timeout is the `callTimeout` of every session.
 
+**Behaviour change (2026-12-02, common-1660):** off loopback the connection goes with TLS and the
+server's certificate verified by default, in every environment, through the transport policy of
+`@leyyo/core` (`transportPolicy`), as the SQL drivers of leyyo do. Before, TLS was off unless `ssl`
+was set, and SQL Server took any certificate (`trustServerCertificate`) unless `ssl` was `true`.
+
+- Without `ssl` (`SQL_<TYPE>_SSL`), a host off loopback gets TLS (`ssl: true` of pg, mysql2's defaults, `encrypt` of SQL Server, `tcps://` of
+  Oracle); a server without TLS then
+  fails the connect. On loopback (`localhost`, `127.0.0.1`, `::1`) nothing changes.
+- `ssl: false`, `.native({ ssl: { rejectUnauthorized: false } })` or
+  `.native({ options: { trustServerCertificate: true } })` off loopback is refused at attach (options in code) or when the instance
+  opens (the driver's config) with `leyyo.core.transport.refused` (orm-t210).
+- Fix: turn TLS on at the server and give its CA: `.native({ ssl: { ca } })` on PostgreSQL and MySQL,
+  `.native({ options: { cryptoCredentialsDetails: { ca } } })` on SQL Server. Only when something else protects the path
+  (a service mesh doing mTLS, a closed network), give the connection an exception with its reason:
+  `insecure: { reason: 'mTLS by the mesh' }` in the driver's options, or
+  `SQL_<TYPE>_INSECURE_REASON` (with a SQL driver that reads it: `@leyyo/sql-postgres` 2.0.25
+  and later). The reason is required in `staging` and `production`; every exception is warned about
+  once and listed in the health output (`transport-exceptions`).
+
 ## From `@Field` to the columns
 
 | `@Field`                                 | PostgreSQL         | MySQL         | SQL Server      | Oracle                     | SQLite        |
