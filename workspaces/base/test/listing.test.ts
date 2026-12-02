@@ -1,9 +1,18 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { Field } from '@leyyo/core';
+import { config, connections, Field, Pii, Secret, type HookSet } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { InLookup, OrmListing, ormSearchEngines, Search, SearchIndex } from '@leyyo/orm';
-import { SearchMemory, searches } from '@leyyo/search';
+import {
+  SearchHost,
+  SearchMemory,
+  SearchMemorySetup,
+  SearchUnavailableError,
+  searches,
+  type SearchHook,
+  type SearchOptions,
+  type SearchSettings,
+} from '@leyyo/search';
 
 @SearchIndex('notes')
 class Note {
@@ -155,6 +164,45 @@ describe('search', () => {
       at: '1970-01-01T00:00:00.000Z',
     });
     assert.equal(new OrmListing(Plain, rows).index, undefined);
+  });
+
+  test('[orm-t202] a @Secret field never reaches the index, a @Pii one only as a @Search field', async () => {
+    class Patient {
+      @Field('leyyo.core.PlainText') id!: string;
+      @Field('leyyo.core.PlainText') @Search('high') ward!: string;
+      @Field('leyyo.core.PlainText') @Pii() name!: string;
+      @Field('leyyo.core.PlainText') @Pii() @Search('middle') nickname!: string;
+      @Field('leyyo.core.PlainText') @Secret() pin!: string;
+      @Field('leyyo.core.PlainText') @Secret() @Search('middle') token!: string;
+      @Field('leyyo.core.PlainText') note!: string;
+    }
+    const row: Patient = {
+      id: 'p1',
+      ward: 'B',
+      name: 'Ada Corvelli',
+      nickname: 'ace',
+      pin: 'pin-48213',
+      token: 'tk-99172',
+      note: 'calm',
+    };
+    const listing = new OrmListing(Patient, {
+      byIds: () => Promise.resolve([row]),
+      page: () => Promise.resolve({ rows: [row], total: 1 }),
+    });
+    testMatch.same(Object.keys(listing.spec().fields).sort(), ['low', 'nickname', 'ward']);
+    testMatch.same(listing.document(row), {
+      id: 'p1',
+      ward: 'B',
+      nickname: 'ace',
+      low: ['calm'],
+    });
+    const engine = await memoryEngine();
+    await listing.attachSearch(engine);
+    await listing.indexRows([row]);
+    const written = JSON.stringify([listing.document(row), listing.suggestDocument(row)]);
+    for (const value of ['Ada Corvelli', 'pin-48213', 'tk-99172']) {
+      assert.equal(written.includes(value), false, written);
+    }
   });
 
   test('[orm-t26] refuses a @Search field no search type holds', () => {
@@ -309,5 +357,73 @@ describe('ids of lookups', () => {
     assert.equal(OrmListing.idValueOf('9007199254740993', 'bigint'), 9007199254740993n);
     assert.equal(OrmListing.idValueOf('a1', 'string'), 'a1');
     assert.equal(OrmListing.idValueOf('a1', undefined), 'a1');
+  });
+});
+
+/** A memory engine whose open fails while `FlakyMemory.isDown`: a server that is down. */
+class FlakyMemory extends SearchMemory {
+  static isDown = false;
+
+  static override create(name?: string): SearchMemorySetup {
+    return new SearchMemorySetup(
+      name,
+      (settings, n, _library, hooks) => new FlakyMemory(n, settings, hooks),
+      undefined,
+    );
+  }
+
+  protected constructor(
+    name: string,
+    settings: SearchSettings<SearchOptions, SearchOptions>,
+    hooks: HookSet<SearchHook> | undefined,
+  ) {
+    super(name, settings, hooks);
+  }
+
+  protected override open(): ReturnType<SearchMemory['open']> {
+    return FlakyMemory.isDown
+      ? Promise.reject(new SearchUnavailableError({ engine: this.name, op: 'connect' }))
+      : super.open();
+  }
+}
+
+describe('an optional search engine down at start', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    FlakyMemory.isDown = false;
+    connections.$testReset();
+    config.$testReset();
+  });
+
+  test('[orm-t203] attaching the search stops nothing; the indexes are made when the engine is back, and the search works', async () => {
+    vi.useFakeTimers();
+    config.load({ sources: [testTool.source()] });
+    FlakyMemory.isDown = true;
+    const engine = FlakyMemory.create().configure({}).optional().attach();
+    const host = new SearchHost();
+    try {
+      await host.connect();
+      const connection = connections.find('search', 'main');
+      assert.equal(connection?.isUp, false);
+      const listing = new OrmListing(Note, rows);
+      await listing.attachSearch(engine);
+      assert.equal(listing.engine, engine);
+      await assert.rejects(listing.search({ query: 'apple' }), SearchUnavailableError);
+      FlakyMemory.isDown = false;
+      await vi.advanceTimersByTimeAsync(1000);
+      assert.equal(connection.isUp, true);
+      // The listener of the return made the indexes.
+      assert.equal(connection.isRestoring, false);
+      testMatch.same([...engine.native.keys()].sort(), ['notes', 'notes_suggest']);
+      vi.useRealTimers();
+      await listing.indexRows(NOTES);
+      const found = await listing.search({ query: 'apple' });
+      testMatch.same(
+        found.items.map((n) => n.id),
+        ['n1'],
+      );
+    } finally {
+      await host.close();
+    }
   });
 });

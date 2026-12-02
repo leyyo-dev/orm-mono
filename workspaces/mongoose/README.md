@@ -128,7 +128,7 @@ store, `isOwned` whether the instance opened it.
 ## Lookups and search
 
 The fields of a model fill its lookup with `@InLookup(key)` (`name` by default; `icon`, `color`,
-`bgColor`, `url`) and go into its search index with `@Search('high' | 'middle', { type? })`, as in leyyo/entity-mono: the lookup search looks at the `high` and `middle` texts only (a second index, `{index}_suggest`), `search` sees every text of the model (the others as `low`) and filters and sorts the marked fields; `@SearchIndex(name)` names
+`bgColor`, `url`) and go into its search index with `@Search('high' | 'middle', { type? })`, as in leyyo/entity-mono: the lookup search looks at the `high` and `middle` texts only (a second index, `{index}_suggest`), `search` sees every text of the model (the others as `low`, never a `@Pii` or `@Secret` field) and filters and sorts the marked fields; `@SearchIndex(name)` names
 the index (snake_case; the class name in snake_case without it). These decorators come from
 `@leyyo/orm`. `.search(engine?)` gives the engine of `@leyyo/search` (`main` by default, or the
 engine itself); without it nothing is indexed and a lookup query is refused (`leyyo.orm.no-search`).

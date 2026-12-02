@@ -1,4 +1,11 @@
-import { DeveloperError, logger, type AnyClass } from '@leyyo/core';
+import {
+  connections,
+  DeveloperError,
+  GatewayTimeoutError,
+  logger,
+  ServiceUnavailableError,
+  type AnyClass,
+} from '@leyyo/core';
 import {
   LookupKeyItems,
   type DisplayLookup,
@@ -46,6 +53,10 @@ export interface OrmListingModel {
   /** The search index, snake_case; the name in snake_case when missing. */
   readonly index?: string;
 }
+
+/** The FQNs of the pipes of `@Pii` and `@Secret` of `@leyyo/core`. */
+const PII_FQN = 'leyyo.core.Pii';
+const SECRET_FQN = 'leyyo.core.Secret';
 
 /** Whether a text is an id of a type, in the form the database gives it back. */
 const ID_CHECKS: Readonly<Record<OrmIdType, (id: string) => boolean>> = {
@@ -120,6 +131,12 @@ export class OrmListing<R extends object> {
   /** The texts of the model without `@Search`: a list search sees them as `low`. */
   private readonly _lowFields: readonly string[];
   private _engine: SearchBase | undefined;
+  /** Whether the indexes are still to be made: the engine was down when the search was attached. */
+  private _isIndexPending = false;
+  /** The making of the indexes under way, shared by the calls meanwhile. */
+  private _indexing: Promise<void> | undefined;
+  /** Removes the listener of the engine's return, once the indexes are made. */
+  private _offRestore: (() => void) | undefined;
 
   /**
    * The id type of a field of a class by its `@Field`: `number` for an integer or a number,
@@ -171,6 +188,12 @@ export class OrmListing<R extends object> {
       const low: string[] = [];
       for (const field of fields) {
         const marked = searched.get(field.name);
+        const privacy = this._privacyOf(field);
+        if (privacy === 'secret' || (privacy === 'pii' && marked === undefined)) {
+          // The index is an exit like a log line: a `@Secret` field never reaches it, a `@Pii`
+          // one only as a `@Search` field, a choice the model made on purpose.
+          continue;
+        }
         if (marked !== undefined) {
           specs.set(field.name, this._searchSpec(field, marked.type));
         } else if (
@@ -263,6 +286,7 @@ export class OrmListing<R extends object> {
       };
     }
     const { engine, index } = this._searchOf();
+    await this._indexed();
     const result = await engine.search(`${index}${SUGGEST}`, { query, limit, offset });
     const items = await this._inOrder(result.items.map((d) => d.id));
     return {
@@ -277,6 +301,7 @@ export class OrmListing<R extends object> {
    */
   async search(request: SearchRequest): Promise<OrmPage<R>> {
     const { engine, index } = this._searchOf();
+    await this._indexed();
     const { limit, offset } = this._pageOf(request, true);
     const result = await engine.search(index, { ...request, limit, offset });
     const items = await this._inOrder(result.items.map((d) => d.id));
@@ -310,7 +335,7 @@ export class OrmListing<R extends object> {
 
   /**
    * The search document of a row: its id, its `@Search` fields (dates as ISO 8601) and `low`, the
-   * other texts.
+   * other texts. A `@Secret` field is never in it, a `@Pii` one only as a `@Search` field.
    * @see ISO 8601
    */
   document(row: R): SearchDocument {
@@ -347,15 +372,47 @@ export class OrmListing<R extends object> {
 
   /**
    * Uses an engine for the index and makes the index there; does nothing for a model without
-   * one. The adapter calls it at bootstrap.
+   * one. The adapter calls it at bootstrap. An engine whose setup said `.optional()` and that is
+   * down (or does not answer in time) never stops the start: the indexes are made when it comes
+   * back (`Connection.onRestore` of `@leyyo/core`), or before the first search or index write
+   * that finds it up, whichever comes first; until then those fail with the engine's error.
+   * @throws {BaseError} the error of a required engine, which stops the start.
    */
   async attachSearch(engine: SearchBase): Promise<void> {
     if (this.index === undefined) {
       return;
     }
-    await engine.ensureIndex(this.index, this.spec());
-    await engine.ensureIndex(`${this.index}${SUGGEST}`, this.suggestSpec());
+    this._offRestore?.();
+    this._offRestore = undefined;
+    this._isIndexPending = true;
+    this._indexing = undefined;
     this._engine = engine;
+    try {
+      await this._indexed();
+    } catch (e) {
+      const connection = connections.find('search', engine.name);
+      const isDown =
+        e instanceof ServiceUnavailableError ||
+        e instanceof GatewayTimeoutError ||
+        connection?.isUp === false;
+      if (
+        connection === undefined ||
+        connection.isRequired ||
+        e instanceof DeveloperError ||
+        !isDown
+      ) {
+        this._engine = undefined;
+        throw e;
+      }
+      log.warn('The search engine of a model is down; its indexes are made once it is back', e, {
+        model: this.name,
+        index: this.index,
+        engine: engine.name,
+      });
+      // Run on every return of the engine until the indexes are made; `connections.stop` of the
+      // engine's area removes it at shutdown.
+      this._offRestore = connection.onRestore(() => this._indexed());
+    }
   }
 
   /**
@@ -376,6 +433,7 @@ export class OrmListing<R extends object> {
   /** Writes rows into the index; the adapter calls it after they were written. */
   async indexRows(rows: readonly R[]): Promise<void> {
     if (this.index !== undefined && this._engine !== undefined && rows.length > 0) {
+      await this._indexed();
       await Promise.all([
         this._engine.upsert(
           this.index,
@@ -392,6 +450,7 @@ export class OrmListing<R extends object> {
   /** Removes ids from the index; the adapter calls it after the rows were deleted. */
   async removeIds(ids: readonly string[]): Promise<void> {
     if (this.index !== undefined && this._engine !== undefined && ids.length > 0) {
+      await this._indexed();
       await Promise.all([
         this._engine.delete(this.index, ids),
         this._engine.delete(`${this.index}${SUGGEST}`, ids),
@@ -415,6 +474,33 @@ export class OrmListing<R extends object> {
         return offset;
       }
     }
+  }
+
+  /**
+   * Makes the indexes when they are still to be made (the engine was down at the start); the
+   * calls meanwhile share one making. Once made, removes the listener of the engine's return.
+   * @throws {BaseError} the error of the engine.
+   */
+  private _indexed(): Promise<void> {
+    const engine = this._engine;
+    const index = this.index;
+    if (!this._isIndexPending || engine === undefined || index === undefined) {
+      return Promise.resolve();
+    }
+    this._indexing ??= (async () => {
+      try {
+        await engine.ensureIndex(index, this.spec());
+        await engine.ensureIndex(`${index}${SUGGEST}`, this.suggestSpec());
+        if (this._engine === engine) {
+          this._isIndexPending = false;
+          this._offRestore?.();
+          this._offRestore = undefined;
+        }
+      } finally {
+        this._indexing = undefined;
+      }
+    })();
+    return this._indexing;
   }
 
   private _searchOf(): { engine: SearchBase; index: string } {
@@ -512,6 +598,12 @@ export class OrmListing<R extends object> {
       case 'unknown':
         return undefined;
     }
+  }
+
+  /** Whether a field is `@Secret`, `@Pii` or neither, by the pipes of `@leyyo/core` on it. */
+  private _privacyOf(field: OrmFieldModel): 'secret' | 'pii' | undefined {
+    const fqns = [...field.spec.pipes.values()].flat().map((p) => p.spec.fqn);
+    return fqns.includes(SECRET_FQN) ? 'secret' : fqns.includes(PII_FQN) ? 'pii' : undefined;
   }
 
   private _searchValue(value: unknown, spec: SearchFieldSpec): SearchValue | undefined {
