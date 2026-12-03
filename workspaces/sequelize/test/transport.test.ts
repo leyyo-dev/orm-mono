@@ -12,7 +12,9 @@ import {
 
 @SequelizeModel('orm_sequelize_transport_note')
 class OrmSequelizeTransportNote {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
 }
 
 afterEach(() => {

@@ -127,7 +127,8 @@ import type { PrismaClient } from './generated/prisma/client.ts';
 
 @Injectable()
 export class NoteService {
-  @InjectPrisma() accessor db!: OrmPrisma<PrismaClient>;
+  @InjectPrisma()
+  accessor db!: OrmPrisma<PrismaClient>;
 
   find(id: number) {
     return this.db.native.note.findUnique({ where: { id } });

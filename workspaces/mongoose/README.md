@@ -59,11 +59,21 @@ import { Max, MaxLength, Min } from '@leyyo/rule-validator';
 @MongooseModel('notes', { schema: { timestamps: true } })
 @Index({ fields: { status: 1, score: -1 } })
 export class Note {
-  @Field('leyyo.core.PlainText') id!: string; // Mongoose's id, the text of _id; not a path
-  @Field('leyyo.core.PlainText') @MaxLength(100) @Index() title!: string;
-  @Field('leyyo.core.Integer') @Min(0) @Max(10) score!: number;
-  @Field("'draft' | 'sent'") status!: 'draft' | 'sent';
-  @Field('leyyo.core.PlainText') @Ref(() => User) author!: string;
+  @Field('leyyo.core.PlainText')
+  id!: string; // Mongoose's id, the text of _id; not a path
+  @Field('leyyo.core.PlainText')
+  @MaxLength(100)
+  @Index()
+  title!: string;
+  @Field('leyyo.core.Integer')
+  @Min(0)
+  @Max(10)
+  score!: number;
+  @Field("'draft' | 'sent'")
+  status!: 'draft' | 'sent';
+  @Field('leyyo.core.PlainText')
+  @Ref(() => User)
+  author!: string;
 
   get label(): string {
     return `#${this.title}`; // a virtual
@@ -114,7 +124,8 @@ import { InjectMongoose, type OrmMongoose } from '@leyyo/orm-mongoose';
 
 @Injectable()
 export class NoteService {
-  @InjectMongoose() accessor db!: OrmMongoose;
+  @InjectMongoose()
+  accessor db!: OrmMongoose;
 
   find(id: string) {
     return this.db.model(Note).findById(id).populate('author');
@@ -136,9 +147,15 @@ engine itself); without it nothing is indexed and a lookup query is refused (`le
 ```ts
 @MongooseModel('notes')
 class Note {
-  @Field('leyyo.core.PlainText') id!: string;
-  @Field('leyyo.core.PlainText') @InLookup() @Search('high') title!: string;
-  @Field("'draft' | 'sent'") @Search('middle') status!: 'draft' | 'sent';
+  @Field('leyyo.core.PlainText')
+  id!: string;
+  @Field('leyyo.core.PlainText')
+  @InLookup()
+  @Search('high')
+  title!: string;
+  @Field("'draft' | 'sent'")
+  @Search('middle')
+  status!: 'draft' | 'sent';
 }
 
 OrmMongoose.create().configure().models(Note).search().attach();

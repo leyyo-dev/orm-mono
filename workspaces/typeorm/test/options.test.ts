@@ -30,7 +30,9 @@ vi.mock('@leyyo/sql-oracle/sdk', async (importOriginal) => ({
 
 @TypeormEntity('orm_typeorm_option_note')
 class OrmTypeormOptionNote {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
 }
 
 const SERVER = { host: 'db.test', port: 4406, database: 'shop', user: 'app', password: 'secret' };

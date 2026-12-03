@@ -22,7 +22,9 @@ import { SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres'
 
 @SequelizeModel('orm_sequelize_shelf')
 class OrmSequelizeShelf {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
   @Field('leyyo.core.PlainText')
   @MaxLength(40)
   @Index({ isUnique: true })
@@ -37,13 +39,27 @@ class OrmSequelizeShelf {
 @SequelizeModel('orm_sequelize_item')
 @Index({ fields: ['kind', 'qty'] })
 class OrmSequelizeItem {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') @MaxLength(60) @InLookup() @Search('high') name!: string;
-  @Field('leyyo.core.Integer') @Min(0) @Max(100) qty!: number;
-  @Field("'tool' | 'part'") @Search('middle') kind!: 'tool' | 'part';
-  @Field('List<leyyo.core.PlainText>') tags!: string[];
-  @Field('leyyo.core.PlainText | null') note!: string | null;
-  @Field('leyyo.core.Integer | undefined') shelfId?: number;
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  @MaxLength(60)
+  @InLookup()
+  @Search('high')
+  name!: string;
+  @Field('leyyo.core.Integer')
+  @Min(0)
+  @Max(100)
+  qty!: number;
+  @Field("'tool' | 'part'")
+  @Search('middle')
+  kind!: 'tool' | 'part';
+  @Field('List<leyyo.core.PlainText>')
+  tags!: string[];
+  @Field('leyyo.core.PlainText | null')
+  note!: string | null;
+  @Field('leyyo.core.Integer | undefined')
+  shelfId?: number;
   @Field('unknown | undefined')
   @BelongsTo(() => OrmSequelizeShelf, { foreignKey: 'shelfId', onDelete: 'CASCADE' })
   shelf?: unknown;
@@ -51,7 +67,8 @@ class OrmSequelizeItem {
 
 @SequelizeModel()
 class NoKey {
-  @Field('leyyo.core.PlainText') name!: string;
+  @Field('leyyo.core.PlainText')
+  name!: string;
 }
 
 const OPTIONS: SqlPostgresOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };
@@ -107,7 +124,8 @@ describe('setup', () => {
   test('[orm-t155] @InjectSequelize reads the pool on every access', () => {
     @Injectable()
     class Store {
-      @InjectSequelize('store') accessor db!: OrmSequelize;
+      @InjectSequelize('store')
+      accessor db!: OrmSequelize;
     }
     const store = new Store();
     assert.equal(

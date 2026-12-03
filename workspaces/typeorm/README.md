@@ -59,10 +59,17 @@ import { MaxLength } from '@leyyo/rule-validator';
 @TypeormEntity('notes')
 @Index({ fields: ['status', 'createdAt'] })
 export class Note {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') @MaxLength(100) title!: string;
-  @Field("'draft' | 'sent'") status!: 'draft' | 'sent';
-  @Field('unknown') @ManyToOne(() => User, { inverse: 'notes' }) author!: User;
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  @MaxLength(100)
+  title!: string;
+  @Field("'draft' | 'sent'")
+  status!: 'draft' | 'sent';
+  @Field('unknown')
+  @ManyToOne(() => User, { inverse: 'notes' })
+  author!: User;
 }
 
 // The connection's settings come from SQL_POSTGRES_* (a name adds itself: SQL_POSTGRES_REPORTS_*).
@@ -146,7 +153,8 @@ import { InjectTypeorm, type OrmTypeorm } from '@leyyo/orm-typeorm';
 
 @Injectable()
 export class NoteService {
-  @InjectTypeorm() accessor db!: OrmTypeorm;
+  @InjectTypeorm()
+  accessor db!: OrmTypeorm;
 
   find(id: number) {
     return this.db.repository(Note).findOne({ where: { id }, relations: { author: true } });
@@ -167,9 +175,16 @@ engine itself); without it nothing is indexed and a lookup query is refused (`le
 ```ts
 @TypeormEntity('notes')
 class Note {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') @InLookup() @Search('high') title!: string;
-  @Field("'draft' | 'sent'") @Search('middle') status!: 'draft' | 'sent';
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  @InLookup()
+  @Search('high')
+  title!: string;
+  @Field("'draft' | 'sent'")
+  @Search('middle')
+  status!: 'draft' | 'sent';
 }
 
 OrmTypeorm.create().configure('postgres').entities(Note).search().attach();

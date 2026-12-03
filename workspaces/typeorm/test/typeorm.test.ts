@@ -23,28 +23,51 @@ import { SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres'
 import { infraReset, metricsRecorder } from '../../../test/support.ts';
 
 class Address {
-  @Field('leyyo.core.PlainText') city!: string;
+  @Field('leyyo.core.PlainText')
+  city!: string;
 }
 
 @TypeormEntity('orm_typeorm_author')
 class OrmTypeormAuthor {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') @MaxLength(50) @Index({ isUnique: true }) name!: string;
-  @Field('unknown') @OneToMany(() => OrmTypeormNote, 'author') notes!: OrmTypeormNote[];
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  @MaxLength(50)
+  @Index({ isUnique: true })
+  name!: string;
+  @Field('unknown')
+  @OneToMany(() => OrmTypeormNote, 'author')
+  notes!: OrmTypeormNote[];
 }
 
 @TypeormEntity('orm_typeorm_note')
 @Index({ fields: ['status', 'score'] })
 class OrmTypeormNote {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') @MaxLength(20) title!: string;
-  @Field('leyyo.core.Integer') @Min(0) @Max(10) score!: number;
-  @Field("'draft' | 'sent'") status!: 'draft' | 'sent';
-  @Field('leyyo.core.PlainText | null') body!: string | null;
-  @Field('List<leyyo.core.PlainText>') tags!: string[];
-  @Field(Address) address!: Address;
-  @Field('bigint') @Column({ default: 0 }) views!: bigint;
-  @Field('date | undefined') @Column({ createDate: true }) createdAt?: Date;
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  @MaxLength(20)
+  title!: string;
+  @Field('leyyo.core.Integer')
+  @Min(0)
+  @Max(10)
+  score!: number;
+  @Field("'draft' | 'sent'")
+  status!: 'draft' | 'sent';
+  @Field('leyyo.core.PlainText | null')
+  body!: string | null;
+  @Field('List<leyyo.core.PlainText>')
+  tags!: string[];
+  @Field(Address)
+  address!: Address;
+  @Field('bigint')
+  @Column({ default: 0 })
+  views!: bigint;
+  @Field('date | undefined')
+  @Column({ createDate: true })
+  createdAt?: Date;
   @Field('unknown')
   @ManyToOne(() => OrmTypeormAuthor, { inverse: 'notes', onDelete: 'CASCADE' })
   author!: OrmTypeormAuthor;
@@ -52,18 +75,27 @@ class OrmTypeormNote {
 
 @TypeormEntity('orm_typeorm_memo')
 class OrmTypeormMemo {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') @InLookup() @Search('high') title!: string;
-  @Field("'low' | 'high'") @Search('middle') level!: 'low' | 'high';
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  @InLookup()
+  @Search('high')
+  title!: string;
+  @Field("'low' | 'high'")
+  @Search('middle')
+  level!: 'low' | 'high';
 }
 
 @TypeormEntity()
 class NoKey {
-  @Field('leyyo.core.PlainText') name!: string;
+  @Field('leyyo.core.PlainText')
+  name!: string;
 }
 
 class Plain {
-  @Field('leyyo.core.PlainText') name!: string;
+  @Field('leyyo.core.PlainText')
+  name!: string;
 }
 
 const OPTIONS: SqlPostgresOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };
@@ -174,7 +206,8 @@ describe('setup', () => {
   test('[orm-t182] @InjectTypeorm reads the pool on every access', () => {
     @Injectable()
     class Notes {
-      @InjectTypeorm('notes') accessor db!: OrmTypeorm;
+      @InjectTypeorm('notes')
+      accessor db!: OrmTypeorm;
     }
     const notes = new Notes();
     assert.equal(

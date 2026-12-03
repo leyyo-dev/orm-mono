@@ -6,22 +6,39 @@ import { ormModel } from '@leyyo/orm';
 import { Matches, Max, MaxLength, Min } from '@leyyo/rule-validator';
 
 class Address {
-  @Field('leyyo.core.PlainText') city!: string;
+  @Field('leyyo.core.PlainText')
+  city!: string;
 }
 
 class Person {
-  @Field('leyyo.core.PlainText') @MaxLength(100) @Matches(/^[A-Z]/) name!: string;
-  @Field('leyyo.core.Integer') @Min(0) @Max(150) age!: number;
-  @Field('number | undefined') score?: number;
-  @Field('boolean | null') isActive!: boolean | null;
-  @Field('date') bornAt!: Date;
-  @Field('bigint') balance!: bigint;
-  @Field("'draft' | 'sent'") status!: 'draft' | 'sent';
-  @Field('List<leyyo.core.PlainText>') tags!: string[];
-  @Field('Record<leyyo.core.PlainText, leyyo.core.Integer>') counts!: Record<string, number>;
-  @Field(Address) address!: Address;
-  @Field(arrayType(classNode(Address))) history!: Address[];
-  @Field('unknown') extra!: unknown;
+  @Field('leyyo.core.PlainText')
+  @MaxLength(100)
+  @Matches(/^[A-Z]/)
+  name!: string;
+  @Field('leyyo.core.Integer')
+  @Min(0)
+  @Max(150)
+  age!: number;
+  @Field('number | undefined')
+  score?: number;
+  @Field('boolean | null')
+  isActive!: boolean | null;
+  @Field('date')
+  bornAt!: Date;
+  @Field('bigint')
+  balance!: bigint;
+  @Field("'draft' | 'sent'")
+  status!: 'draft' | 'sent';
+  @Field('List<leyyo.core.PlainText>')
+  tags!: string[];
+  @Field('Record<leyyo.core.PlainText, leyyo.core.Integer>')
+  counts!: Record<string, number>;
+  @Field(Address)
+  address!: Address;
+  @Field(arrayType(classNode(Address)))
+  history!: Address[];
+  @Field('unknown')
+  extra!: unknown;
 }
 
 class Empty {

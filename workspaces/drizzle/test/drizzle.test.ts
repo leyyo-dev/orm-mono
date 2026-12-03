@@ -68,7 +68,8 @@ describe('setup', () => {
   test('[orm-t69] @InjectDrizzle reads the pool on every access', () => {
     @Injectable()
     class Notes {
-      @InjectDrizzle('notes') accessor db!: OrmDrizzle<typeof schema>;
+      @InjectDrizzle('notes')
+      accessor db!: OrmDrizzle<typeof schema>;
     }
     const injected = new Notes();
     assert.equal(

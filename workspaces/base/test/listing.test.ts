@@ -16,22 +16,41 @@ import {
 
 @SearchIndex('notes')
 class Note {
-  @Field('leyyo.core.PlainText') id!: string;
-  @Field('leyyo.core.PlainText') @InLookup() @Search('high') title!: string;
-  @Field("'draft' | 'sent'") @InLookup('color') @Search('middle') status!: 'draft' | 'sent';
-  @Field('leyyo.core.Integer') @Search('middle') score!: number;
-  @Field('List<leyyo.core.PlainText>') @Search('middle', { type: 'keyword' }) tags!: string[];
-  @Field('date') @Search('middle') at!: Date;
-  @Field('leyyo.core.PlainText | null') @InLookup('icon') icon!: string | null;
+  @Field('leyyo.core.PlainText')
+  id!: string;
+  @Field('leyyo.core.PlainText')
+  @InLookup()
+  @Search('high')
+  title!: string;
+  @Field("'draft' | 'sent'")
+  @InLookup('color')
+  @Search('middle')
+  status!: 'draft' | 'sent';
+  @Field('leyyo.core.Integer')
+  @Search('middle')
+  score!: number;
+  @Field('List<leyyo.core.PlainText>')
+  @Search('middle', { type: 'keyword' })
+  tags!: string[];
+  @Field('date')
+  @Search('middle')
+  at!: Date;
+  @Field('leyyo.core.PlainText | null')
+  @InLookup('icon')
+  icon!: string | null;
 }
 
 class Bad {
-  @Field('leyyo.core.PlainText') id!: string;
-  @Field('unknown') @Search('middle') extra!: unknown;
+  @Field('leyyo.core.PlainText')
+  id!: string;
+  @Field('unknown')
+  @Search('middle')
+  extra!: unknown;
 }
 
 class Plain {
-  @Field('leyyo.core.PlainText') id!: string;
+  @Field('leyyo.core.PlainText')
+  id!: string;
 }
 
 const NOTES: [Note, Note, Note] = [
@@ -168,13 +187,27 @@ describe('search', () => {
 
   test('[orm-t202] a @Secret field never reaches the index, a @Pii one only as a @Search field', async () => {
     class Patient {
-      @Field('leyyo.core.PlainText') id!: string;
-      @Field('leyyo.core.PlainText') @Search('high') ward!: string;
-      @Field('leyyo.core.PlainText') @Pii() name!: string;
-      @Field('leyyo.core.PlainText') @Pii() @Search('middle') nickname!: string;
-      @Field('leyyo.core.PlainText') @Secret() pin!: string;
-      @Field('leyyo.core.PlainText') @Secret() @Search('middle') token!: string;
-      @Field('leyyo.core.PlainText') note!: string;
+      @Field('leyyo.core.PlainText')
+      id!: string;
+      @Field('leyyo.core.PlainText')
+      @Search('high')
+      ward!: string;
+      @Field('leyyo.core.PlainText')
+      @Pii()
+      name!: string;
+      @Field('leyyo.core.PlainText')
+      @Pii()
+      @Search('middle')
+      nickname!: string;
+      @Field('leyyo.core.PlainText')
+      @Secret()
+      pin!: string;
+      @Field('leyyo.core.PlainText')
+      @Secret()
+      @Search('middle')
+      token!: string;
+      @Field('leyyo.core.PlainText')
+      note!: string;
     }
     const row: Patient = {
       id: 'p1',
@@ -315,8 +348,11 @@ describe('search', () => {
 });
 
 class Counted {
-  @Field('leyyo.core.Integer') id!: number;
-  @Field('leyyo.core.PlainText') @InLookup() title!: string;
+  @Field('leyyo.core.Integer')
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  @InLookup()
+  title!: string;
 }
 
 /** Rows that record the ids they were asked for and know none. */

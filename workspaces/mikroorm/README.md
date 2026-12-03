@@ -70,9 +70,15 @@ import { ManyToOne, MikroormEntity, OrmMikroorm, PrimaryKey } from '@leyyo/orm-m
 
 @MikroormEntity('books')
 export class Book {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') @Search('high') title!: string;
-  @Field('unknown') @ManyToOne(() => Author, { inverse: 'books' }) author!: Author;
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  @Search('high')
+  title!: string;
+  @Field('unknown')
+  @ManyToOne(() => Author, { inverse: 'books' })
+  author!: Author;
 }
 
 // The connection's settings come from SQL_POSTGRES_* (a name adds itself: SQL_POSTGRES_REPORTS_*).
@@ -109,7 +115,8 @@ MikroORM's identity map is per entity manager: take a new one per unit of work w
 ```ts
 @Injectable()
 export class BookService {
-  @InjectMikroorm() accessor db!: OrmMikroorm;
+  @InjectMikroorm()
+  accessor db!: OrmMikroorm;
 
   async rename(id: number, title: string) {
     const em = this.db.fork();

@@ -55,13 +55,21 @@ describe('relational decorators', () => {
   @decorators.entity('rows', { schema: 'public' })
   @decorators.index({ fields: ['a', 'b'], isUnique: true })
   class Row {
-    @Field('leyyo.core.Integer') @decorators.primaryKey({ generated: 'increment' }) id!: number;
-    @Field('leyyo.core.PlainText') @decorators.index() @decorators.own({ width: 3 }) a!: string;
-    @Field('leyyo.core.PlainText') b!: string;
+    @Field('leyyo.core.Integer')
+    @decorators.primaryKey({ generated: 'increment' })
+    id!: number;
+    @Field('leyyo.core.PlainText')
+    @decorators.index()
+    @decorators.own({ width: 3 })
+    a!: string;
+    @Field('leyyo.core.PlainText')
+    b!: string;
     @Field('unknown')
     @decorators.manyToOne(() => Row, { onDelete: 'SET NULL' })
     parent!: Row;
-    @Field('unknown') @decorators.oneToMany(() => Row, 'parent') children!: Row[];
+    @Field('unknown')
+    @decorators.oneToMany(() => Row, 'parent')
+    children!: Row[];
   }
 
   test('[orm-t60] keeps what the decorators say under the names of the adapter', () => {
@@ -96,7 +104,8 @@ describe('injection', () => {
     const InjectSample = ormInject.create('Sample', pool);
     @Injectable()
     class Reader {
-      @InjectSample('reports') accessor item!: Item;
+      @InjectSample('reports')
+      accessor item!: Item;
     }
     const reader = new Reader();
     assert.equal(await testTool.rejectionCodeOf(() => reader.item), 'leyyo.orm.not-found');

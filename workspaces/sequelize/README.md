@@ -91,10 +91,17 @@ import { BelongsTo, OrmSequelize, PrimaryKey, SequelizeModel } from '@leyyo/orm-
 
 @SequelizeModel('items')
 export class Item {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') @Search('high') name!: string;
-  @Field('leyyo.core.Integer | undefined') shelfId?: number;
-  @Field('unknown | undefined') @BelongsTo(() => Shelf, { foreignKey: 'shelfId' }) shelf?: unknown;
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  @Search('high')
+  name!: string;
+  @Field('leyyo.core.Integer | undefined')
+  shelfId?: number;
+  @Field('unknown | undefined')
+  @BelongsTo(() => Shelf, { foreignKey: 'shelfId' })
+  shelf?: unknown;
 }
 
 // The connection's settings come from SQL_POSTGRES_* (a name adds itself: SQL_POSTGRES_REPORTS_*).
@@ -130,7 +137,8 @@ a field without `undefined` or `null` does not allow `null`. Timestamps are off 
 ```ts
 @Injectable()
 export class ItemService {
-  @InjectSequelize() accessor db!: OrmSequelize;
+  @InjectSequelize()
+  accessor db!: OrmSequelize;
 
   find(id: number) {
     return this.db.model(Item).findByPk(id, { include: 'shelf' });

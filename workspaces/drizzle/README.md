@@ -97,9 +97,15 @@ Drizzle's own tables stay the typed way. For one class that is both the DTO and 
 @DrizzleTable('tasks')
 @Index({ fields: ['state', 'title'] })
 class Task {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') @MaxLength(80) @Index({ isUnique: true }) title!: string;
-  @Field("'open' | 'done'") state!: 'open' | 'done';
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  @MaxLength(80)
+  @Index({ isUnique: true })
+  title!: string;
+  @Field("'open' | 'done'")
+  state!: 'open' | 'done';
 }
 
 const tasks = drizzleTables.of(Task, 'mysql');
@@ -115,7 +121,8 @@ tables are made with Drizzle Kit or SQL, never by the adapter (orm-t215).
 ```ts
 @Injectable()
 export class NoteService {
-  @InjectDrizzle() accessor db!: OrmDrizzle<typeof schema>;
+  @InjectDrizzle()
+  accessor db!: OrmDrizzle<typeof schema>;
 
   find(id: number) {
     return this.db.native.query.notes.findFirst({ where: drizzle.eq(notes.id, id) });

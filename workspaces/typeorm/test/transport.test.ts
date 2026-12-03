@@ -12,7 +12,9 @@ import {
 
 @TypeormEntity('orm_typeorm_transport_note')
 class OrmTypeormTransportNote {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
 }
 
 afterEach(() => {

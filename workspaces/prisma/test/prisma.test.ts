@@ -101,7 +101,8 @@ describe('setup', () => {
   test('[orm-t130] @InjectPrisma reads the pool on every access', () => {
     @Injectable()
     class Notes {
-      @InjectPrisma('notes') accessor db!: OrmPrisma<PrismaClient>;
+      @InjectPrisma('notes')
+      accessor db!: OrmPrisma<PrismaClient>;
     }
     const notes = new Notes();
     assert.equal(

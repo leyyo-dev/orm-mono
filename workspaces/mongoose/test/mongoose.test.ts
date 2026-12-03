@@ -32,13 +32,19 @@ import { SearchMemory, searches } from '@leyyo/search';
 import { infraReset, metricsRecorder } from '../../../test/support.ts';
 
 class Address {
-  @Field('leyyo.core.PlainText') @Index() city!: string;
+  @Field('leyyo.core.PlainText')
+  @Index()
+  city!: string;
 }
 
 @MongooseModel('orm_mongoose_authors')
 class Author {
-  @Field('leyyo.core.PlainText') id!: string;
-  @Field('leyyo.core.PlainText') @MaxLength(50) @Index({ isUnique: true }) name!: string;
+  @Field('leyyo.core.PlainText')
+  id!: string;
+  @Field('leyyo.core.PlainText')
+  @MaxLength(50)
+  @Index({ isUnique: true })
+  name!: string;
 
   get label(): string {
     return `@${this.name}`;
@@ -48,13 +54,25 @@ class Author {
 @MongooseModel('orm_mongoose_notes', { schema: { timestamps: true } })
 @Index({ fields: { status: 1, score: -1 } })
 class Note {
-  @Field('leyyo.core.PlainText') @MaxLength(20) title!: string;
-  @Field('leyyo.core.Integer') @Min(0) @Max(10) score!: number;
-  @Field("'draft' | 'sent'") status!: 'draft' | 'sent';
-  @Field('leyyo.core.PlainText | null') @Prop({ default: null }) body!: string | null;
-  @Field('List<leyyo.core.PlainText>') tags!: string[];
-  @Field(Address) address!: Address;
-  @Field('leyyo.core.PlainText') @Ref(() => Author) author!: string;
+  @Field('leyyo.core.PlainText')
+  @MaxLength(20)
+  title!: string;
+  @Field('leyyo.core.Integer')
+  @Min(0)
+  @Max(10)
+  score!: number;
+  @Field("'draft' | 'sent'")
+  status!: 'draft' | 'sent';
+  @Field('leyyo.core.PlainText | null')
+  @Prop({ default: null })
+  body!: string | null;
+  @Field('List<leyyo.core.PlainText>')
+  tags!: string[];
+  @Field(Address)
+  address!: Address;
+  @Field('leyyo.core.PlainText')
+  @Ref(() => Author)
+  author!: string;
 
   static byStatus(this: mongoose.Model<Note>, status: Note['status']) {
     return this.find({ status });
@@ -63,13 +81,20 @@ class Note {
 
 @MongooseModel('orm_mongoose_memos')
 class Memo {
-  @Field('leyyo.core.PlainText') id!: string;
-  @Field('leyyo.core.PlainText') @InLookup() @Search('high') title!: string;
-  @Field("'low' | 'high'") @Search('middle') level!: 'low' | 'high';
+  @Field('leyyo.core.PlainText')
+  id!: string;
+  @Field('leyyo.core.PlainText')
+  @InLookup()
+  @Search('high')
+  title!: string;
+  @Field("'low' | 'high'")
+  @Search('middle')
+  level!: 'low' | 'high';
 }
 
 class Plain {
-  @Field('leyyo.core.PlainText') name!: string;
+  @Field('leyyo.core.PlainText')
+  name!: string;
 }
 
 const OPTIONS: DocumentMongodbOptions = { url: 'mongodb://localhost:1', database: 'x' };
@@ -164,7 +189,8 @@ describe('setup', () => {
   test('[orm-t104] @InjectMongoose reads the pool on every access', () => {
     @Injectable()
     class Notes {
-      @InjectMongoose('notes') accessor db!: OrmMongoose;
+      @InjectMongoose('notes')
+      accessor db!: OrmMongoose;
     }
     const notes = new Notes();
     assert.equal(

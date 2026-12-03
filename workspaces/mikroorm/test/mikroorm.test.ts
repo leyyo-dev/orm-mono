@@ -23,25 +23,41 @@ import { SqlPostgres, SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/
 
 @MikroormEntity('orm_mikroorm_author')
 class OrmMikroormAuthor {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
   @Field('leyyo.core.PlainText')
   @MaxLength(50)
   @Index({ isUnique: true })
   @InLookup()
   @Search('high')
   name!: string;
-  @Field('unknown | undefined') @OneToMany(() => OrmMikroormBook, 'author') books?: unknown;
+  @Field('unknown | undefined')
+  @OneToMany(() => OrmMikroormBook, 'author')
+  books?: unknown;
 }
 
 @MikroormEntity('orm_mikroorm_book')
 @Index({ fields: ['status', 'pages'] })
 class OrmMikroormBook {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') @MaxLength(80) @InLookup() @Search('high') title!: string;
-  @Field('leyyo.core.Integer') pages!: number;
-  @Field("'draft' | 'out'") @Search('middle') status!: 'draft' | 'out';
-  @Field('List<leyyo.core.PlainText>') tags!: string[];
-  @Field('leyyo.core.PlainText | null') @Property({ default: null }) note!: string | null;
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  @MaxLength(80)
+  @InLookup()
+  @Search('high')
+  title!: string;
+  @Field('leyyo.core.Integer')
+  pages!: number;
+  @Field("'draft' | 'out'")
+  @Search('middle')
+  status!: 'draft' | 'out';
+  @Field('List<leyyo.core.PlainText>')
+  tags!: string[];
+  @Field('leyyo.core.PlainText | null')
+  @Property({ default: null })
+  note!: string | null;
   @Field('unknown')
   @ManyToOne(() => OrmMikroormAuthor, { inverse: 'books', onDelete: 'CASCADE' })
   author!: OrmMikroormAuthor;
@@ -49,7 +65,8 @@ class OrmMikroormBook {
 
 @MikroormEntity()
 class NoKey {
-  @Field('leyyo.core.PlainText') name!: string;
+  @Field('leyyo.core.PlainText')
+  name!: string;
 }
 
 const OPTIONS: SqlPostgresOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };
@@ -101,7 +118,9 @@ describe('entity schema', () => {
   test('[orm-t90] takes the referential actions as SQL writes them, gives them to MikroORM in lower case', () => {
     @MikroormEntity()
     class OrmMikroormNote {
-      @Field('leyyo.core.Integer') @PrimaryKey() id!: number;
+      @Field('leyyo.core.Integer')
+      @PrimaryKey()
+      id!: number;
       @Field('unknown')
       @ManyToOne(() => OrmMikroormAuthor, { onDelete: 'SET NULL' })
       author!: OrmMikroormAuthor;
@@ -140,7 +159,8 @@ describe('setup', () => {
   test('[orm-t92] @InjectMikroorm reads the pool on every access', () => {
     @Injectable()
     class Books {
-      @InjectMikroorm('books') accessor db!: OrmMikroorm;
+      @InjectMikroorm('books')
+      accessor db!: OrmMikroorm;
     }
     const books = new Books();
     assert.equal(

@@ -21,11 +21,17 @@ import { infraReset, metricsRecorder, serverOf } from '../../../test/support.ts'
 
 @MikroormEntity('orm_mikroorm_db_note')
 class OrmMikroormDbNote {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') title!: string;
-  @Field("'open' | 'done'") state!: 'open' | 'done';
-  @Field('boolean') isPinned!: boolean;
-  @Field('List<leyyo.core.PlainText>') tags!: string[];
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  title!: string;
+  @Field("'open' | 'done'")
+  state!: 'open' | 'done';
+  @Field('boolean')
+  isPinned!: boolean;
+  @Field('List<leyyo.core.PlainText>')
+  tags!: string[];
 }
 
 afterEach(() => {
