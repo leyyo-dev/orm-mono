@@ -260,6 +260,45 @@ describe('SQLite', () => {
     }
   });
 
+  test('[orm-t214] a statement of the leyyo connection inside the work waits for the transaction', async () => {
+    const item = await memoDatabase();
+    const db = item.native;
+    try {
+      let outside: Promise<unknown> | undefined;
+      let isDone = false;
+      await db.transaction(async (tx) => {
+        await tx.insert(memos).values({ id: 1, title: 'tx' });
+        outside = item.database.execute('SELECT 1 AS one').then(() => {
+          isDone = true;
+        });
+        await tick();
+        await tick();
+        // Awaited here, it would never end: it waits for the transaction, which waits for it.
+        assert.equal(isDone, false);
+      });
+      await outside;
+      assert.equal(isDone, true);
+    } finally {
+      await item.close();
+    }
+  });
+
+  test('[orm-t215] the adapter makes no table of its schema', async () => {
+    const item = OrmDrizzle.create()
+      .configure('sqlite', { file: ':memory:' })
+      .schema({ memos })
+      .attach();
+    await new OrmDrizzleHost().resolve();
+    try {
+      const tables = await item.native.all(
+        drizzle.sql.raw("SELECT name FROM sqlite_master WHERE type = 'table'"),
+      );
+      testMatch.same(tables, []);
+    } finally {
+      await item.close();
+    }
+  });
+
   test('[orm-t75] shares the driver queue of an attached connection when the driver has one', async () => {
     const database = SqlSqlite.create().configure({ file: ':memory:' }).attach();
     await database.connect();

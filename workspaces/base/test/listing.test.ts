@@ -1,6 +1,6 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config, connections, Field, Pii, Secret, type HookSet } from '@leyyo/core';
+import { config, connections, Field, Logger, Pii, Secret, type HookSet } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { InLookup, OrmListing, ormSearchEngines, Search, SearchIndex } from '@leyyo/orm';
 import {
@@ -203,6 +203,27 @@ describe('search', () => {
     for (const value of ['Ada Corvelli', 'pin-48213', 'tk-99172']) {
       assert.equal(written.includes(value), false, written);
     }
+  });
+
+  test('[orm-t213] keepIndexed logs a failure of the engine and never throws it to the writer', async () => {
+    const error = vi.fn<(message: string, reason: unknown, fields: object) => void>();
+    vi.spyOn(
+      Logger.prototype as unknown as Record<'error', unknown>,
+      'error',
+      'get',
+    ).mockReturnValue(error);
+    const listing = new OrmListing(Note, rows);
+    const down = new Error('engine down');
+    try {
+      await assert.doesNotReject(listing.keepIndexed(() => Promise.reject(down)));
+    } finally {
+      vi.restoreAllMocks();
+    }
+    assert.equal(error.mock.calls.length, 1);
+    const [message, reason, fields] = error.mock.calls[0] ?? [];
+    assert.equal(message, 'The search index missed a write; reindex it');
+    assert.equal(reason, down);
+    testMatch.same(fields, { index: 'notes' });
   });
 
   test('[orm-t26] refuses a @Search field no search type holds', () => {

@@ -152,7 +152,7 @@ shutdown. Through the contracts of `@leyyo/core` (served once the application im
 `orm-sequelize-<name>` (`SELECT 1`, on Oracle `SELECT 1 FROM DUAL`), and `ormSequelizeMetrics`
 measures every query, model operations included:
 
-`OrmSequelizeHost` starts after `SearchHost` of `@leyyo/search` and stops before it, whatever the order of the imports or of the classes, so the engine of `.search(...)` may be left without `.attach()` and is never opened by hand: `SearchHost` attaches it before the indexes are made, and it opens on its first call. Without `@leyyo/search` there is nothing to order.
+`OrmSequelizeHost` starts after `SearchHost` of `@leyyo/search` and stops before it, whatever the order of the imports or of the classes, so the engine of `.search(...)` may be left without `.attach()` and is never opened by hand: `SearchHost` attaches it before the indexes are made, and it opens on its first call (orm-t219). Without `@leyyo/search` there is nothing to order.
 
 | Metric                             | Type      | Labels                              |
 | ---------------------------------- | --------- | ----------------------------------- |
@@ -169,7 +169,7 @@ so they are not replaced inside it; the application maps them: `throw item.mapEr
 `SqlDuplicateError` (409) for `SequelizeUniqueConstraintError`, `SqlIntegrityError`,
 `SqlUnavailableError` (`SqlConstraintError` on an older `@leyyo/sql`). The index is written after
 the transaction of a write commits (`transaction.afterCommit`), never after a rollback; a failure of
-the search engine is logged, never thrown to the writer.
+the search engine is logged, never thrown to the writer (orm-t157, orm-t213).
 
 | Key                                  | When                                                |
 | ------------------------------------ | --------------------------------------------------- |
