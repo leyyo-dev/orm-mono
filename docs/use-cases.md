@@ -26,7 +26,8 @@ OrmPrisma.create().configure('postgres').client(PrismaClient).attach();
 
 @Injectable()
 export class NoteService {
-  @InjectPrisma() accessor db!: OrmPrisma<PrismaClient>;
+  @InjectPrisma()
+  accessor db!: OrmPrisma<PrismaClient>;
 
   find(id: number) {
     return this.db.native.note.findUnique({ where: { id } });
@@ -65,9 +66,14 @@ storage-only facts get small decorators named after the technology.
 @TypeormEntity('notes')
 @Index({ fields: ['status', 'createdAt'] })
 export class Note {
-  @Field('leyyo.core.Integer') @PrimaryKey({ generated: 'increment' }) id!: number;
-  @Field('leyyo.core.PlainText') @MaxLength(100) title!: string;
-  @Field("'draft' | 'sent'") status!: 'draft' | 'sent';
+  @Field('leyyo.core.Integer')
+  @PrimaryKey({ generated: 'increment' })
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  @MaxLength(100)
+  title!: string;
+  @Field("'draft' | 'sent'")
+  status!: 'draft' | 'sent';
 }
 
 OrmTypeorm.create().configure('postgres').entities(Note).attach();
