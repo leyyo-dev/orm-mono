@@ -1,0 +1,7 @@
+{
+  "leyyo.orm.SequelizeAssociationKind": "2.0.0",
+  "leyyo.orm.SequelizeAssociationKind#belongs-to": "2.0.0",
+  "leyyo.orm.SequelizeAssociationKind#belongs-to-many": "2.0.0",
+  "leyyo.orm.SequelizeAssociationKind#has-many": "2.0.0",
+  "leyyo.orm.SequelizeAssociationKind#has-one": "2.0.0"
+}
