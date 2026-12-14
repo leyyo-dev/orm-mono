@@ -113,7 +113,13 @@ describe('pool', () => {
     new ItemSetup(pool, 'fine').value('x').attach();
     await pool.$leyyo.verify();
     const connection = connections.find('orm-item', 'fine');
-    testMatch.like(connection, { area: 'orm-item', name: 'fine', isRequired: true, isUp: true });
+    testMatch.like(connection, {
+      area: 'orm-item',
+      name: 'fine',
+      isRequired: true,
+      isUp: true,
+      direction: 'outbound',
+    });
     new ItemSetup(pool, 'down').value('x').attach();
     const error = await testTool.rejectionOf(pool.$leyyo.verify());
     assert.equal(error instanceof Error ? error.message : undefined, 'refused');

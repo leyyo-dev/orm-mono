@@ -191,6 +191,8 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
         connections.open({
           area,
           name: i.name,
+          // An ORM only sends queries: its connection opens on its first use (common-1687).
+          direction: 'outbound',
           open: () => i.resolve(),
           probe: async () => {
             await i.resolve();
