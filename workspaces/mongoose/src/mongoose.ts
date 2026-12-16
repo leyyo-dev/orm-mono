@@ -457,7 +457,11 @@ export class OrmMongoose {
    * call in the message (`execute` by default).
    */
   mapError(e: unknown, op = 'execute'): unknown {
-    return ormErrorMapper.map(e, MONGO_ERRORS, undefined, { store: this.name, op });
+    return ormErrorMapper.map(e, MONGO_ERRORS, undefined, {
+      connection: this.name,
+      driver: 'mongoose',
+      op,
+    });
   }
 
   /**

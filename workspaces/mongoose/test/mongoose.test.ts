@@ -218,7 +218,13 @@ describe('setup', () => {
     );
     const exists = item.mapError(taken, 'save');
     assert.ok(exists instanceof DocumentExistsError);
-    testMatch.like(exists.params, { store: 'shop', op: 'save', collection: 'notes', key: 'title' });
+    testMatch.like(exists.params, {
+      connection: 'shop',
+      driver: 'mongoose',
+      op: 'save',
+      collection: 'notes',
+      key: 'title',
+    });
     const failure = (name: string): Error => Object.assign(new Error(name), { name });
     const errors = [
       exists,
