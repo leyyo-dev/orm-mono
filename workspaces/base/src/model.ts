@@ -2,6 +2,7 @@ import {
   classOfNode,
   DeveloperError,
   fieldsOf,
+  resolveType,
   type AnyClass,
   type FieldSpec,
   type LiteralValue,
@@ -94,7 +95,7 @@ class OrmModelReaderImpl implements OrmModelReader {
     );
     return {
       name: spec.name,
-      ...this._union(present),
+      ...this._union(present, cls, spec.name),
       ...this._limits(cls, spec),
       isRequired: !isOptional && !isNullable,
       isNullable,
@@ -102,10 +103,10 @@ class OrmModelReaderImpl implements OrmModelReader {
     };
   }
 
-  private _union(items: readonly TypeNode[]): OrmValueModel {
+  private _union(items: readonly TypeNode[], cls: AnyClass, field: string): OrmValueModel {
     const [only] = items;
     if (items.length === 1 && only !== undefined) {
-      return this._value(only);
+      return this._value(only, cls, field);
     }
     if (items.length > 0 && items.every((i) => i.kind === 'literal')) {
       return this._literals(items.map((i) => i.value));
@@ -124,37 +125,68 @@ class OrmModelReaderImpl implements OrmModelReader {
     return { kind, values };
   }
 
-  private _value(node: TypeNode): OrmValueModel {
+  private _value(node: TypeNode, cls: AnyClass, field: string): OrmValueModel {
     switch (node.kind) {
       case 'literal':
         return this._literals([node.value]);
       case 'array':
-        return { kind: 'array', item: this._value(node.item) };
+        return { kind: 'array', item: this._value(node.item, cls, field) };
       case 'union':
-        return this._union(node.items);
+        return this._union(node.items, cls, field);
       case 'tuple':
       case 'intersection':
         return { kind: 'unknown' };
       case 'ref':
-        return this._ref(node);
+        return this._ref(node, cls, field);
     }
   }
 
-  private _ref(node: RefNode): OrmValueModel {
+  private _ref(node: RefNode, cls: AnyClass, field: string): OrmValueModel {
     const target = classOfNode(node) as AnyClass | undefined;
     if (target !== undefined) {
       return { kind: 'embedded', target };
     }
-    const kind = KINDS[node.name] ?? 'unknown';
+    const kind = KINDS[node.name];
+    if (kind === undefined) {
+      this._check(node.name, cls, field);
+      return { kind: 'unknown' };
+    }
     if (kind === 'array') {
       const [item] = node.args;
-      return item === undefined ? { kind } : { kind, item: this._value(item) };
+      return item === undefined ? { kind } : { kind, item: this._value(item, cls, field) };
     }
     if (kind === 'map') {
       const value = node.args[1];
-      return value === undefined ? { kind } : { kind, item: this._value(value) };
+      return value === undefined ? { kind } : { kind, item: this._value(value, cls, field) };
     }
     return { kind };
+  }
+
+  /**
+   * A type name the platform does not know (`@Field('text')`, `@Field('integer')`) is refused:
+   * read as `unknown`, every adapter would store it as JSON without a word.
+   * @throws {DeveloperError} `leyyo.orm.unknown-field-type`.
+   */
+  private _check(name: string, cls: AnyClass, field: string): void {
+    try {
+      resolveType(name);
+    } catch (e) {
+      if (!(e instanceof DeveloperError) || e.code !== 'leyyo.core.type.unknown') {
+        throw e;
+      }
+      throw new DeveloperError(
+        'leyyo.orm.unknown-field-type',
+        `${cls.name}.${field} has a type no module defines: "${name}"`,
+        {
+          owner: cls.name,
+          field,
+          type: name,
+          cause: e,
+          hint: 'A field type is a type name of the platform (leyyo.core.PlainText, leyyo.core.Integer, number, boolean, date, a DTO class, an enum or a literal); a database word such as text or integer is none, and would be stored as JSON.',
+          fix: `Write a type name of the platform in @Field of ${cls.name}.${field}, e.g. @Field('leyyo.core.PlainText') or @Field('leyyo.core.Integer'), or import the module that defines ${name}.`,
+        },
+      );
+    }
   }
 
   /** The limits the validators of the field give in their JSON Schema parts. */

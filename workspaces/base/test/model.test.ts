@@ -86,4 +86,23 @@ describe('model of a DTO class', () => {
       'leyyo.orm.no-fields',
     );
   });
+
+  test('[orm-t221] a field type no module defines is a developer error, never a JSON column (orm-5)', () => {
+    class Note {
+      @Field('text')
+      body!: string;
+    }
+    class Counter {
+      @Field('integer | undefined')
+      hits?: number;
+    }
+    assert.equal(
+      testTool.codeOf(() => ormModel.fields(Note)),
+      'leyyo.orm.unknown-field-type',
+    );
+    assert.equal(
+      testTool.codeOf(() => ormModel.fields(Counter)),
+      'leyyo.orm.unknown-field-type',
+    );
+  });
 });

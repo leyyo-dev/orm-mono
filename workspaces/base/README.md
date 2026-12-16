@@ -50,6 +50,9 @@ an adapter (`@leyyo/orm-prisma`, ...), which builds on it.
   `map`, `embedded`, ...), whether it is required or nullable, the values of a literal union, the
   item of a collection or map, the class of an embedded DTO and the limits of its validators
   (`minLength`, `maxLength`, `minimum`, `maximum`, `pattern`, read from their JSON Schema parts).
+  A type name no module defines (`@Field('text')`, `@Field('integer')`: database words, no type
+  names of the platform) is the developer error `leyyo.orm.unknown-field-type`, never a JSON column
+  (orm-t221).
 - `@InLookup(key)`, `@Search(level, { type? })`, `@SearchIndex(name)` and `OrmListing`: the lookups of a
   model (`{ id, name, icon, color, bgColor, url }` of `@leyyo/entity-types`) and its search index
   in an engine of `@leyyo/search`: the index spec and documents, `lookups` (a page in the shape of
