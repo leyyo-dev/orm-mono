@@ -522,7 +522,8 @@ export class OrmMikroorm {
    */
   mapError(e: unknown, op = 'execute'): unknown {
     return ormErrorMapper.map(e, SQL_ERRORS, this._database, {
-      database: this._database?.name ?? this.name,
+      connection: this._database?.name ?? this.name,
+      driver: 'mikroorm',
       op,
     });
   }

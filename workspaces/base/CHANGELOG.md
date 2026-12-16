@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.31 (2026-12-16)
+
+SQL adapters: mapped errors carry connection and driver (dsr.10.4, sql-384)
+
 ## 2.0.30 (2026-12-16)
 
 Refuse @Field types no module defines (orm-5)

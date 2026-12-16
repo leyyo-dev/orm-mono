@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm",
-  "version": "2.0.30",
+  "version": "2.0.31",
   "description": "The base of the ORM adapters of Leyyo: named pools, setups, connection sharing and the reader of @Field",
   "keywords": [
     "leyyo",
@@ -56,7 +56,7 @@
   "peerDependencies": {
     "@leyyo/core": "^2.0.144",
     "@leyyo/search": "^2.0.0",
-    "@leyyo/sql": "^2.0.25",
+    "@leyyo/sql": "^2.0.44",
     "@leyyo/entity-types": "^2.0.23"
   },
   "devDependencies": {
@@ -65,7 +65,7 @@
     "@leyyo/search": "^2.0.0",
     "@leyyo/http": "^2.0.0",
     "@leyyo/server": "^2.0.0",
-    "@leyyo/sql": "^2.0.25",
+    "@leyyo/sql": "^2.0.44",
     "@leyyo/test": "^2.0.0",
     "vitest": "^5.0.5",
     "@leyyo/entity-types": "^2.0.23"

@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-typeorm",
-  "version": "2.0.28",
+  "version": "2.0.29",
   "description": "TypeORM through EntitySchema built from @Field, on the config of a Leyyo SQL driver",
   "keywords": [
     "leyyo",
@@ -35,7 +35,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=24"
@@ -59,7 +60,7 @@
   "peerDependencies": {
     "@leyyo/core": "^2.0.144",
     "@leyyo/orm": "^2.0.26",
-    "@leyyo/sql": "^2.0.25",
+    "@leyyo/sql": "^2.0.44",
     "@leyyo/sql-postgres": "^2.0.0",
     "@leyyo/search": "^2.0.0",
     "@leyyo/sql-mysql": "^2.0.0",
@@ -72,7 +73,7 @@
     "@leyyo/core": "^2.0.144",
     "@leyyo/orm": "*",
     "@leyyo/rule-validator": "^2.0.0",
-    "@leyyo/sql": "^2.0.25",
+    "@leyyo/sql": "^2.0.44",
     "@leyyo/sql-postgres": "^2.0.0",
     "@leyyo/search": "^2.0.0",
     "@leyyo/sql-mysql": "^2.0.0",

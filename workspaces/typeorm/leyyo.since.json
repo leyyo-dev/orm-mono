@@ -1,0 +1,8 @@
+{
+  "leyyo.orm.TypeormDialect": "2.0.0",
+  "leyyo.orm.TypeormDialect#mssql": "2.0.0",
+  "leyyo.orm.TypeormDialect#mysql": "2.0.0",
+  "leyyo.orm.TypeormDialect#oracle": "2.0.0",
+  "leyyo.orm.TypeormDialect#postgres": "2.0.0",
+  "leyyo.orm.TypeormDialect#sqlite": "2.0.0"
+}

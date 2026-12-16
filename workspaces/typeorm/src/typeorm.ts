@@ -788,7 +788,8 @@ export class OrmTypeorm {
    */
   mapError(e: unknown, op = 'execute'): unknown {
     return ormErrorMapper.map(e, SQL_ERRORS, this._errors, {
-      database: this._errors?.name ?? this.name,
+      connection: this._errors?.name ?? this.name,
+      driver: 'typeorm',
       op,
     });
   }

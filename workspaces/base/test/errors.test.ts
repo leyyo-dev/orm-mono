@@ -119,7 +119,7 @@ describe('errors of the ORMs', () => {
 
   test('[orm-t190] a kind the ORM names itself gets the params its message needs, no placeholder left', () => {
     const classes = ormErrorMapper.sqlClassesOf(leyyoSql);
-    const params = { database: 'notes', op: 'execute' };
+    const params = { connection: 'notes', driver: 'drizzle', op: 'execute' };
     const errors = [
       libraryError('PrismaClientKnownRequestError', { code: 'P2002' }),
       libraryError('SequelizeUniqueConstraintError', { parent: { constraint: 'uq_note' } }),
@@ -137,7 +137,12 @@ describe('errors of the ORMs', () => {
       assert.ok(mapped.message.includes('notes'), mapped.message);
     }
     const unique = ormErrorMapper.map(errors[1], classes, undefined, params) as BaseError;
-    testMatch.like(unique.params, { database: 'notes', op: 'execute', constraint: 'uq_note' });
+    testMatch.like(unique.params, {
+      connection: 'notes',
+      driver: 'drizzle',
+      op: 'execute',
+      constraint: 'uq_note',
+    });
     // The connection that maps the library's error gets the call's op.
     const ops: (string | undefined)[] = [];
     const db: OrmErrorDatabase = {
@@ -179,7 +184,7 @@ describe('errors of the ORMs', () => {
   });
 
   test('[orm-t195] a duplicate the ORM does not describe takes its table and fields from the driver under it', () => {
-    const params = { database: 'shop', op: 'save' };
+    const params = { connection: 'shop', driver: 'typeorm', op: 'save' };
     const map = (error: Error): BaseError =>
       ormErrorMapper.map(error, CLASSES, undefined, params) as BaseError;
     const sqlite = map(
@@ -203,7 +208,7 @@ describe('errors of the ORMs', () => {
   });
 
   test('[orm-t194] a taken key names its table and fields as the ORM tells them, never the values', () => {
-    const params = { database: 'shop', op: 'save' };
+    const params = { connection: 'shop', driver: 'typeorm', op: 'save' };
     const map = (error: Error): BaseError =>
       ormErrorMapper.map(error, CLASSES, undefined, params) as BaseError;
     const prisma = map(
