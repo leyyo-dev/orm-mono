@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.32 (2026-12-18)
+
+Move the pool onto core's dataSourcePools (common-1980)
+
 ## 2.0.31 (2026-12-16)
 
 SQL adapters: mapped errors carry connection and driver (dsr.10.4, sql-384)

@@ -1,4 +1,11 @@
-import { connections, DeveloperError, logger, testResets } from '@leyyo/core';
+import {
+  connections,
+  dataSourcePools,
+  DeveloperError,
+  logger,
+  testResets,
+  type DataSourcePool,
+} from '@leyyo/core';
 import { OrmUnavailableError } from './orm-unavailable.error.ts';
 
 const log = logger.named('leyyo.orm.OrmPool');
@@ -86,12 +93,38 @@ export interface OrmPool<T extends OrmItem> {
 
 class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
   readonly kind: string;
-  private readonly _items = new Map<string, T>();
-  private readonly _pending = new Set<object>();
   private readonly _view: OrmPoolLeyyo<T>;
+  /** The instances by name: the data-source pool of `@leyyo/core`, with the errors of orm. */
+  private readonly _pool: DataSourcePool<T>;
 
   constructor(kind: string) {
     this.kind = kind;
+    this._pool = dataSourcePools.create<T>({
+      errors: {
+        notFound: (name) =>
+          new DeveloperError(
+            'leyyo.orm.not-found',
+            `No ${this.kind} instance named "${name}" is attached`,
+            {
+              kind: this.kind,
+              name,
+              hint: 'The pool holds only attached setups, by name (main without one); they are attached at bootstrap at the latest.',
+              fix: `Create the setup under this name, e.g. ${this._className()}.create('${name}').configure(...), or ask for a name that is attached; read it after bootstrap.`,
+            },
+          ),
+        duplicateName: (item) =>
+          new DeveloperError(
+            'leyyo.orm.duplicate-name',
+            `A ${this.kind} instance named "${item.name}" is already attached`,
+            {
+              kind: this.kind,
+              name: item.name,
+              hint: 'Instances of one adapter are told apart by their names; a second one with the same name could not be found again.',
+              fix: `Create the "${item.name}" setup once, or give the second one another name: ${this._className()}.create('other-name').`,
+            },
+          ),
+      },
+    });
     // Back to the start in a test: testResets.$testRun() of @leyyo/core.
     testResets.register(`leyyo.orm.${kind}`, () => {
       this.$testReset();
@@ -114,33 +147,19 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
   }
 
   get(name = ORM_DEFAULT_NAME): T {
-    const found = this._items.get(name);
-    if (found === undefined) {
-      throw new DeveloperError(
-        'leyyo.orm.not-found',
-        `No ${this.kind} instance named "${name}" is attached`,
-        {
-          kind: this.kind,
-          name,
-          hint: 'The pool holds only attached setups, by name (main without one); they are attached at bootstrap at the latest.',
-          fix: `Create the setup under this name, e.g. ${this._className()}.create('${name}').configure(...), or ask for a name that is attached; read it after bootstrap.`,
-        },
-      );
-    }
-    return found;
+    return this._pool.get(name);
   }
 
   find(name = ORM_DEFAULT_NAME): T | undefined {
-    return this._items.get(name);
+    return this._pool.find(name);
   }
 
   list(): T[] {
-    return [...this._items.values()];
+    return this._pool.list();
   }
 
   $testReset(): void {
-    this._items.clear();
-    this._pending.clear();
+    this._pool.$testReset();
   }
 
   /** The adapter's class, for the fixes of the errors: `prisma` -> `OrmPrisma`. */
@@ -149,7 +168,7 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
   }
 
   private _track(setup: object): void {
-    this._pending.add(setup);
+    this._pool.$leyyo.track(setup);
   }
 
   private _add(setup: object, item: T): void {
@@ -165,29 +184,14 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
         },
       );
     }
-    if (this._items.has(item.name)) {
-      throw new DeveloperError(
-        'leyyo.orm.duplicate-name',
-        `A ${this.kind} instance named "${item.name}" is already attached`,
-        {
-          kind: this.kind,
-          name: item.name,
-          hint: 'Instances of one adapter are told apart by their names; a second one with the same name could not be found again.',
-          fix: `Create the "${item.name}" setup once, or give the second one another name: ${this._className()}.create('other-name').`,
-        },
-      );
-    }
-    this._pending.delete(setup);
-    this._items.set(item.name, item);
+    this._pool.$leyyo.add(setup, item);
   }
 
   private async _verify(): Promise<void> {
-    for (const setup of [...this._pending]) {
-      (setup as { attach(): unknown }).attach();
-    }
+    this._pool.$leyyo.verify();
     const area = this._view.area;
     await Promise.all(
-      this.list().map((i) =>
+      this._pool.list().map((i) =>
         connections.open({
           area,
           name: i.name,
@@ -206,7 +210,8 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
 
   private async _close(timeoutMs: number): Promise<void> {
     connections.stop(this._view.area);
-    const list = this.list();
+    // A close builds nothing: a setup left without .attach() was never started.
+    const list = this._pool.$leyyo.attached();
     const results = await Promise.allSettled(list.map((i) => this._closeWithin(i, timeoutMs)));
     results.forEach((r, index) => {
       if (r.status === 'rejected') {
