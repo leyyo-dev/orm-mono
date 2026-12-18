@@ -5,6 +5,7 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 import { vitestKit } from '@leyyo/test/vitest';
 import {
   MikroormEntity,
+  mikroorm,
   mikroorms,
   OrmMikroorm,
   OrmMikroormHost,
@@ -142,6 +143,43 @@ describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('SQL Server',
       "IF OBJECT_ID('orm_mikroorm_db_note') IS NOT NULL DROP TABLE orm_mikroorm_db_note",
     );
     assert.equal(item.isOwned, true);
+  });
+
+  test("[orm-t222] measures the queries of its own pool through MikroORM's logger, which still logs them", async () => {
+    const recorder = metricsRecorder();
+    const logged: string[] = [];
+    const item = OrmMikroorm.create()
+      .configure('mssql', serverOf('SQL_MSSQL') as never)
+      .entities(OrmMikroormDbNote)
+      .native({
+        loggerFactory: (options) => {
+          const logger = mikroorm.DefaultLogger.create(options);
+          const logQuery = logger.logQuery.bind(logger);
+          logger.logQuery = (context) => {
+            logged.push(context.query);
+            logQuery(context);
+          };
+          return logger;
+        },
+      })
+      .attach();
+    const host = new OrmMikroormHost();
+    await host.resolve();
+    try {
+      const connection = item.fork().getConnection();
+      await connection.execute('SELECT 1 AS one');
+      await assert.rejects(connection.execute('SELECT * FROM orm_mikroorm_no_such_table'));
+    } finally {
+      await host.close();
+    }
+    testMatch.same(
+      recorder.counted(),
+      testMatch.someOf([
+        'mikroorm_queries_total connection=main,statement=select,result=ok',
+        'mikroorm_queries_total connection=main,statement=select,result=error',
+      ]),
+    );
+    assert.ok(logged.includes('SELECT 1 AS one'));
   });
 });
 

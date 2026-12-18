@@ -25,13 +25,15 @@ import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 import type { SqlSqliteOptions } from '@leyyo/sql-sqlite';
 import { mikroormMeta } from './decorators.ts';
-import { measuredDialect } from './measured.ts';
+import { measuredDialect, measuredLoggerFactory } from './measured.ts';
 import {
+  DefaultLogger,
   EntitySchema,
   MikroORM,
   type EntityManager,
   type EventArgs,
   type EventSubscriber,
+  type LoggerOptions,
   type Options,
 } from '@mikro-orm/core';
 import { PostgreSqlDriver } from '@mikro-orm/postgresql';
@@ -503,6 +505,15 @@ export class OrmMikroorm {
     const native = this._given.native;
     this._native = await MikroORM.init({
       ...native,
+      // A type on its own pool is measured through MikroORM's logger; the others by their dialect.
+      ...(entry.dialect === undefined
+        ? {
+            loggerFactory: measuredLoggerFactory(
+              native.loggerFactory ?? ((o: LoggerOptions) => DefaultLogger.create(o)),
+              this.name,
+            ),
+          }
+        : {}),
       ...connect,
       driver: await entry.driver(),
       entities: this._entities(),

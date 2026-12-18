@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.28 (2026-12-18)
+
+orm: SQL Server metrics in mikroorm (orm-1)
+
 ## 2.0.27 (2026-12-16)
 
 SQL adapters: mapped errors carry connection and driver (dsr.10.4, sql-384)

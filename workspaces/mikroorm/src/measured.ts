@@ -1,3 +1,4 @@
+import type { LogContext, Logger, LoggerOptions } from '@mikro-orm/core';
 import type { DatabaseConnection, Dialect, Driver } from 'kysely';
 import { ormMikroormMetrics } from './metrics.ts';
 import { OrmMetricsImpl } from '@leyyo/orm';
@@ -58,4 +59,34 @@ export function measuredDialect(dialect: Dialect, connection: string): Dialect {
       },
     });
   return bound(dialect, { createDriver: () => measureDriver(dialect.createDriver()) });
+}
+
+/**
+ * A logger factory of MikroORM whose loggers hand every query to `ormMikroormMetrics`, for a type
+ * whose MikroORM driver opens its own pool (`mssql`), where no dialect of leyyo sees the queries.
+ * MikroORM gives every query to `logQuery` of its logger, with its time (`took`, in whole
+ * milliseconds) and `level: 'error'` when it failed, whether its debug mode logs it or not; the
+ * logger of `factory` still logs it as before. The entries of the slow query log (`slow-query`)
+ * are not counted again.
+ */
+export function measuredLoggerFactory(
+  factory: (options: LoggerOptions) => Logger,
+  connection: string,
+): (options: LoggerOptions) => Logger {
+  return (options) => {
+    const logger = factory(options);
+    return bound(logger, {
+      logQuery: (context: LogContext) => {
+        if ((context.namespace ?? 'query') === 'query' && context.took !== undefined) {
+          ormMikroormMetrics.executed(
+            connection,
+            OrmMetricsImpl.statementOf(context.query ?? ''),
+            context.level === 'error' ? 'error' : 'ok',
+            context.took / 1000,
+          );
+        }
+        logger.logQuery(context);
+      },
+    });
+  };
 }

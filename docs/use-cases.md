@@ -198,12 +198,14 @@ stops the start, an `.optional()` one is retried in the background and fails wit
 
 **orm-u12**
 
-## MikroORM on SQL Server metrics and Oracle (planned, todo [1])
+## MikroORM on SQL Server metrics (2026-12-18) and Oracle (planned, todo [1])
 
-MikroORM runs on PostgreSQL, MySQL, SQL Server and SQLite today. Metrics on SQL Server (its pool is
-MikroORM's own) and Oracle (MikroORM sets the session schema itself) are planned.
+MikroORM runs on PostgreSQL, MySQL, SQL Server and SQLite. SQL Server's queries run on MikroORM's
+own pool; since 2026-12-18 they are measured through MikroORM's logger, which sees every query with
+its time and level, like the queries of the shared types on their Kysely connection. Oracle
+(MikroORM sets the session schema itself) waits for a stable `@mikro-orm/oracledb`.
 
-**orm-u13**
+**orm-u13** orm-t222
 
 ## "This e-mail is taken" as the error of its field, through any ORM (2026-11-26)
 

@@ -139,7 +139,10 @@ not seen; `reindex` covers them.
 `OrmMikroormHost` starts every instance at bootstrap and closes them at shutdown; a shared
 connection closes with its own lifecycle. Through the contracts of `@leyyo/core` (served once the application imports `@leyyo/app-infra`), an instance that owns
 its connection gets a non-critical health check, `orm-mikroorm-<name>`. Every query of the shared
-types is measured on its Kysely connection, by its first keyword (never the query; orm-t82):
+types is measured on its Kysely connection, by its first keyword (never the query; orm-t82). SQL
+Server's queries run on MikroORM's own pool, so they are measured through MikroORM's logger: every
+query reaches `logQuery` with its time (whole milliseconds) and its level, whether the debug mode
+logs it or not; a `loggerFactory` of `.native(...)` still logs as before (orm-t222):
 
 `OrmMikroormHost` starts after `SearchHost` of `@leyyo/search` and stops before it, whatever the order of the imports or of the classes, so the engine of `.search(...)` may be left without `.attach()` and is never opened by hand: `SearchHost` attaches it before the indexes are made, and it opens on its first call (orm-t216). Without `@leyyo/search` there is nothing to order.
 
