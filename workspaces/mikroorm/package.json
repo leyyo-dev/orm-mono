@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-mikroorm",
-  "version": "2.0.28",
+  "version": "2.0.29",
   "description": "MikroORM with EntitySchema built from @Field, on a pool of a Leyyo SQL driver, shared when the parameters match",
   "keywords": [
     "leyyo",
@@ -65,6 +65,7 @@
     "@leyyo/search": "^2.0.0",
     "@leyyo/sql-mysql": "^2.0.0",
     "@leyyo/sql-mssql": "^2.0.0",
+    "@leyyo/sql-oracle": "^2.0.0",
     "@leyyo/sql-sqlite": "^2.0.0",
     "@leyyo/sql-kysely": "^2.0.0",
     "@leyyo/entity-types": "^2.0.23"
@@ -78,6 +79,7 @@
     "@leyyo/search": "^2.0.0",
     "@leyyo/sql-mysql": "^2.0.0",
     "@leyyo/sql-mssql": "^2.0.0",
+    "@leyyo/sql-oracle": "^2.0.0",
     "@leyyo/sql-sqlite": "^2.0.0",
     "@leyyo/sql-kysely": "^2.0.0",
     "@leyyo/http": "^2.0.0",
@@ -99,6 +101,9 @@
     "@leyyo/sql-mssql": {
       "optional": true
     },
+    "@leyyo/sql-oracle": {
+      "optional": true
+    },
     "@leyyo/sql-sqlite": {
       "optional": true
     }
@@ -109,6 +114,7 @@
     "kysely": "~0.29.8",
     "@mikro-orm/mysql": "~7.2.8",
     "@mikro-orm/mssql": "~7.2.8",
+    "@mikro-orm/oracledb": "~7.2.8",
     "@mikro-orm/sql": "~7.2.8"
   }
 }

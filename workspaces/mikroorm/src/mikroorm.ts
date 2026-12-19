@@ -22,6 +22,7 @@ import * as leyyoSql from '@leyyo/sql';
 import { sqlKyselyTypes, type SqlKyselyType } from '@leyyo/sql-kysely';
 import type { SqlMssqlOptions } from '@leyyo/sql-mssql';
 import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
+import type { SqlOracleOptions } from '@leyyo/sql-oracle';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 import type { SqlSqliteOptions } from '@leyyo/sql-sqlite';
 import { mikroormMeta } from './decorators.ts';
@@ -44,6 +45,7 @@ export interface OrmMikroormTypes {
   postgres: SqlPostgresOptions;
   mysql: SqlMysqlOptions;
   mssql: SqlMssqlOptions;
+  oracle: SqlOracleOptions;
   sqlite: SqlSqliteOptions;
 }
 
@@ -196,7 +198,78 @@ const TYPES: Readonly<Record<OrmMikroormType, OrmMikroormTypeEntry>> = {
       };
     },
   },
+  oracle: {
+    packageName: '@leyyo/sql-oracle',
+    config: 'leyyo.sql.oracle.SqlOracleConfig',
+    load: async () => (await import('@leyyo/sql-oracle')).SqlOracle,
+    driver: async () => (await import('@mikro-orm/oracledb')).OracleDriver,
+    // MikroORM's Oracle connection makes its own node-oracledb pool and sets the schema of every
+    // session itself, so it takes no outside pool. To MikroORM the "database" of Oracle is a
+    // schema, the one of the user; the leyyo driver's `database` is the service of the address.
+    optionsFrom: (settings, native) => {
+      const o = settings as SqlServerOptions;
+      const own = native.onCreateConnection;
+      const statementTimeoutMs = o.statementTimeoutMs;
+      return {
+        clientUrl: oracleConnectString(o),
+        user: oracleUser(o.user),
+        ...(o.password === undefined ? {} : { password: o.password }),
+        dbName: oracleSchema(o.user),
+        ...(o.pool === undefined
+          ? {}
+          : {
+              pool: {
+                ...native.pool,
+                ...(o.pool.min === undefined ? {} : { min: o.pool.min }),
+                ...(o.pool.max === undefined ? {} : { max: o.pool.max }),
+              },
+            }),
+        // node-oracledb's pool options: the wait for a session of the pool is `queueTimeout`.
+        driverOptions: {
+          ...(o.connectTimeoutMs === undefined
+            ? {}
+            : { connectTimeout: Math.ceil(o.connectTimeoutMs / 1000) }),
+          ...(o.pool?.acquireTimeoutMs === undefined
+            ? {}
+            : { queueTimeout: o.pool.acquireTimeoutMs }),
+        },
+        // The limit of every statement is the call timeout of the session, set when it opens.
+        ...(statementTimeoutMs === undefined
+          ? {}
+          : {
+              onCreateConnection: async (connection: unknown) => {
+                (connection as { callTimeout: number }).callTimeout = statementTimeoutMs;
+                await own?.(connection);
+              },
+            }),
+      };
+    },
+  },
 };
+
+/**
+ * The address of an Oracle service as node-oracledb takes it (Easy Connect), over TLS (`tcps`)
+ * where the SQL drivers of leyyo turn it on (`ormSqlType.isTlsOn`). It always has its protocol:
+ * MikroORM also reads the address as a URL, which an address starting with an IP is not.
+ */
+function oracleConnectString(o: SqlServerOptions): string {
+  const port = o.port === undefined ? '' : `:${String(o.port)}`;
+  return `${ormSqlType.isTlsOn(o) ? 'tcps' : 'tcp'}://${o.host}${port}/${o.database}`;
+}
+
+/**
+ * The user as MikroORM takes it: it quotes a plain name as it is written, which Oracle then reads
+ * with its case, while the leyyo driver's user is a plain Oracle name (`leyyo` is `LEYYO`). A user
+ * already in double quotes stays as it is.
+ */
+function oracleUser(user: string): string {
+  return user.startsWith('"') ? user : `"${user.toUpperCase()}"`;
+}
+
+/** The schema of a user: its name as Oracle keeps it. */
+function oracleSchema(user: string): string {
+  return user.startsWith('"') ? user.slice(1, -1) : user.toUpperCase();
+}
 
 /** What the setup gives the instance. */
 interface OrmMikroormGiven {
@@ -368,7 +441,7 @@ export class OrmMikroorm {
 
   /**
    * The SQL connection of the instance: its own, or the attached one it shares; not on a type whose
-   * MikroORM driver opens its own pool (`mssql`).
+   * MikroORM driver opens its own pool (`mssql`, `oracle`).
    * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap,
    * `leyyo.orm.mikroorm.own-pool` on a type whose MikroORM driver opens its own pool.
    */
@@ -391,13 +464,18 @@ export class OrmMikroorm {
     return this._database;
   }
 
-  /** The health check: a ping of the SQL connection, or `SELECT 1` through MikroORM. */
+  /**
+   * The health check: a ping of the SQL connection, or `SELECT 1` through MikroORM (`FROM DUAL` on
+   * Oracle).
+   */
   async ping(): Promise<void> {
     if (this._database !== undefined) {
       await this._database.ping();
       return;
     }
-    await this.fork().getConnection().execute('SELECT 1');
+    await this.fork()
+      .getConnection()
+      .execute(this.type === 'oracle' ? 'SELECT 1 FROM DUAL' : 'SELECT 1');
   }
 
   /** Whether the instance opened its connection itself, instead of sharing an attached one. */

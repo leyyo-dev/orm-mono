@@ -22,13 +22,15 @@ import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase } from '@leyyo/sql';
 import * as leyyoSql from '@leyyo/sql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
-import type { SQLInputValue } from 'node:sqlite';
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
 import type { SqlSqliteOptions } from '@leyyo/sql-sqlite';
 import {
   asc,
   getTableColumns,
   inArray,
+  sql,
+  TransactionRollbackError,
   type DrizzleConfig,
   type SQL,
   type Table,
@@ -99,48 +101,94 @@ interface OrmDrizzleTypeEntry {
   readonly databaseOf: (database: SqlBase, config: DrizzleConfig<OrmDrizzleSchema>) => unknown;
 }
 
+/** What Drizzle's SQLite proxy calls for every statement. */
+type SqliteProxy = (
+  text: string,
+  params: unknown[],
+  method: 'run' | 'all' | 'values' | 'get',
+) => Promise<{ rows: unknown[] }>;
+
+/** Prepares and runs a statement of the proxy on a `node:sqlite` database, rows as arrays. */
+function sqliteRun(
+  database: DatabaseSync,
+  text: string,
+  params: unknown[],
+  method: 'run' | 'all' | 'values' | 'get',
+): { rows: unknown[] } {
+  const statement = database.prepare(text);
+  const args = params as SQLInputValue[];
+  if (method === 'run') {
+    statement.run(...args);
+    return { rows: [] };
+  }
+  statement.setReturnArrays(true);
+  if (method === 'get') {
+    return { rows: (statement.get(...args) as unknown[] | undefined) ?? [] };
+  }
+  return { rows: statement.all(...args) };
+}
+
 /**
  * Drizzle's SQLite proxy over a leyyo SQLite connection: each statement is prepared and run on its
  * `node:sqlite` database while the statement holds the connection (`SqliteHold`), rows as arrays,
- * as the proxy takes them.
+ * as the proxy takes them. Inside an open transaction of the leyyo connection (`@Transactional`,
+ * `database.transaction(...)`), which holds the one connection itself, the statement runs on it at
+ * once and so in that transaction.
  */
-function sqliteProxyOf(
-  hold: SqliteHold,
-): (
-  sql: string,
-  params: unknown[],
-  method: 'run' | 'all' | 'values' | 'get',
-) => Promise<{ rows: unknown[] }> {
-  return (sql, params, method) =>
-    hold.run((database) => {
-      const statement = database.prepare(sql);
-      const args = params as SQLInputValue[];
-      if (method === 'run') {
-        statement.run(...args);
-        return { rows: [] };
-      }
-      statement.setReturnArrays(true);
-      if (method === 'get') {
-        return { rows: (statement.get(...args) as unknown[] | undefined) ?? [] };
-      }
-      return { rows: statement.all(...args) };
-    });
+function sqliteProxyOf(database: SqlBase, hold: SqliteHold): SqliteProxy {
+  return async (text, params, method) =>
+    database.activeTransaction() === undefined
+      ? hold.run((native) => sqliteRun(native, text, params, method))
+      : sqliteRun(database.native as DatabaseSync, text, params, method);
 }
+
+/** The savepoints of Drizzle transactions that joined a transaction of a leyyo connection. */
+let joinedSavepoints = 0;
 
 /**
  * Drizzle on a leyyo SQLite connection. The proxy sends `begin`, the work's statements and
  * `commit` as separate statements, so a transaction holds the connection from `begin` to its end:
  * the statements of other requests wait instead of running inside it (and being rolled back with
  * it), and a second transaction waits instead of failing to begin.
+ *
+ * Inside an open transaction of the leyyo connection a Drizzle transaction cannot begin (SQLite
+ * has no transaction in a transaction): its work runs after a savepoint of that transaction, as
+ * Drizzle's own nested transactions do, so a throw (or `tx.rollback()`) undoes only its statements.
  */
 function sqliteDatabaseOf(
   database: SqlBase,
   config: DrizzleConfig<OrmDrizzleSchema>,
 ): SqliteRemoteDatabase<OrmDrizzleSchema> {
   const hold = SqliteHold.of(database as unknown as Parameters<typeof SqliteHold.of>[0]);
-  const db = sqliteDrizzle(sqliteProxyOf(hold), config);
+  const db = sqliteDrizzle(sqliteProxyOf(database, hold), config);
+  type Work = Parameters<typeof db.transaction>[0];
   const transaction = db.transaction.bind(db);
-  db.transaction = (work, options) => hold.run(() => transaction(work, options));
+  const joined = async (work: Work): Promise<unknown> => {
+    joinedSavepoints += 1;
+    const name = `leyyo_drizzle_${String(joinedSavepoints)}`;
+    // The database itself as the work's `tx`: its statements join the open transaction anyway.
+    const tx = Object.create(db, {
+      rollback: {
+        value: (): never => {
+          throw new TransactionRollbackError();
+        },
+      },
+    }) as Parameters<Work>[0];
+    await db.run(sql.raw(`savepoint ${name}`));
+    try {
+      const result = await work(tx);
+      await db.run(sql.raw(`release savepoint ${name}`));
+      return result;
+    } catch (e) {
+      await db.run(sql.raw(`rollback to savepoint ${name}`));
+      await db.run(sql.raw(`release savepoint ${name}`));
+      throw e;
+    }
+  };
+  db.transaction = ((work: Work, options?: Parameters<typeof db.transaction>[1]) =>
+    database.activeTransaction() === undefined
+      ? hold.run(() => transaction(work, options))
+      : joined(work)) as typeof db.transaction;
   return db;
 }
 

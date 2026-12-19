@@ -58,7 +58,13 @@ async function roundTrip(
     await item.ping();
     const connection = item.fork().getConnection();
     await connection.execute(drop);
-    await connection.execute(await item.native.schema.getCreateSchemaSQL({ wrap: false }));
+    const create = await item.native.schema.getCreateSchemaSQL({ wrap: false });
+    if (type === 'oracle') {
+      // Oracle takes one statement a call; MikroORM's schema generator runs them one by one.
+      await item.native.schema.execute(create);
+    } else {
+      await connection.execute(create);
+    }
     const em = item.fork();
     const note = em.create(OrmMikroormDbNote, {
       title: 'Every column',
@@ -180,6 +186,74 @@ describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('SQL Server',
       ]),
     );
     assert.ok(logged.includes('SELECT 1 AS one'));
+  });
+});
+
+/** Drops the note table where it exists (ORA-00942 without it); MikroORM quotes its names. */
+const ORACLE_DROP =
+  'BEGIN EXECUTE IMMEDIATE \'DROP TABLE "orm_mikroorm_db_note" PURGE\'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -942 THEN RAISE; END IF; END;';
+
+describe.skipIf(testTool.envOf('SQL_ORACLE')['host'] === undefined)('Oracle server', () => {
+  test('[orm-t223] opens a pool of its own from the driver settings, in the schema of the user', async () => {
+    const item = await roundTrip('oracle', serverOf('SQL_ORACLE'), ORACLE_DROP);
+    assert.equal(item.isOwned, true);
+  });
+
+  test("[orm-t224] measures the queries through MikroORM's logger, limits every statement, and maps a taken key", async () => {
+    const recorder = metricsRecorder();
+    const duplicate = ormErrorMapper.sqlClassesOf(leyyoSql).duplicate;
+    const limits: unknown[] = [];
+    const item = OrmMikroorm.create()
+      .configure('oracle', { ...serverOf('SQL_ORACLE'), statementTimeoutMs: 4321 } as never)
+      .entities(OrmMikroormDbNote)
+      // The application's own hook of a new session still runs, after the limit is set.
+      .native({
+        onCreateConnection: (session) =>
+          Promise.resolve(void limits.push((session as { callTimeout?: number }).callTimeout)),
+      })
+      .attach();
+    const host = new OrmMikroormHost();
+    await host.resolve();
+    try {
+      // MikroORM's pool is its own: there is no leyyo connection to give.
+      assert.equal(
+        testTool.codeOf(() => item.database),
+        'leyyo.orm.mikroorm.own-pool',
+      );
+      const connection = item.fork().getConnection();
+      await connection.execute('SELECT 1 AS one FROM DUAL');
+      await assert.rejects(connection.execute('SELECT * FROM orm_mikroorm_no_such_table'));
+      assert.equal(limits[0], 4321);
+      await connection.execute(ORACLE_DROP);
+      await item.native.schema.execute(
+        await item.native.schema.getCreateSchemaSQL({ wrap: false }),
+      );
+      try {
+        const note = { id: 7, title: 'Taken', state: 'open' as const, isPinned: false, tags: [] };
+        const first = item.fork();
+        first.create(OrmMikroormDbNote, note);
+        await first.flush();
+        const second = item.fork();
+        second.create(OrmMikroormDbNote, note);
+        // MikroORM names the kind of an error of its unit of work; the mapper wraps it.
+        const error: unknown = await second.flush().catch((e: unknown) => e);
+        assert.ok(
+          item.mapError(error) instanceof
+            (duplicate as unknown as abstract new (...args: never[]) => object),
+        );
+      } finally {
+        await connection.execute(ORACLE_DROP);
+      }
+    } finally {
+      await host.close();
+    }
+    testMatch.same(
+      recorder.counted(),
+      testMatch.someOf([
+        'mikroorm_queries_total connection=main,statement=select,result=ok',
+        'mikroorm_queries_total connection=main,statement=select,result=error',
+      ]),
+    );
   });
 });
 

@@ -12,7 +12,7 @@ import {
   sqlite,
 } from '@leyyo/orm-drizzle';
 import { SearchMemory, searches } from '@leyyo/search';
-import { sqls } from '@leyyo/sql';
+import { sqls, Transactional } from '@leyyo/sql';
 import * as leyyoSql from '@leyyo/sql';
 import { ormErrorMapper } from '@leyyo/orm';
 
@@ -329,6 +329,128 @@ describe('SQLite', () => {
       );
     } finally {
       vi.restoreAllMocks();
+    }
+  });
+});
+
+describe('SQLite in a transaction of the leyyo connection', () => {
+  /** The attached connection `main` and a Drizzle instance sharing it, with the memo table. */
+  async function shared(): Promise<{
+    database: SqlSqlite;
+    item: OrmDrizzle<{ memos: typeof memos }, 'sqlite'>;
+  }> {
+    const database = SqlSqlite.create().configure({ file: ':memory:' }).attach();
+    await database.connect();
+    const item = await memoDatabase();
+    assert.equal(item.isOwned, false);
+    return { database, item };
+  }
+
+  test('[orm-t225] a method with @Transactional covers the writes of Drizzle: committed with it, rolled back with it', async () => {
+    const { database, item } = await shared();
+    const db = item.native;
+    class Memos {
+      @Transactional()
+      async write(id: number, shouldFail: boolean): Promise<void> {
+        await database.execute('INSERT INTO orm_drizzle_memo (id, title) VALUES (?, ?)', [
+          id,
+          'leyyo',
+        ]);
+        await db.insert(memos).values({ id: id + 1, title: 'drizzle' });
+        // Drizzle reads its own write and the connection's, inside the transaction.
+        testMatch.same(
+          (await db.select().from(memos).orderBy(memos.id)).map((r) => r.id).slice(-2),
+          [id, id + 1],
+        );
+        if (shouldFail) {
+          throw new leyyoSql.SqlRaisedError('stop');
+        }
+      }
+    }
+    try {
+      await new Memos().write(1, false);
+      await assert.rejects(new Memos().write(3, true), leyyoSql.SqlRaisedError);
+      testMatch.same(
+        (await db.select().from(memos).orderBy(memos.id)).map((r) => r.id),
+        [1, 2],
+      );
+    } finally {
+      await database.close();
+    }
+  });
+
+  test('[orm-t226] a Drizzle transaction inside it runs after a savepoint: a throw or tx.rollback() undoes only its own writes', async () => {
+    const { database, item } = await shared();
+    const db = item.native;
+    try {
+      await database.transaction(async () => {
+        await db.insert(memos).values({ id: 1, title: 'outer' });
+        await assert.rejects(
+          db.transaction(async (tx) => {
+            await tx.insert(memos).values({ id: 2, title: 'thrown' });
+            throw new Error('roll back the savepoint');
+          }),
+          { message: /roll back the savepoint/ },
+        );
+        await assert.rejects(
+          db.transaction(async (tx) => {
+            await tx.insert(memos).values({ id: 3, title: 'rolled back' });
+            tx.rollback();
+          }),
+          drizzle.TransactionRollbackError,
+        );
+        await db.transaction(async (tx) => {
+          await tx.insert(memos).values({ id: 4, title: 'kept' });
+          // A transaction of the work's tx is a savepoint of the same transaction too.
+          await tx.transaction(async (inner) => {
+            await inner.insert(memos).values({ id: 5, title: 'kept too' });
+          });
+        });
+      });
+      testMatch.same(
+        (await db.select().from(memos).orderBy(memos.id)).map((r) => r.id),
+        [1, 4, 5],
+      );
+    } finally {
+      await database.close();
+    }
+  });
+
+  test('[orm-t227] a Drizzle statement of another call waits for the transaction and stays when it is rolled back', async () => {
+    const { database, item } = await shared();
+    const db = item.native;
+    try {
+      let open: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      const done = database.transaction(async () => {
+        await db.insert(memos).values({ id: 1, title: 'tx' });
+        await gate;
+        throw new leyyoSql.SqlRaisedError('stop');
+      });
+      await tick();
+      // Another request writes while the transaction is open: it is not in it, and waits.
+      let isWritten = false;
+      const other = db
+        .insert(memos)
+        .values({ id: 2, title: 'other' })
+        .run()
+        .then(() => {
+          isWritten = true;
+        });
+      await tick();
+      await tick();
+      assert.equal(isWritten, false);
+      open();
+      await assert.rejects(done, leyyoSql.SqlRaisedError);
+      await other;
+      testMatch.same(
+        (await db.select().from(memos)).map((r) => r.id),
+        [2],
+      );
+    } finally {
+      await database.close();
     }
   });
 });

@@ -88,6 +88,28 @@ and concurrent transactions run one after the other. Inside the work, run the st
 (or on `native`, which joins the held connection); a statement of the leyyo connection itself
 (`database.execute`) inside the work waits for the transaction and never ends (orm-t214).
 
+### `@Transactional` of `@leyyo/sql`
+
+A transaction of the leyyo connection (`@Transactional`, `database.transaction(...)`) covers the
+statements of Drizzle on SQLite: inside its work they run on the one connection the transaction
+holds, so they are committed and rolled back with it, next to the connection's own statements
+(orm-t225). A `native.transaction(...)` inside it runs after a savepoint of that transaction, so a
+throw or `tx.rollback()` undoes only its own statements (orm-t226). A statement of another call is
+not in the transaction and waits for it (orm-t227).
+
+```ts
+@Transactional()
+async move(id: number): Promise<void> {
+  await this.db.database.execute('UPDATE stock SET count = count - 1 WHERE id = ?', [id]);
+  await this.db.native.insert(moves).values({ stockId: id }); // the same transaction
+}
+```
+
+On `postgres` and `mysql` it does not: there Drizzle takes its own client of the shared pool for
+every statement, and `@leyyo/sql` does not hand out the client its transaction holds, so a
+statement of Drizzle inside `@Transactional` still runs outside the transaction. Use
+`native.transaction(...)` for the writes of Drizzle there.
+
 ## Tables from `@Field`
 
 Drizzle's own tables stay the typed way. For one class that is both the DTO and the table,

@@ -63,7 +63,7 @@ export function measuredDialect(dialect: Dialect, connection: string): Dialect {
 
 /**
  * A logger factory of MikroORM whose loggers hand every query to `ormMikroormMetrics`, for a type
- * whose MikroORM driver opens its own pool (`mssql`), where no dialect of leyyo sees the queries.
+ * whose MikroORM driver opens its own pool (`mssql`, `oracle`), where no dialect of leyyo sees the queries.
  * MikroORM gives every query to `logQuery` of its logger, with its time (`took`, in whole
  * milliseconds) and `level: 'error'` when it failed, whether its debug mode logs it or not; the
  * logger of `factory` still logs it as before. The entries of the slow query log (`slow-query`)

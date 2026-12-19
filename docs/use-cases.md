@@ -198,14 +198,47 @@ stops the start, an `.optional()` one is retried in the background and fails wit
 
 **orm-u12**
 
-## MikroORM on SQL Server metrics (2026-12-18) and Oracle (planned, todo [1])
+## MikroORM on SQL Server metrics (2026-12-18) and Oracle (2026-12-19)
 
-MikroORM runs on PostgreSQL, MySQL, SQL Server and SQLite. SQL Server's queries run on MikroORM's
-own pool; since 2026-12-18 they are measured through MikroORM's logger, which sees every query with
-its time and level, like the queries of the shared types on their Kysely connection. Oracle
-(MikroORM sets the session schema itself) waits for a stable `@mikro-orm/oracledb`.
+MikroORM runs on PostgreSQL, MySQL, SQL Server, Oracle and SQLite. SQL Server's queries run on
+MikroORM's own pool; since 2026-12-18 they are measured through MikroORM's logger, which sees every
+query with its time and level, like the queries of the shared types on their Kysely connection.
 
-**orm-u13** orm-t222
+**Situation.** A team with an Oracle database wants MikroORM's unit of work on it, with the same
+setup, settings, health check and metrics as on the other databases.
+
+**What Leyyo offers.** `OrmMikroorm.create().configure('oracle')` reads the settings of
+`@leyyo/sql-oracle` (`SQL_ORACLE_*`: the service as `database`, TLS as the leyyo drivers decide it,
+the time limits) and opens MikroORM's own node-oracledb pool with them, in the schema of the user;
+MikroORM's Oracle connection sets the schema of every session itself, so it takes no outside pool.
+`@mikro-orm/oracledb` has stable releases in the 7.2 line the adapter runs on.
+
+**What it brings.**
+
+- One set of keys for the leyyo driver and MikroORM on the same Oracle database.
+- The health check and the query metrics of the other types, with nothing to wire.
+
+**orm-u13** orm-t222, orm-t223, orm-t224
+
+## Drizzle's writes in a `@Transactional` method, on SQLite (2026-12-19)
+
+**Situation.** A service method marked `@Transactional` of `@leyyo/sql` writes one row through the
+connection and one through Drizzle; both must be kept or neither.
+
+**In NestJS.** `@nestjs-cls/transactional` has an adapter per library; the code reads the
+transaction from `txHost.tx` instead of the injected database.
+
+**What Leyyo offers.** On SQLite, where the transaction holds the one connection, the statements of
+the Drizzle instance on that connection run in it: nothing to pass, and `native` stays the object
+the code uses. A Drizzle transaction inside is a savepoint of it. Before, such a statement was
+refused (`leyyo.sql.sqlite.statement-in-transaction`).
+
+**What it does not bring yet.** On PostgreSQL and MySQL the statements of Drizzle (and of Prisma on
+its shared pg pool) still run outside the transaction: they need the client the transaction holds,
+which `@leyyo/sql` does not hand out. TypeORM, and Prisma on MySQL, SQL Server and SQLite, run on a
+pool of their own, which no transaction of a leyyo connection can cover.
+
+**orm-u228** orm-t225, orm-t226, orm-t227
 
 ## "This e-mail is taken" as the error of its field, through any ORM (2026-11-26)
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.27 (2026-12-19)
+
+orm: Oracle in orm-mikroorm; Drizzle joins an open transaction on SQLite (orm-1, orm-4)
+
 ## 2.0.26 (2026-12-16)
 
 SQL adapters: mapped errors carry connection and driver (dsr.10.4, sql-384)
