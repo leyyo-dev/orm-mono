@@ -169,6 +169,91 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
     }
   });
 
+  /** A shared connection and a Prisma instance on it, with an empty table. */
+  const sharedOf = async (): Promise<{
+    database: SqlPostgres;
+    item: OrmPrisma<PrismaClient>;
+    idsOf: () => Promise<string[]>;
+  }> => {
+    const database = SqlPostgres.create().configure(options).attach();
+    await database.connect();
+    const item = OrmPrisma.create().configure('postgres', options).client(PrismaClient).attach();
+    await new OrmPrismaHost().resolve();
+    assert.equal(item.isOwned, false);
+    await database.execute(
+      'CREATE TABLE IF NOT EXISTS orm_prisma_note (id SERIAL PRIMARY KEY, title TEXT NOT NULL)',
+    );
+    await database.execute('DELETE FROM orm_prisma_note');
+    const idsOf = async (): Promise<string[]> =>
+      (
+        await database.execute<{ title: string }>(
+          'SELECT title FROM orm_prisma_note ORDER BY title',
+        )
+      ).rows.map((r) => r.title);
+    return { database, item, idsOf };
+  };
+
+  test('[orm-t239] a transaction of the connection covers the writes of Prisma: committed with it, rolled back with it', async () => {
+    const { database, item, idsOf } = await sharedOf();
+    try {
+      await assert.rejects(
+        database.transaction(async () => {
+          await database.execute("INSERT INTO orm_prisma_note (title) VALUES ('own')");
+          await item.native.ormPrismaNote.create({ data: { title: 'prisma' } });
+          // Prisma reads what the transaction wrote: it runs on its client.
+          assert.equal(await item.native.ormPrismaNote.count(), 2);
+          throw new Error('roll back');
+        }),
+        { message: /roll back/ },
+      );
+      testMatch.same(await idsOf(), []);
+      await database.transaction(async () => {
+        await database.execute("INSERT INTO orm_prisma_note (title) VALUES ('own')");
+        await item.native.ormPrismaNote.create({ data: { title: 'prisma' } });
+      });
+      testMatch.same(await idsOf(), ['own', 'prisma']);
+    } finally {
+      await database.execute('DELETE FROM orm_prisma_note');
+      await new OrmPrismaHost().close();
+      await database.close();
+    }
+  });
+
+  test('[orm-t240] a $transaction of Prisma inside it is a savepoint, and outside one it is its own', async () => {
+    const { database, item, idsOf } = await sharedOf();
+    try {
+      await database.transaction(async () => {
+        await item.native.ormPrismaNote.create({ data: { title: 'a-kept' } });
+        await assert.rejects(
+          item.native.$transaction(async (tx) => {
+            await tx.ormPrismaNote.create({ data: { title: 'b-undone' } });
+            throw new Error('inner');
+          }),
+          { message: /inner/ },
+        );
+        await item.native.$transaction(async (tx) => {
+          await tx.ormPrismaNote.create({ data: { title: 'c-kept' } });
+        });
+      });
+      testMatch.same(await idsOf(), ['a-kept', 'c-kept']);
+      await item.native.$transaction(async (tx) => {
+        await tx.ormPrismaNote.create({ data: { title: 'd-own' } });
+      });
+      await assert.rejects(
+        item.native.$transaction(async (tx) => {
+          await tx.ormPrismaNote.create({ data: { title: 'e-undone' } });
+          throw new Error('own');
+        }),
+        { message: /own/ },
+      );
+      testMatch.same(await idsOf(), ['a-kept', 'c-kept', 'd-own']);
+    } finally {
+      await database.execute('DELETE FROM orm_prisma_note');
+      await new OrmPrismaHost().close();
+      await database.close();
+    }
+  });
+
   test('[orm-t133] opens its own connection when the parameters differ', async () => {
     const database = SqlPostgres.create('other')
       .configure({ ...options, pool: { max: 3 } })

@@ -32,6 +32,7 @@ import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { PrismaMssql } from '@prisma/adapter-mssql';
 import { ormPrismaMetrics } from './metrics.ts';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { ormPrismaPgJoin } from './pg-join.ts';
 import { PrismaSqliteSerial } from './sqlite-serial.ts';
 
 /** The database types a Prisma instance runs on, with the options of their SQL driver. */
@@ -129,9 +130,9 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
     packageName: '@leyyo/sql-postgres',
     config: 'leyyo.sql.postgres.SqlPostgresConfig',
     load: async () => (await import('@leyyo/sql-postgres')).SqlPostgres,
-    // The pool stays the connection's: PrismaPg never ends a pool it was given.
-    adapterOf: (database) =>
-      new PrismaPg(database.native as ConstructorParameters<typeof PrismaPg>[0]),
+    // The pool stays the connection's: PrismaPg never ends a pool it was given. Its statements
+    // follow the open transaction of the running call (pg-join.ts).
+    adapterOf: (database) => new PrismaPg(ormPrismaPgJoin.pool(database)),
   },
   mysql: {
     packageName: '@leyyo/sql-mysql',
@@ -475,7 +476,10 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
   }
 
   /**
-   * The Prisma client, created on first use on the connection's pool.
+   * The Prisma client, created on first use on the connection's pool. On `postgres`, inside an
+   * open transaction of the connection (`@Transactional`, `database.transaction(...)`) its
+   * statements run on that transaction's client and so commit and roll back with it, and its
+   * `$transaction` is a savepoint of it.
    * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap, `leyyo.sql.not-open`
    * while the connection is closed.
    */
