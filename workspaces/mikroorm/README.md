@@ -152,12 +152,27 @@ export class BookService {
 
 ### `@Transactional` of `@leyyo/sql`
 
-A transaction of a leyyo connection (`@Transactional`, `database.transaction(...)`) does not cover
-the statements of MikroORM, on any type: on `mssql` and `oracle` it runs on a pool of its own, and
-on the shared pool of `postgres`, `mysql` and `sqlite` it takes a connection of its own for each
-statement, not the one the transaction holds. They are committed on their own, also when the
-transaction rolls back. Keep the writes that must succeed or fail together on one side: all through
-MikroORM (`em.transactional(...)`, or one `flush()`), or all through the leyyo connection.
+On `postgres`, `mysql` and `sqlite`, where MikroORM runs on the connection of the leyyo driver, a
+transaction of that connection (`@Transactional`, `database.transaction(...)`) covers the
+statements of MikroORM: inside its work they run on the client the transaction holds, so a `flush()`
+is committed and rolled back with it, next to the connection's own statements. A transaction of
+MikroORM inside it (`em.transactional(...)`, the one a `flush()` opens) is a savepoint of that
+transaction: a throw undoes only its own writes, and its isolation level is not applied. Outside
+one, a transaction of MikroORM is its own (orm-t243, orm-t244, orm-t245).
+
+```ts
+@Transactional()
+async lend(id: number): Promise<void> {
+  await this.db.database.execute('UPDATE shelf SET free = free - 1 WHERE id = $1', [id]);
+  const em = this.db.fork();
+  em.create(Loan, { shelfId: id });
+  await em.flush(); // the same transaction
+}
+```
+
+On `mssql` and `oracle` MikroORM opens a pool of its own, which no transaction of a leyyo
+connection can cover: its statements are committed on their own, also when the transaction rolls
+back. Keep the writes that must succeed or fail together on one side there.
 
 ## Lookups and search
 

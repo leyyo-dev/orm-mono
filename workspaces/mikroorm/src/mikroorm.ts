@@ -19,7 +19,7 @@ import {
 import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase, type SqlServerOptions } from '@leyyo/sql';
 import * as leyyoSql from '@leyyo/sql';
-import { sqlKyselyTypes, type SqlKyselyType } from '@leyyo/sql-kysely';
+import { SqlKyselyJoinDialect, sqlKyselyTypes, type SqlKyselyType } from '@leyyo/sql-kysely';
 import type { SqlMssqlOptions } from '@leyyo/sql-mssql';
 import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
 import type { SqlOracleOptions } from '@leyyo/sql-oracle';
@@ -553,7 +553,14 @@ export class OrmMikroorm {
         this._isOwned = true;
         await own.connect();
       }
-      const dialect = sqlKyselyTypes.find(entry.dialect)?.dialectOf(database);
+      const kyselyType = sqlKyselyTypes.find(entry.dialect);
+      const plain = kyselyType?.dialectOf(database);
+      // On a type that joins, MikroORM follows the open transaction of the running call
+      // (`@Transactional`, `database.transaction(...)`): its own transactions inside are savepoints.
+      const dialect =
+        plain !== undefined && kyselyType?.isJoining === true
+          ? new SqlKyselyJoinDialect(plain, database)
+          : plain;
       if (dialect === undefined) {
         throw new DeveloperError(
           'leyyo.orm.mikroorm.missing-dialect',

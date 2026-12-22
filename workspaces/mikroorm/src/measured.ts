@@ -24,18 +24,47 @@ export function measuredDialect(dialect: Dialect, connection: string): Dialect {
   // Kysely gives the measured connection back; the driver knows only the one it opened (the
   // SQLite lease of @leyyo/sql-kysely gives the connection back by it).
   const openedOf = new WeakMap<object, DatabaseConnection>();
+  const opened = (measured: DatabaseConnection): DatabaseConnection =>
+    openedOf.get(measured) ?? measured;
+  // The driver gets its own connection back in every call that takes one, also the transaction
+  // calls: a driver that tells its connections apart (the joining driver of @leyyo/sql-kysely,
+  // which knows the one it borrowed from an open transaction) would not know the measured one.
+  const transactionsOf = (driver: Driver): Partial<Driver> => ({
+    beginTransaction: (measured, settings) => driver.beginTransaction(opened(measured), settings),
+    commitTransaction: (measured) => driver.commitTransaction(opened(measured)),
+    rollbackTransaction: (measured) => driver.rollbackTransaction(opened(measured)),
+    ...(driver.savepoint === undefined
+      ? {}
+      : {
+          savepoint: (measured, name, compile) =>
+            driver.savepoint?.(opened(measured), name, compile) ?? Promise.resolve(),
+        }),
+    ...(driver.rollbackToSavepoint === undefined
+      ? {}
+      : {
+          rollbackToSavepoint: (measured, name, compile) =>
+            driver.rollbackToSavepoint?.(opened(measured), name, compile) ?? Promise.resolve(),
+        }),
+    ...(driver.releaseSavepoint === undefined
+      ? {}
+      : {
+          releaseSavepoint: (measured, name, compile) =>
+            driver.releaseSavepoint?.(opened(measured), name, compile) ?? Promise.resolve(),
+        }),
+  });
   const measureDriver = (driver: Driver): Driver =>
     bound(driver, {
+      ...transactionsOf(driver),
       releaseConnection: (measured: DatabaseConnection) =>
-        driver.releaseConnection(openedOf.get(measured) ?? measured),
+        driver.releaseConnection(opened(measured)),
       acquireConnection: async () => {
-        const opened = await driver.acquireConnection();
-        const measured = bound(opened, {
-          executeQuery: async (query: Parameters<typeof opened.executeQuery>[0]) => {
+        const own = await driver.acquireConnection();
+        const measured = bound(own, {
+          executeQuery: async (query: Parameters<typeof own.executeQuery>[0]) => {
             const startedAt = performance.now();
             const statement = OrmMetricsImpl.statementOf(query.sql);
             try {
-              const result = await opened.executeQuery(query);
+              const result = await own.executeQuery(query);
               ormMikroormMetrics.executed(
                 connection,
                 statement,
@@ -54,7 +83,7 @@ export function measuredDialect(dialect: Dialect, connection: string): Dialect {
             }
           },
         });
-        openedOf.set(measured, opened);
+        openedOf.set(measured, own);
         return measured;
       },
     });

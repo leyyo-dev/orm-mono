@@ -273,6 +273,23 @@ types of Prisma, which run on a pool of their own.
 
 **orm-u241** orm-t239, orm-t240
 
+## MikroORM's flush in a `@Transactional` method (2026-12-23)
+
+**Situation.** A service method writes one row through the connection and one entity through
+MikroORM, and both must stay or go together.
+
+**In NestJS.** MikroORM's own `@Transactional()` covers the entity manager only; a second client on
+the same database needs `em.getConnection()` passed around, or `@nestjs-cls/transactional`.
+
+**What Leyyo offers.** On the types where MikroORM shares the leyyo connection (PostgreSQL, MySQL,
+SQLite) its Kysely dialect follows the open transaction of the running call: a `flush()` and
+`em.transactional(...)` inside become savepoints of it.
+
+**What it does not bring.** SQL Server and Oracle, where MikroORM opens a pool of its own; the
+isolation level of a nested transaction.
+
+**orm-u246** orm-t243, orm-t244, orm-t245
+
 ## "This e-mail is taken" as the error of its field, through any ORM (2026-11-26)
 
 **Situation.** A sign-up through Prisma, TypeORM, Sequelize, MikroORM, Drizzle or Mongoose must

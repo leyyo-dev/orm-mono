@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.31 (2026-12-23)
+
+orm-mikroorm: MikroORM joins an open transaction of the connection on PostgreSQL, MySQL and SQLite; its own transaction inside it is a savepoint (orm-242)
+
 ## 2.0.30 (2026-12-23)
 
 docs: which ORM adapters join a transaction of the leyyo connection, and what the others do (orm-4)

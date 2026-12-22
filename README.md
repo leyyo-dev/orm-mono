@@ -49,7 +49,7 @@ of `@leyyo/sql`, `database.transaction(...)`), so its statements commit and roll
 | --------- | ----------------------------- | ---------------------------------------------- |
 | drizzle   | `postgres`, `mysql`, `sqlite` |                                                |
 | prisma    | `postgres`                    | `mysql`, `mssql`, `sqlite` (a pool of its own) |
-| mikroorm  |                               | every type (its own connection per statement)  |
+| mikroorm  | `postgres`, `mysql`, `sqlite` | `mssql`, `oracle` (a pool of its own)          |
 | typeorm   |                               | every type (a pool of its own)                 |
 | sequelize |                               | every type (a pool of its own)                 |
 
