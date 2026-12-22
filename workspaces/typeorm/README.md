@@ -164,6 +164,15 @@ export class NoteService {
 
 `repository(Class | name)` is TypeORM's repository; `native` the data source, open after bootstrap.
 
+### `@Transactional` of `@leyyo/sql`
+
+TypeORM opens a pool of its own on every type, so a transaction of a leyyo connection
+(`@Transactional`, `database.transaction(...)`) does not cover its statements: they run on another
+connection and are committed on their own, also when the transaction rolls back. Keep the writes
+that must succeed or fail together on one side: all through TypeORM in its own transaction
+(`native.transaction(...)`), or all through the leyyo connection. Drizzle (`@leyyo/orm-drizzle`) and
+Prisma on PostgreSQL (`@leyyo/orm-prisma`) do join such a transaction.
+
 ## Lookups and search
 
 The fields of a model fill its lookup with `@InLookup(key)` (`name` by default; `icon`, `color`,

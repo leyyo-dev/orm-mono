@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.30 (2026-12-23)
+
+docs: which ORM adapters join a transaction of the leyyo connection, and what the others do (orm-4)
+
 ## 2.0.29 (2026-12-16)
 
 SQL adapters: mapped errors carry connection and driver (dsr.10.4, sql-384)

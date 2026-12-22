@@ -40,6 +40,23 @@ The design and its decisions are in leyyo/common-mono's `docs/orm-adapters.md`.
 | sequelize | `workspaces/sequelize` | `@leyyo/orm-sequelize` | Sequelize models defined from `@Field`                                  |
 | mongoose  | `workspaces/mongoose`  | `@leyyo/orm-mongoose`  | Mongoose on a store of `@leyyo/document-mongodb`, schemas from `@Field` |
 
+## Transactions of the leyyo connection
+
+Which adapter runs inside an open transaction of the leyyo connection it shares (`@Transactional`
+of `@leyyo/sql`, `database.transaction(...)`), so its statements commit and roll back with it:
+
+| Adapter   | Joins                         | Does not                                       |
+| --------- | ----------------------------- | ---------------------------------------------- |
+| drizzle   | `postgres`, `mysql`, `sqlite` |                                                |
+| prisma    | `postgres`                    | `mysql`, `mssql`, `sqlite` (a pool of its own) |
+| mikroorm  |                               | every type (its own connection per statement)  |
+| typeorm   |                               | every type (a pool of its own)                 |
+| sequelize |                               | every type (a pool of its own)                 |
+
+An adapter that does not join commits on its own, also when the transaction rolls back: keep the
+writes that belong together on one side, in the ORM's own transaction or on the leyyo connection.
+The query builders of leyyo/sql-mono (`@leyyo/sql-knex`, `@leyyo/sql-kysely`) join on their types.
+
 Each workspace versions on its own. The later adapters and steps are in `docs/todo.md` of leyyo/common-mono.
 
 ## Commands

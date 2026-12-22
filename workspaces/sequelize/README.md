@@ -149,6 +149,14 @@ export class ItemService {
 }
 ```
 
+### `@Transactional` of `@leyyo/sql`
+
+Sequelize opens a pool of its own on every type, so a transaction of a leyyo connection
+(`@Transactional`, `database.transaction(...)`) does not cover its statements: they run on another
+connection and are committed on their own, also when the transaction rolls back. Keep the writes
+that must succeed or fail together on one side: all through Sequelize in its own transaction
+(`native.transaction(...)`), or all through the leyyo connection.
+
 ## Lookups and search
 
 `@InLookup` and `@Search('high' | 'middle')` of `@leyyo/orm` work as in the other adapters: `lookups`,

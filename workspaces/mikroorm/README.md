@@ -150,6 +150,15 @@ export class BookService {
 }
 ```
 
+### `@Transactional` of `@leyyo/sql`
+
+A transaction of a leyyo connection (`@Transactional`, `database.transaction(...)`) does not cover
+the statements of MikroORM, on any type: on `mssql` and `oracle` it runs on a pool of its own, and
+on the shared pool of `postgres`, `mysql` and `sqlite` it takes a connection of its own for each
+statement, not the one the transaction holds. They are committed on their own, also when the
+transaction rolls back. Keep the writes that must succeed or fail together on one side: all through
+MikroORM (`em.transactional(...)`, or one `flush()`), or all through the leyyo connection.
+
 ## Lookups and search
 
 `@InLookup` and `@Search('high' | 'middle')` of `@leyyo/orm` work as in the other adapters: `lookups`,

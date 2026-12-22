@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.30 (2026-12-23)
+
+docs: which ORM adapters join a transaction of the leyyo connection, and what the others do (orm-4)
+
 ## 2.0.29 (2026-12-19)
 
 orm: Oracle in orm-mikroorm; Drizzle joins an open transaction on SQLite (orm-1, orm-4)
