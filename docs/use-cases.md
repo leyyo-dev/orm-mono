@@ -233,12 +233,29 @@ the Drizzle instance on that connection run in it: nothing to pass, and `native`
 the code uses. A Drizzle transaction inside is a savepoint of it. Before, such a statement was
 refused (`leyyo.sql.sqlite.statement-in-transaction`).
 
-**What it does not bring yet.** On PostgreSQL and MySQL the statements of Drizzle (and of Prisma on
-its shared pg pool) still run outside the transaction: they need the client the transaction holds,
-which `@leyyo/sql` does not hand out. TypeORM, and Prisma on MySQL, SQL Server and SQLite, run on a
-pool of their own, which no transaction of a leyyo connection can cover.
+**What it does not bring yet.** Prisma on its shared pg pool still runs outside the transaction.
+TypeORM, and Prisma on MySQL, SQL Server and SQLite, run on a pool of their own, which no
+transaction of a leyyo connection can cover.
 
 **orm-u228** orm-t225, orm-t226, orm-t227
+
+## Drizzle's writes in a `@Transactional` method, on PostgreSQL and MySQL (2026-12-20)
+
+**Situation.** The same service method as above, on a pooled database: the transaction holds one
+client of the pool, and Drizzle takes its own client for every statement.
+
+**In NestJS.** `@nestjs-cls/transactional` with its Drizzle adapter; the code reads `txHost.tx`
+instead of the injected database.
+
+**What Leyyo offers.** The pool Drizzle gets follows the open transaction of the running call: a
+statement runs on the client the transaction holds (`database.activeNative()`), and on the pool
+outside one. `native` stays the object the code uses. A Drizzle transaction inside is a savepoint of
+the open one; outside one it is Drizzle's own.
+
+**What it does not bring.** The isolation and access mode a nested Drizzle transaction asks for:
+those of the open transaction stay.
+
+**orm-u238** orm-t229, orm-t230, orm-t231, orm-t232, orm-t233
 
 ## "This e-mail is taken" as the error of its field, through any ORM (2026-11-26)
 

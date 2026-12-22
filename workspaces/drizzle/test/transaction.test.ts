@@ -1,0 +1,317 @@
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch, testTool } from '@leyyo/core/testing';
+import { drizzle, drizzles, mysql, OrmDrizzle, OrmDrizzleHost, pg } from '@leyyo/orm-drizzle';
+import { SqlRaisedError, sqls, Transactional } from '@leyyo/sql';
+import { SqlMysql, type SqlMysqlOptions } from '@leyyo/sql-mysql';
+import { SqlPostgres, type SqlPostgresOptions } from '@leyyo/sql-postgres';
+import { serverOf } from '../../../test/support.ts';
+
+afterEach(() => {
+  drizzles.$testReset();
+  sqls.$testReset();
+});
+
+const pgNotes = pg.pgTable('orm_drizzle_tx_note', {
+  id: pg.integer().primaryKey(),
+  title: pg.text().notNull(),
+});
+
+const mysqlNotes = mysql.mysqlTable('orm_drizzle_tx_note', {
+  id: mysql.int().primaryKey(),
+  title: mysql.varchar({ length: 64 }).notNull(),
+});
+
+/** A gate a test opens to let a waiting transaction go on. */
+function gateOf(): { readonly opened: Promise<void>; open(): void } {
+  let open: () => void = () => undefined;
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { opened, open };
+}
+
+// Run against real servers when SQL_POSTGRES_HOST / SQL_MYSQL_HOST are set; skipped otherwise.
+describe.skipIf(testTool.envOf('SQL_POSTGRES')['host'] === undefined)(
+  'PostgreSQL in a transaction of the leyyo connection',
+  () => {
+    /** The attached connection `main` and a Drizzle instance sharing it, with an empty table. */
+    async function shared(): Promise<{
+      database: SqlPostgres;
+      item: OrmDrizzle<{ notes: typeof pgNotes }>;
+    }> {
+      const options = serverOf('SQL_POSTGRES') as SqlPostgresOptions;
+      const database = SqlPostgres.create().configure(options).attach();
+      await database.connect();
+      const item = OrmDrizzle.create()
+        .configure('postgres', options)
+        .schema({ notes: pgNotes })
+        .attach();
+      await new OrmDrizzleHost().resolve();
+      assert.equal(item.isOwned, false);
+      await database.execute(
+        'CREATE TABLE IF NOT EXISTS orm_drizzle_tx_note (id INTEGER PRIMARY KEY, title TEXT NOT NULL)',
+      );
+      await database.execute('DELETE FROM orm_drizzle_tx_note');
+      return { database, item };
+    }
+
+    test('[orm-t229] a method with @Transactional covers the writes of Drizzle: committed with it, rolled back with it', async () => {
+      const { database, item } = await shared();
+      // A reference kept from outside the transaction follows it too.
+      const db = item.native;
+      const gate = gateOf();
+      class Notes {
+        @Transactional()
+        async write(id: number, shouldFail: boolean): Promise<void> {
+          await database.execute('INSERT INTO orm_drizzle_tx_note (id, title) VALUES ($1, $2)', [
+            id,
+            'leyyo',
+          ]);
+          await db.insert(pgNotes).values({ id: id + 1, title: 'drizzle' });
+          // Drizzle reads its own write and the connection's, inside the transaction; so does
+          // its relational query, and the instance read again.
+          testMatch.same(
+            (await db.select().from(pgNotes).orderBy(pgNotes.id)).map((r) => r.id).slice(-2),
+            [id, id + 1],
+          );
+          assert.equal(
+            (await item.native.query.notes.findFirst({ where: drizzle.eq(pgNotes.id, id + 1) }))
+              ?.title,
+            'drizzle',
+          );
+          if (shouldFail) {
+            await gate.opened;
+            throw new SqlRaisedError('stop');
+          }
+        }
+      }
+      try {
+        await new Notes().write(1, false);
+        const failing = new Notes().write(3, true);
+        // Another call meanwhile runs on the pool: it sees nothing of the open transaction, and
+        // its own write stays when that one is rolled back.
+        await db.insert(pgNotes).values({ id: 9, title: 'other' });
+        testMatch.same(
+          (await db.select().from(pgNotes).orderBy(pgNotes.id)).map((r) => r.id),
+          [1, 2, 9],
+        );
+        gate.open();
+        await assert.rejects(failing, SqlRaisedError);
+        testMatch.same(
+          (await db.select().from(pgNotes).orderBy(pgNotes.id)).map((r) => r.id),
+          [1, 2, 9],
+        );
+      } finally {
+        await database.execute('DROP TABLE IF EXISTS orm_drizzle_tx_note');
+        await database.close();
+      }
+    });
+
+    test('[orm-t230] a Drizzle transaction inside it is a savepoint: a throw or tx.rollback() undoes only its own writes', async () => {
+      const { database, item } = await shared();
+      const db = item.native;
+      try {
+        await database.transaction(async () => {
+          await db.insert(pgNotes).values({ id: 1, title: 'outer' });
+          await assert.rejects(
+            db.transaction(async (tx) => {
+              await tx.insert(pgNotes).values({ id: 2, title: 'thrown' });
+              // A failed statement aborts only the savepoint, not the transaction.
+              await tx.insert(pgNotes).values({ id: 1, title: 'taken' });
+            }),
+          );
+          await assert.rejects(
+            db.transaction(async (tx) => {
+              await tx.insert(pgNotes).values({ id: 3, title: 'rolled back' });
+              tx.rollback();
+            }),
+            drizzle.TransactionRollbackError,
+          );
+          await db.transaction(async (tx) => {
+            await tx.insert(pgNotes).values({ id: 4, title: 'kept' });
+            // A transaction of the work's tx is a savepoint of the same transaction too.
+            await tx.transaction(async (inner) => {
+              await inner.insert(pgNotes).values({ id: 5, title: 'kept too' });
+            });
+          });
+        });
+        testMatch.same(
+          (await db.select().from(pgNotes).orderBy(pgNotes.id)).map((r) => r.id),
+          [1, 4, 5],
+        );
+        // A savepoint that passed goes with the transaction when that one is rolled back.
+        await assert.rejects(
+          database.transaction(async () => {
+            await db.transaction(async (tx) => {
+              await tx.insert(pgNotes).values({ id: 6, title: 'lost' });
+            });
+            throw new SqlRaisedError('stop');
+          }),
+          SqlRaisedError,
+        );
+        assert.equal(await db.$count(pgNotes), 3);
+      } finally {
+        await database.execute('DROP TABLE IF EXISTS orm_drizzle_tx_note');
+        await database.close();
+      }
+    });
+
+    test('[orm-t231] outside one, a Drizzle transaction is its own: it commits, rolls back and gives its client back', async () => {
+      const { database, item } = await shared();
+      const db = item.native;
+      try {
+        await db.transaction(async (tx) => {
+          await tx.insert(pgNotes).values({ id: 1, title: 'kept' });
+        });
+        await assert.rejects(
+          db.transaction(async (tx) => {
+            await tx.insert(pgNotes).values({ id: 2, title: 'lost' });
+            // A statement of the instance is another call on the pool: outside this transaction.
+            assert.equal(await db.$count(pgNotes), 1);
+            tx.rollback();
+          }),
+          drizzle.TransactionRollbackError,
+        );
+        assert.equal(await db.$count(pgNotes), 1);
+        const pool = database.native;
+        assert.equal(pool.idleCount, pool.totalCount);
+      } finally {
+        await database.execute('DROP TABLE IF EXISTS orm_drizzle_tx_note');
+        await database.close();
+      }
+    });
+  },
+);
+
+describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)(
+  'MySQL in a transaction of the leyyo connection',
+  () => {
+    /** The attached connection `main` and a Drizzle instance sharing it, with an empty table. */
+    async function shared(): Promise<{
+      database: SqlMysql;
+      item: OrmDrizzle<{ notes: typeof mysqlNotes }, 'mysql'>;
+    }> {
+      const options = serverOf('SQL_MYSQL') as SqlMysqlOptions;
+      const database = SqlMysql.create().configure(options).attach();
+      await database.connect();
+      const item = OrmDrizzle.create()
+        .configure('mysql', options)
+        .schema({ notes: mysqlNotes })
+        .attach();
+      await new OrmDrizzleHost().resolve();
+      assert.equal(item.isOwned, false);
+      await database.execute(
+        'CREATE TABLE IF NOT EXISTS orm_drizzle_tx_note (id INT PRIMARY KEY, title VARCHAR(64) NOT NULL)',
+      );
+      await database.execute('DELETE FROM orm_drizzle_tx_note');
+      return { database, item };
+    }
+
+    test('[orm-t232] a method with @Transactional covers the writes of Drizzle: committed with it, rolled back with it', async () => {
+      const { database, item } = await shared();
+      const db = item.native;
+      const gate = gateOf();
+      class Notes {
+        @Transactional()
+        async write(id: number, shouldFail: boolean): Promise<void> {
+          await database.execute('INSERT INTO orm_drizzle_tx_note (id, title) VALUES (?, ?)', [
+            id,
+            'leyyo',
+          ]);
+          await db.insert(mysqlNotes).values({ id: id + 1, title: 'drizzle' });
+          testMatch.same(
+            (await db.select().from(mysqlNotes).orderBy(mysqlNotes.id)).map((r) => r.id).slice(-2),
+            [id, id + 1],
+          );
+          assert.equal(
+            (await item.native.query.notes.findFirst({ where: drizzle.eq(mysqlNotes.id, id + 1) }))
+              ?.title,
+            'drizzle',
+          );
+          // A raw statement (`execute` of the pool) and an iterator join it as well.
+          const [counted] = await db.execute(
+            drizzle.sql`SELECT COUNT(*) AS n FROM orm_drizzle_tx_note WHERE id = ${id + 1}`,
+          );
+          testMatch.like((counted as unknown as { n: number }[])[0], { n: 1 });
+          const ids: number[] = [];
+          for await (const row of db.select().from(mysqlNotes).orderBy(mysqlNotes.id).iterator()) {
+            ids.push(row.id);
+          }
+          testMatch.same(ids.slice(-2), [id, id + 1]);
+          if (shouldFail) {
+            await gate.opened;
+            throw new SqlRaisedError('stop');
+          }
+        }
+      }
+      try {
+        await new Notes().write(1, false);
+        const failing = new Notes().write(3, true);
+        // Another call meanwhile runs on the pool, outside the open transaction.
+        await db.insert(mysqlNotes).values({ id: 9, title: 'other' });
+        testMatch.same(
+          (await db.select().from(mysqlNotes).orderBy(mysqlNotes.id)).map((r) => r.id),
+          [1, 2, 9],
+        );
+        gate.open();
+        await assert.rejects(failing, SqlRaisedError);
+        testMatch.same(
+          (await db.select().from(mysqlNotes).orderBy(mysqlNotes.id)).map((r) => r.id),
+          [1, 2, 9],
+        );
+      } finally {
+        await database.execute('DROP TABLE IF EXISTS orm_drizzle_tx_note');
+        await database.close();
+      }
+    });
+
+    test('[orm-t233] a Drizzle transaction inside it is a savepoint, and outside one it is its own', async () => {
+      const { database, item } = await shared();
+      const db = item.native;
+      try {
+        await database.transaction(async () => {
+          await db.insert(mysqlNotes).values({ id: 1, title: 'outer' });
+          await assert.rejects(
+            db.transaction(async (tx) => {
+              await tx.insert(mysqlNotes).values({ id: 2, title: 'thrown' });
+              await tx.insert(mysqlNotes).values({ id: 1, title: 'taken' });
+            }),
+          );
+          await assert.rejects(
+            db.transaction(async (tx) => {
+              await tx.insert(mysqlNotes).values({ id: 3, title: 'rolled back' });
+              tx.rollback();
+            }),
+            drizzle.TransactionRollbackError,
+          );
+          await db.transaction(async (tx) => {
+            await tx.insert(mysqlNotes).values({ id: 4, title: 'kept' });
+            await tx.transaction(async (inner) => {
+              await inner.insert(mysqlNotes).values({ id: 5, title: 'kept too' });
+            });
+          });
+        });
+        testMatch.same(
+          (await db.select().from(mysqlNotes).orderBy(mysqlNotes.id)).map((r) => r.id),
+          [1, 4, 5],
+        );
+        // Outside a transaction of the connection Drizzle's own begins, commits and rolls back.
+        await db.transaction(async (tx) => {
+          await tx.insert(mysqlNotes).values({ id: 6, title: 'kept' });
+        });
+        await assert.rejects(
+          db.transaction(async (tx) => {
+            await tx.insert(mysqlNotes).values({ id: 7, title: 'lost' });
+            tx.rollback();
+          }),
+          drizzle.TransactionRollbackError,
+        );
+        assert.equal(await db.$count(mysqlNotes), 4);
+      } finally {
+        await database.execute('DROP TABLE IF EXISTS orm_drizzle_tx_note');
+        await database.close();
+      }
+    });
+  },
+);

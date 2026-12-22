@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.28 (2026-12-23)
+
+orm: Drizzle joins an open transaction on PostgreSQL and MySQL (ormJoin, orm-4)
+
 ## 2.0.27 (2026-12-19)
 
 orm: Oracle in orm-mikroorm; Drizzle joins an open transaction on SQLite (orm-1, orm-4)

@@ -17,6 +17,7 @@ import {
   ormSqlType,
   type OrmSqlTypeAsker,
   ormErrorMapper,
+  ormJoin,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase } from '@leyyo/sql';
@@ -29,7 +30,6 @@ import {
   asc,
   getTableColumns,
   inArray,
-  sql,
   TransactionRollbackError,
   type DrizzleConfig,
   type SQL,
@@ -136,60 +136,80 @@ function sqliteRun(
  * once and so in that transaction.
  */
 function sqliteProxyOf(database: SqlBase, hold: SqliteHold): SqliteProxy {
-  return async (text, params, method) =>
-    database.activeTransaction() === undefined
+  return async (text, params, method) => {
+    const active = database.activeNative() as DatabaseSync | undefined;
+    return active === undefined
       ? hold.run((native) => sqliteRun(native, text, params, method))
-      : sqliteRun(database.native as DatabaseSync, text, params, method);
+      : sqliteRun(active, text, params, method);
+  };
 }
 
-/** The savepoints of Drizzle transactions that joined a transaction of a leyyo connection. */
-let joinedSavepoints = 0;
+/** The work of a Drizzle transaction, whatever the dialect. */
+type TransactionWork = (tx: unknown) => Promise<unknown>;
+
+/** A Drizzle database as the joining reads it: its `transaction`. */
+interface Transacting {
+  transaction: (work: TransactionWork, options?: unknown) => Promise<unknown>;
+}
+
+/**
+ * Makes `db.transaction` join an open transaction of the leyyo connection (`@Transactional`,
+ * `database.transaction(...)`): a transaction cannot begin inside one, and a `commit` of Drizzle
+ * would end the leyyo one, so the work runs in a savepoint of it (`database.savepoint`), as
+ * Drizzle's own nested transactions do. A throw (or `tx.rollback()`) undoes only the work's
+ * statements; the isolation and access mode stay those of the open transaction. Outside one,
+ * Drizzle's own transaction runs through `own`.
+ */
+function joinTransactions<D extends object>(
+  database: SqlBase,
+  db: D,
+  own: (run: () => Promise<unknown>) => Promise<unknown> = (run) => run(),
+): D {
+  const target = db as unknown as Transacting;
+  const transaction = target.transaction.bind(db);
+  // The database itself as the work's `tx`: its statements join the open transaction anyway, and
+  // its `transaction` is a further savepoint.
+  const tx: unknown = Object.create(db, {
+    rollback: {
+      value: (): never => {
+        throw new TransactionRollbackError();
+      },
+    },
+  });
+  target.transaction = (work, options) =>
+    database.activeTransaction() === undefined
+      ? own(() => transaction(work, options))
+      : database.savepoint(() => work(tx));
+  return db;
+}
 
 /**
  * Drizzle on a leyyo SQLite connection. The proxy sends `begin`, the work's statements and
  * `commit` as separate statements, so a transaction holds the connection from `begin` to its end:
  * the statements of other requests wait instead of running inside it (and being rolled back with
  * it), and a second transaction waits instead of failing to begin.
- *
- * Inside an open transaction of the leyyo connection a Drizzle transaction cannot begin (SQLite
- * has no transaction in a transaction): its work runs after a savepoint of that transaction, as
- * Drizzle's own nested transactions do, so a throw (or `tx.rollback()`) undoes only its statements.
  */
 function sqliteDatabaseOf(
   database: SqlBase,
   config: DrizzleConfig<OrmDrizzleSchema>,
 ): SqliteRemoteDatabase<OrmDrizzleSchema> {
   const hold = SqliteHold.of(database as unknown as Parameters<typeof SqliteHold.of>[0]);
-  const db = sqliteDrizzle(sqliteProxyOf(database, hold), config);
-  type Work = Parameters<typeof db.transaction>[0];
-  const transaction = db.transaction.bind(db);
-  const joined = async (work: Work): Promise<unknown> => {
-    joinedSavepoints += 1;
-    const name = `leyyo_drizzle_${String(joinedSavepoints)}`;
-    // The database itself as the work's `tx`: its statements join the open transaction anyway.
-    const tx = Object.create(db, {
-      rollback: {
-        value: (): never => {
-          throw new TransactionRollbackError();
-        },
-      },
-    }) as Parameters<Work>[0];
-    await db.run(sql.raw(`savepoint ${name}`));
-    try {
-      const result = await work(tx);
-      await db.run(sql.raw(`release savepoint ${name}`));
-      return result;
-    } catch (e) {
-      await db.run(sql.raw(`rollback to savepoint ${name}`));
-      await db.run(sql.raw(`release savepoint ${name}`));
-      throw e;
-    }
-  };
-  db.transaction = ((work: Work, options?: Parameters<typeof db.transaction>[1]) =>
-    database.activeTransaction() === undefined
-      ? hold.run(() => transaction(work, options))
-      : joined(work)) as typeof db.transaction;
-  return db;
+  return joinTransactions(database, sqliteDrizzle(sqliteProxyOf(database, hold), config), (run) =>
+    hold.run(run),
+  );
+}
+
+/**
+ * The pool of a leyyo connection as Drizzle takes it (`ormJoin.routed`): a statement runs on the
+ * client that holds the open transaction of the running call (`database.activeNative()`, read at
+ * every statement), and on the pool outside one. So the one Drizzle instance of `native` follows
+ * the transaction of each call, also when the application kept a reference to it.
+ */
+function pooledOf(database: SqlBase, run: readonly string[], take: string): never {
+  return ormJoin.routed(database, database.native as object, {
+    run,
+    take: { [take]: undefined },
+  }) as never;
 }
 
 /** The error classes of `@leyyo/sql` the errors of the ORM map to. */
@@ -228,18 +248,25 @@ const TYPES: Readonly<Record<OrmDrizzleType, OrmDrizzleTypeEntry>> = {
     packageName: '@leyyo/sql-postgres',
     config: 'leyyo.sql.postgres.SqlPostgresConfig',
     load: async () => (await import('@leyyo/sql-postgres')).SqlPostgres,
-    databaseOf: (database, config) => pgDrizzle(database.native as never, config),
+    // pg's pool: `query` runs a statement, `connect` takes a client (Drizzle's own transactions).
+    databaseOf: (database, config) =>
+      joinTransactions(database, pgDrizzle(pooledOf(database, ['query'], 'connect'), config)),
   },
   mysql: {
     packageName: '@leyyo/sql-mysql',
     config: 'leyyo.sql.mysql.SqlMysqlConfig',
     load: async () => (await import('@leyyo/sql-mysql')).SqlMysql,
     // The promise pool of the leyyo driver; Drizzle needs the mode for its relational queries.
+    // `query` and `execute` run a statement, `getConnection` takes a connection (Drizzle's own
+    // transactions and its iterators).
     databaseOf: (database, config) =>
-      mysqlDrizzle(database.native as never, {
-        ...config,
-        mode: 'default',
-      }),
+      joinTransactions(
+        database,
+        mysqlDrizzle(pooledOf(database, ['query', 'execute'], 'getConnection'), {
+          ...config,
+          mode: 'default',
+        }),
+      ),
   },
   sqlite: {
     packageName: '@leyyo/sql-sqlite',
@@ -425,6 +452,9 @@ export class OrmDrizzle<
 
   /**
    * The Drizzle database, typed by the schema, created on first use on the connection's pool.
+   * Inside an open transaction of the connection (`@Transactional`, `database.transaction(...)`)
+   * its statements run on that transaction's client and so commit and roll back with it, and its
+   * `transaction` is a savepoint of it.
    * @throws {DeveloperError} `leyyo.orm.not-resolved` before bootstrap, `leyyo.sql.not-open`
    * while the connection is closed.
    */

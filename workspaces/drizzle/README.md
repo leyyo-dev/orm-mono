@@ -91,11 +91,15 @@ and concurrent transactions run one after the other. Inside the work, run the st
 ### `@Transactional` of `@leyyo/sql`
 
 A transaction of the leyyo connection (`@Transactional`, `database.transaction(...)`) covers the
-statements of Drizzle on SQLite: inside its work they run on the one connection the transaction
-holds, so they are committed and rolled back with it, next to the connection's own statements
-(orm-t225). A `native.transaction(...)` inside it runs after a savepoint of that transaction, so a
-throw or `tx.rollback()` undoes only its own statements (orm-t226). A statement of another call is
-not in the transaction and waits for it (orm-t227).
+statements of Drizzle on every type: inside its work they run on the client the transaction holds
+(`database.activeNative()` of `@leyyo/sql` 2.0.49, read at every statement), so they are committed
+and rolled back with it, next to the connection's own statements (SQLite orm-t225, PostgreSQL
+orm-t229, MySQL orm-t232). A `native.transaction(...)` inside it is a savepoint of that transaction
+(`database.savepoint`), so a throw or `tx.rollback()` undoes only its own statements; its isolation
+and access mode stay those of the open transaction (orm-t226, orm-t230, orm-t233). Outside one, a
+Drizzle transaction is its own and gives its client back (orm-t231). On SQLite a statement of
+another call is not in the transaction and waits for it (orm-t227); on `postgres` and `mysql` it
+runs on another client of the pool.
 
 ```ts
 @Transactional()
@@ -105,10 +109,8 @@ async move(id: number): Promise<void> {
 }
 ```
 
-On `postgres` and `mysql` it does not: there Drizzle takes its own client of the shared pool for
-every statement, and `@leyyo/sql` does not hand out the client its transaction holds, so a
-statement of Drizzle inside `@Transactional` still runs outside the transaction. Use
-`native.transaction(...)` for the writes of Drizzle there.
+`native` stays the one object the code uses: it follows the transaction of each call, also when the
+application kept a reference to it.
 
 ## Tables from `@Field`
 

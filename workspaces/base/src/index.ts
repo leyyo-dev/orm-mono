@@ -79,6 +79,7 @@ export {
   type OrmSqlTypeEntry,
   type OrmSqlTypeTool,
 } from './sql-type.ts';
+export { ormJoin, type OrmJoinDatabase, type OrmJoinRoutes, type OrmJoinTool } from './join.ts';
 export { OrmErrorKindItems, type OrmErrorKind } from './orm-error-kind.ts';
 export {
   ormErrorMapper,
