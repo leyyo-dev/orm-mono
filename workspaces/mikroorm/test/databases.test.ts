@@ -131,6 +131,11 @@ describe('SQLite', () => {
 });
 
 describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('MySQL server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-mikroorm',
+    target: 'MySQL 8.4 (mysql:8.4)',
+    kind: 'container',
+  });
   test('[orm-t84] runs on a pool of the leyyo driver', async () => {
     const item = await roundTrip(
       'mysql',
@@ -142,6 +147,11 @@ describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('MySQL server
 });
 
 describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('SQL Server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-mikroorm',
+    target: 'SQL Server 2025 (mcr.microsoft.com/mssql/server:2025-latest)',
+    kind: 'container',
+  });
   test('[orm-t85] opens a pool of its own from the driver settings', async () => {
     const item = await roundTrip(
       'mssql',
@@ -194,6 +204,11 @@ const ORACLE_DROP =
   'BEGIN EXECUTE IMMEDIATE \'DROP TABLE "orm_mikroorm_db_note" PURGE\'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -942 THEN RAISE; END IF; END;';
 
 describe.skipIf(testTool.envOf('SQL_ORACLE')['host'] === undefined)('Oracle server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-mikroorm',
+    target: 'Oracle Database 23ai Free (gvenzl/oracle-free:23-slim)',
+    kind: 'container',
+  });
   test('[orm-t223] opens a pool of its own from the driver settings, in the schema of the user', async () => {
     const item = await roundTrip('oracle', serverOf('SQL_ORACLE'), ORACLE_DROP);
     assert.equal(item.isOwned, true);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.29 (2026-12-23)
+
+tests: suites against real servers record their run with vitestKit.useRealRun (site-33)
+
 ## 2.0.28 (2026-12-23)
 
 orm: Drizzle joins an open transaction on PostgreSQL and MySQL (ormJoin, orm-4)

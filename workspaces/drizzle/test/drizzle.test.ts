@@ -18,6 +18,7 @@ import { ormErrorMapper } from '@leyyo/orm';
 
 import { SqlPostgres, SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
 import { SqlSqlite } from '@leyyo/sql-sqlite';
+import { vitestKit } from '@leyyo/test/vitest';
 
 const notes = pg.pgTable('orm_drizzle_note', {
   id: pg.serial().primaryKey(),
@@ -86,6 +87,11 @@ describe('setup', () => {
 const isSet = testTool.envOf('SQL_POSTGRES')['host'] !== undefined;
 
 describe.skipIf(!isSet)('PostgreSQL server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-drizzle',
+    target: 'PostgreSQL 16 (postgres:16-alpine)',
+    kind: 'container',
+  });
   let options: SqlPostgresOptions;
 
   beforeAll(() => {

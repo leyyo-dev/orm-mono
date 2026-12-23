@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.31 (2026-12-23)
+
+tests: suites against real servers record their run with vitestKit.useRealRun (site-33)
+
 ## 2.0.30 (2026-12-23)
 
 docs: which ORM adapters join a transaction of the leyyo connection, and what the others do (orm-4)

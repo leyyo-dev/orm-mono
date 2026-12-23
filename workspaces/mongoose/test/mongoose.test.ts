@@ -29,6 +29,7 @@ import {
 import { InLookup, Search } from '@leyyo/orm';
 import { Max, MaxLength, Min } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
+import { vitestKit } from '@leyyo/test/vitest';
 import { infraReset, metricsRecorder } from '../../../test/support.ts';
 
 class Address {
@@ -295,6 +296,11 @@ describe('setup', () => {
 const isSet = testTool.envOf('DOCUMENT_MONGODB')['url'] !== undefined;
 
 describe.skipIf(!isSet)('MongoDB server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-mongoose',
+    target: 'MongoDB 8 (mongo:8)',
+    kind: 'container',
+  });
   let options: DocumentMongodbOptions;
 
   beforeAll(() => {

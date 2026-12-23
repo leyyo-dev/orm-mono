@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.28 (2026-12-23)
+
+tests: suites against real servers record their run with vitestKit.useRealRun (site-33)
+
 ## 2.0.27 (2026-12-16)
 
 Mongoose: mapped errors carry connection and driver as the document area's (dsr.10.4)

@@ -138,12 +138,22 @@ describe('tables from @Field', () => {
 });
 
 describe.skipIf(testTool.envOf('SQL_POSTGRES')['host'] === undefined)('PostgreSQL server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-drizzle',
+    target: 'PostgreSQL 16 (postgres:16-alpine)',
+    kind: 'container',
+  });
   test('[orm-t80] runs a table built from @Field', async () => {
     await roundTrip('postgres', serverOf('SQL_POSTGRES'));
   });
 });
 
 describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('MySQL server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-drizzle',
+    target: 'MySQL 8.4 (mysql:8.4)',
+    kind: 'container',
+  });
   test('[orm-t81] runs a table built from @Field on the leyyo driver pool', async () => {
     await roundTrip('mysql', serverOf('SQL_MYSQL'));
   });

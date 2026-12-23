@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.32 (2026-12-23)
+
+tests: suites against real servers record their run with vitestKit.useRealRun (site-33)
+
 ## 2.0.31 (2026-12-23)
 
 orm-mikroorm: MikroORM joins an open transaction of the connection on PostgreSQL, MySQL and SQLite; its own transaction inside it is a savepoint (orm-242)

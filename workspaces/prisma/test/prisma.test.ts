@@ -12,6 +12,7 @@ import {
 import { SearchMemory, searches } from '@leyyo/search';
 import { sqls } from '@leyyo/sql';
 import { SqlPostgres, SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
+import { vitestKit } from '@leyyo/test/vitest';
 import { PrismaClient } from './fixture/client/client.ts';
 import { infraReset, metricsRecorder } from '../../../test/support.ts';
 
@@ -122,6 +123,11 @@ describe('setup', () => {
 const isSet = testTool.envOf('SQL_POSTGRES')['host'] !== undefined;
 
 describe.skipIf(!isSet)('PostgreSQL server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-prisma',
+    target: 'PostgreSQL 16 (postgres:16-alpine)',
+    kind: 'container',
+  });
   let options: SqlPostgresOptions;
 
   beforeAll(() => {

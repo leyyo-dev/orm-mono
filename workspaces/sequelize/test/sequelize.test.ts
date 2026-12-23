@@ -19,6 +19,7 @@ import {
 import { Max, MaxLength, Min } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
 import { SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
+import { vitestKit } from '@leyyo/test/vitest';
 
 @SequelizeModel('orm_sequelize_shelf')
 class OrmSequelizeShelf {
@@ -145,6 +146,11 @@ describe('setup', () => {
 const isSet = testTool.envOf('SQL_POSTGRES')['host'] !== undefined;
 
 describe.skipIf(!isSet)('PostgreSQL server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-sequelize',
+    target: 'PostgreSQL 16 (postgres:16-alpine)',
+    kind: 'container',
+  });
   let options: SqlPostgresOptions;
 
   beforeAll(() => {

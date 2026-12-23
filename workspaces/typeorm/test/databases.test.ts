@@ -203,18 +203,33 @@ describe('SQLite', () => {
 });
 
 describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('MySQL server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-typeorm',
+    target: 'MySQL 8.4 (mysql:8.4)',
+    kind: 'container',
+  });
   test('[orm-t163] writes and reads every kind of column', async () => {
     await roundTrip('mysql', serverOf('SQL_MYSQL'));
   });
 });
 
 describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('SQL Server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-typeorm',
+    target: 'SQL Server 2025 (mcr.microsoft.com/mssql/server:2025-latest)',
+    kind: 'container',
+  });
   test('[orm-t164] writes and reads every kind of column', async () => {
     await roundTrip('mssql', serverOf('SQL_MSSQL'));
   });
 });
 
 describe.skipIf(testTool.envOf('SQL_ORACLE')['host'] === undefined)('Oracle server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-typeorm',
+    target: 'Oracle Database 23ai Free (gvenzl/oracle-free:23-slim)',
+    kind: 'container',
+  });
   test('[orm-t165] writes and reads every kind of column', async () => {
     await roundTrip('oracle', serverOf('SQL_ORACLE'));
   });

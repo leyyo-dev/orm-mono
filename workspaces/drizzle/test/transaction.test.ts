@@ -5,6 +5,7 @@ import { drizzle, drizzles, mysql, OrmDrizzle, OrmDrizzleHost, pg } from '@leyyo
 import { SqlRaisedError, sqls, Transactional } from '@leyyo/sql';
 import { SqlMysql, type SqlMysqlOptions } from '@leyyo/sql-mysql';
 import { SqlPostgres, type SqlPostgresOptions } from '@leyyo/sql-postgres';
+import { vitestKit } from '@leyyo/test/vitest';
 import { serverOf } from '../../../test/support.ts';
 
 afterEach(() => {
@@ -35,6 +36,11 @@ function gateOf(): { readonly opened: Promise<void>; open(): void } {
 describe.skipIf(testTool.envOf('SQL_POSTGRES')['host'] === undefined)(
   'PostgreSQL in a transaction of the leyyo connection',
   () => {
+    vitestKit.useRealRun({
+      package: '@leyyo/orm-drizzle',
+      target: 'PostgreSQL 16 (postgres:16-alpine)',
+      kind: 'container',
+    });
     /** The attached connection `main` and a Drizzle instance sharing it, with an empty table. */
     async function shared(): Promise<{
       database: SqlPostgres;
@@ -187,6 +193,11 @@ describe.skipIf(testTool.envOf('SQL_POSTGRES')['host'] === undefined)(
 describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)(
   'MySQL in a transaction of the leyyo connection',
   () => {
+    vitestKit.useRealRun({
+      package: '@leyyo/orm-drizzle',
+      target: 'MySQL 8.4 (mysql:8.4)',
+      kind: 'container',
+    });
     /** The attached connection `main` and a Drizzle instance sharing it, with an empty table. */
     async function shared(): Promise<{
       database: SqlMysql;

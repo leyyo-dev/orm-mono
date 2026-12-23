@@ -20,6 +20,7 @@ import { MaxLength } from '@leyyo/rule-validator';
 import { SearchMemory, searches } from '@leyyo/search';
 import { sqls } from '@leyyo/sql';
 import { SqlPostgres, SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
+import { vitestKit } from '@leyyo/test/vitest';
 
 @MikroormEntity('orm_mikroorm_author')
 class OrmMikroormAuthor {
@@ -180,6 +181,11 @@ describe('setup', () => {
 const isSet = testTool.envOf('SQL_POSTGRES')['host'] !== undefined;
 
 describe.skipIf(!isSet)('PostgreSQL server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-mikroorm',
+    target: 'PostgreSQL 16 (postgres:16-alpine)',
+    kind: 'container',
+  });
   let options: SqlPostgresOptions;
 
   beforeAll(() => {

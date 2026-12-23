@@ -127,6 +127,11 @@ describe('SQLite', () => {
 });
 
 describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('MySQL server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-prisma',
+    target: 'MySQL 8.4 (mysql:8.4)',
+    kind: 'container',
+  });
   test('[orm-t118] opens a pool of its own through mariadb from the driver settings', async () => {
     const { item, host } = await start('mysql', serverOf('SQL_MYSQL'), MysqlClient);
     assert.equal(item.isOwned, true);
@@ -140,6 +145,11 @@ describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('MySQL server
 });
 
 describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('SQL Server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-prisma',
+    target: 'SQL Server 2025 (mcr.microsoft.com/mssql/server:2025-latest)',
+    kind: 'container',
+  });
   test('[orm-t119] opens a pool of its own through mssql from the driver settings', async () => {
     const { item, host } = await start('mssql', serverOf('SQL_MSSQL'), MssqlClient);
     assert.equal(item.isOwned, true);
