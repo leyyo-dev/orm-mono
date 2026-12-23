@@ -1,0 +1,148 @@
+{
+  "runs": [
+    {
+      "package": "@leyyo/orm-mikroorm",
+      "target": "MySQL 8.4 (mysql:8.4)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 1
+    },
+    {
+      "package": "@leyyo/orm-drizzle",
+      "target": "PostgreSQL 16 (postgres:16-alpine)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 6
+    },
+    {
+      "package": "@leyyo/orm-prisma",
+      "target": "MySQL 8.4 (mysql:8.4)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 1
+    },
+    {
+      "package": "@leyyo/orm-mikroorm",
+      "target": "SQL Server 2025 (mcr.microsoft.com/mssql/server:2025-latest)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 2
+    },
+    {
+      "package": "@leyyo/orm-prisma",
+      "target": "SQL Server 2025 (mcr.microsoft.com/mssql/server:2025-latest)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 1
+    },
+    {
+      "package": "@leyyo/orm-typeorm",
+      "target": "MySQL 8.4 (mysql:8.4)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 1
+    },
+    {
+      "package": "@leyyo/orm-prisma",
+      "target": "PostgreSQL 16 (postgres:16-alpine)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 8
+    },
+    {
+      "package": "@leyyo/orm-sequelize",
+      "target": "MySQL 8.4 (mysql:8.4)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 1
+    },
+    {
+      "package": "@leyyo/orm-mongoose",
+      "target": "MongoDB 8 (mongo:8)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 8
+    },
+    {
+      "package": "@leyyo/orm-mikroorm",
+      "target": "Oracle Database 23ai Free (gvenzl/oracle-free:23-slim)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 2
+    },
+    {
+      "package": "@leyyo/orm-typeorm",
+      "target": "PostgreSQL 16 (postgres:16-alpine)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 4
+    },
+    {
+      "package": "@leyyo/orm-drizzle",
+      "target": "MySQL 8.4 (mysql:8.4)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 3
+    },
+    {
+      "package": "@leyyo/orm-sequelize",
+      "target": "PostgreSQL 16 (postgres:16-alpine)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 2
+    },
+    {
+      "package": "@leyyo/orm-sequelize",
+      "target": "SQL Server 2025 (mcr.microsoft.com/mssql/server:2025-latest)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 1
+    },
+    {
+      "package": "@leyyo/orm-mikroorm",
+      "target": "PostgreSQL 16 (postgres:16-alpine)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 3
+    },
+    {
+      "package": "@leyyo/orm-sequelize",
+      "target": "Oracle Database 23ai Free (gvenzl/oracle-free:23-slim)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 1
+    },
+    {
+      "package": "@leyyo/orm-typeorm",
+      "target": "SQL Server 2025 (mcr.microsoft.com/mssql/server:2025-latest)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 1
+    },
+    {
+      "package": "@leyyo/orm-typeorm",
+      "target": "Oracle Database 23ai Free (gvenzl/oracle-free:23-slim)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 1
+    }
+  ]
+}
