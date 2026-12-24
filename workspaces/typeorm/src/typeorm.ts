@@ -731,7 +731,7 @@ export class OrmTypeorm {
       entities: this._entities(),
     } as DataSourceOptions);
     if (type === 'sqlite') {
-      typeormSqliteMigrations.attach(source);
+      typeormSqliteMigrations.attach(source, this.name);
     } else {
       typeormServerMigrations.attach(source, this.name);
     }

@@ -1,6 +1,4 @@
 import { createHash } from 'node:crypto';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { OrmUnavailableError } from '@leyyo/orm';
 import {
   DataSource,
   MigrationExecutor,
@@ -8,13 +6,10 @@ import {
   type Migration,
   type QueryRunner,
 } from 'typeorm';
+import { typeormMigrationsLock } from './migrations-lock.ts';
 
 /** The options of `DataSource.runMigrations`. */
 type RunOptions = Parameters<DataSource['runMigrations']>[0];
-
-/** How long a process waits before it asks for the lock again, and how long it asks at all. */
-const ASK_AGAIN_MS = 250;
-const MAX_WAIT_MS = 10 * 60 * 1000;
 
 /** The first column of the first row. */
 function firstOf(rows: unknown): unknown {
@@ -105,22 +100,18 @@ class TypeormServerMigrationsImpl {
     try {
       const runner = holder.createQueryRunner();
       const key = this._keyOf(source);
-      const until = Date.now() + MAX_WAIT_MS;
-      for (;;) {
-        await runner.startTransaction();
-        try {
-          if (await take(runner, key)) {
-            return await run();
-          }
-        } finally {
+      return await typeormMigrationsLock.hold(
+        name,
+        {
+          take: async () => {
+            await runner.startTransaction();
+            return take(runner, key);
+          },
           // SQL Server's pool closes only after its transactions ended. A lost connection has none.
-          await runner.rollbackTransaction().catch(() => undefined);
-        }
-        if (Date.now() > until) {
-          throw new OrmUnavailableError({ kind: 'typeorm', name, op: 'migrations-lock' });
-        }
-        await sleep(ASK_AGAIN_MS);
-      }
+          free: () => runner.rollbackTransaction().catch(() => undefined),
+        },
+        run,
+      );
     } finally {
       // Closes the session, and with it the lock of MySQL.
       await holder.destroy();

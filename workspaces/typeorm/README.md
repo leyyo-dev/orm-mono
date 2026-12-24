@@ -110,8 +110,10 @@ Several processes may start with `migrationsRun: true` on one file: the pending 
 inside the transaction that holds the write lock, so one process runs them and the others wait, at most
 `busyTimeoutMs`, and find nothing left (orm-t256; TypeORM alone reads them before it, and the second
 process fails). `runMigrations()` of `native` does the same. Raise `busyTimeoutMs` where the migrations
-take longer. It holds for `migrationsTransactionMode: 'all'`, the default; with `each` or `none`
-TypeORM's own way is unchanged on SQLite: run migrations from one process there.
+take longer. That is `migrationsTransactionMode: 'all'`, the default. With `each` or `none` no one
+transaction holds the file, so a process with something pending first locks an empty database beside
+it, `{file}-migrations-lock`, and waits without blocking, at most 10 minutes (`migrations-lock`);
+the empty file stays there and is never read (orm-t260).
 
 **Several processes with migrations on a server.** Pods may start at once with `migrationsRun: true`
 on PostgreSQL, MySQL and SQL Server, in every `migrationsTransactionMode`: a process with something

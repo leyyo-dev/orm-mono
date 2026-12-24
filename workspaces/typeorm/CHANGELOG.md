@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.35 (2026-12-24)
+
+TypeORM: several processes run migrations once on SQLite in the modes each and none too
+
 ## 2.0.34 (2026-12-24)
 
 typeorm: several processes may start with migrationsRun on PostgreSQL, MySQL and SQL Server

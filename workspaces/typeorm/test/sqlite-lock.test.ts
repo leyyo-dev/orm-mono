@@ -1,5 +1,6 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { statSync } from 'node:fs';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
@@ -122,6 +123,38 @@ describe('SQLite with several processes on one file', () => {
       assert.equal(database.prepare('SELECT COUNT(*) AS n FROM migrations').get()?.['n'], 1);
     } finally {
       database.close();
+    }
+  }, 60_000);
+
+  test('[orm-t260] the same in the transaction modes each and none, whose lock is an empty database beside the file', async () => {
+    for (const mode of ['each', 'none']) {
+      const file = vitestKit.tempFolder({}).pathOf(`migrated-${mode}.db`);
+      const children = Array.from({ length: 3 }, () =>
+        fork(MIGRATOR, [file, mode], {
+          execArgv: [
+            '--import',
+            'tsx',
+            ...(process.env['MODE'] === 'dist' ? [] : ['--conditions=@leyyo/orm-mono']),
+          ],
+        }),
+      );
+      await Promise.all(children.map((child) => once(child, 'message')));
+      const answers = children.map(async (child) => {
+        const [answer] = (await once(child, 'message')) as [string];
+        return answer;
+      });
+      for (const child of children) {
+        child.send('go');
+      }
+      testMatch.same(await Promise.all(answers), ['ok', 'ok', 'ok']);
+      const database = new DatabaseSync(file, { readOnly: true });
+      try {
+        assert.equal(database.prepare('SELECT COUNT(*) AS n FROM migrated').get()?.['n'], 1);
+        assert.equal(database.prepare('SELECT COUNT(*) AS n FROM migrations').get()?.['n'], 1);
+      } finally {
+        database.close();
+      }
+      assert.equal(statSync(`${file}-migrations-lock`).size, 0);
     }
   }, 60_000);
 });

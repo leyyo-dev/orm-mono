@@ -1,4 +1,4 @@
-// A process that starts TypeORM with `migrationsRun` on a SQLite file (orm-t256).
+// A process that starts TypeORM with `migrationsRun` on a SQLite file (orm-t256, orm-t260).
 import { once } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Field } from '@leyyo/core';
@@ -24,11 +24,15 @@ class OrmTypeormMigrator1766534400000 implements typeorm.MigrationInterface {
   }
 }
 
-const [file = ''] = process.argv.slice(2);
+const [file = '', mode = 'all'] = process.argv.slice(2);
 const item = OrmTypeorm.create()
   .configure('sqlite', { file })
   .entities(OrmTypeormMigratorNote)
-  .native({ migrations: [OrmTypeormMigrator1766534400000], migrationsRun: true })
+  .native({
+    migrations: [OrmTypeormMigrator1766534400000],
+    migrationsRun: true,
+    migrationsTransactionMode: mode as 'all' | 'each' | 'none',
+  })
   .attach();
 const go = once(process, 'message');
 process.send?.('ready');
