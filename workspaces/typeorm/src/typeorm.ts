@@ -43,6 +43,7 @@ import { typeormMeta } from './decorators.ts';
 import { typeormSchemas } from './entity-schema.ts';
 import { ormTypeormMetrics } from './metrics.ts';
 import { typeormSqliteLibrary } from './sqlite-library.ts';
+import { typeormServerMigrations } from './server-migrations.ts';
 import { typeormSqliteMigrations } from './sqlite-migrations.ts';
 import { TypeormSqliteSerial } from './sqlite-serial.ts';
 
@@ -731,6 +732,8 @@ export class OrmTypeorm {
     } as DataSourceOptions);
     if (type === 'sqlite') {
       typeormSqliteMigrations.attach(source);
+    } else {
+      typeormServerMigrations.attach(source, this.name);
     }
     const owner = `the TypeORM instance ${this.name}`;
     this._letGo = await entry.holdOf?.(owner, settings, this._given.native);

@@ -110,8 +110,19 @@ Several processes may start with `migrationsRun: true` on one file: the pending 
 inside the transaction that holds the write lock, so one process runs them and the others wait, at most
 `busyTimeoutMs`, and find nothing left (orm-t256; TypeORM alone reads them before it, and the second
 process fails). `runMigrations()` of `native` does the same. Raise `busyTimeoutMs` where the migrations
-take longer. It holds for `migrationsTransactionMode: 'all'`, the default; with `each` or `none`, and on
-the server databases, TypeORM's own way is unchanged: run migrations from one process there.
+take longer. It holds for `migrationsTransactionMode: 'all'`, the default; with `each` or `none`
+TypeORM's own way is unchanged on SQLite: run migrations from one process there.
+
+**Several processes with migrations on a server.** Pods may start at once with `migrationsRun: true`
+on PostgreSQL, MySQL and SQL Server, in every `migrationsTransactionMode`: a process with something
+pending takes a lock of the database first (`pg_try_advisory_xact_lock`, `GET_LOCK`,
+`sp_getapplock`) and TypeORM reads what is pending again under it, so one process runs a migration
+and the others find nothing left (orm-t257 to orm-t259; TypeORM alone takes no lock, and all but one
+fail). The lock needs one connection beside the pool while migrations run; with nothing pending none
+is opened. A process asks for it at most 10 minutes, then its start fails with `OrmUnavailableError`
+(`migrations-lock`). `runMigrations()` of `native` does the same. On Oracle TypeORM's own way is
+unchanged, since its locks need a grant (`DBMS_LOCK`): run migrations from one process there.
+
 One library per file in a process: better-sqlite3 is another copy of SQLite than the `node:sqlite` of
 `@leyyo/sql-sqlite`, two copies in one process do not see each other's file locks, and both writing
 damages the file. So an instance on the file of an attached `SqlSqlite`, or of an ORM with another

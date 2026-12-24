@@ -1,3 +1,6 @@
+import { fork } from 'node:child_process';
+import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { Field } from '@leyyo/core';
@@ -15,6 +18,7 @@ import {
 } from '@leyyo/orm-typeorm';
 import { MaxLength } from '@leyyo/rule-validator';
 import * as leyyoSql from '@leyyo/sql';
+import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 import { ormErrorMapper } from '@leyyo/orm';
 
 import { serverOf } from '../../../test/support.ts';
@@ -202,6 +206,77 @@ describe('SQLite', () => {
   });
 });
 
+/** The process of orm-t257 to orm-t259: it starts with `migrationsRun` on a server. */
+const MIGRATOR = fileURLToPath(new URL('./fixtures/server-migrator.ts', import.meta.url));
+
+/**
+ * Starts three processes at once with one migration, in every transaction mode; answers how each
+ * start ended and the rows of the migrated table and of the history.
+ */
+async function migrated(type: 'postgres' | 'mysql' | 'mssql', prefix: string): Promise<string[]> {
+  const item = OrmTypeorm.create()
+    .configure(type as 'postgres', serverOf(prefix) as SqlPostgresOptions)
+    .entities(OrmTypeormDbNote)
+    .attach();
+  const seen: string[] = [];
+  await item.resolve();
+  try {
+    for (const mode of ['all', 'each', 'none']) {
+      const table = `orm_t257_${mode}_${String(Date.now())}`;
+      try {
+        const children = Array.from({ length: 3 }, () =>
+          fork(MIGRATOR, [type, prefix, table, mode], {
+            execArgv: [
+              '--import',
+              'tsx',
+              ...(process.env['MODE'] === 'dist' ? [] : ['--conditions=@leyyo/orm-mono']),
+            ],
+          }),
+        );
+        await Promise.all(children.map((child) => once(child, 'message')));
+        const answers = children.map(async (child) => {
+          const [answer] = (await once(child, 'message')) as [string];
+          return answer;
+        });
+        for (const child of children) {
+          child.send('go');
+        }
+        seen.push(`${mode}: ${(await Promise.all(answers)).join(', ')}`);
+        for (const name of [table, `${table}_history`]) {
+          const rows = await item.native.query<{ n: unknown }[]>(
+            `SELECT COUNT(*) AS n FROM ${name}`,
+          );
+          seen.push(`${mode}: ${String(rows[0]?.n)}`);
+        }
+      } finally {
+        await item.native.query(`DROP TABLE IF EXISTS ${table}`);
+        await item.native.query(`DROP TABLE IF EXISTS ${table}_history`);
+      }
+    }
+    return seen;
+  } finally {
+    await item.close();
+  }
+}
+
+/** One process ran the migration, the others found nothing left. */
+const MIGRATED_ONCE = ['all', 'each', 'none'].flatMap((mode) => [
+  `${mode}: ok, ok, ok`,
+  `${mode}: 1`,
+  `${mode}: 1`,
+]);
+
+describe.skipIf(testTool.envOf('SQL_POSTGRES')['host'] === undefined)('PostgreSQL server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/orm-typeorm',
+    target: 'PostgreSQL 16 (postgres:16-alpine)',
+    kind: 'container',
+  });
+  test('[orm-t257] processes that start with migrationsRun run a migration once, in every transaction mode', async () => {
+    testMatch.same(await migrated('postgres', 'SQL_POSTGRES'), MIGRATED_ONCE);
+  }, 90_000);
+});
+
 describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('MySQL server', () => {
   vitestKit.useRealRun({
     package: '@leyyo/orm-typeorm',
@@ -211,6 +286,9 @@ describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)('MySQL server
   test('[orm-t163] writes and reads every kind of column', async () => {
     await roundTrip('mysql', serverOf('SQL_MYSQL'));
   });
+  test('[orm-t258] processes that start with migrationsRun run a migration once, in every transaction mode', async () => {
+    testMatch.same(await migrated('mysql', 'SQL_MYSQL'), MIGRATED_ONCE);
+  }, 90_000);
 });
 
 describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('SQL Server', () => {
@@ -222,6 +300,9 @@ describe.skipIf(testTool.envOf('SQL_MSSQL')['host'] === undefined)('SQL Server',
   test('[orm-t164] writes and reads every kind of column', async () => {
     await roundTrip('mssql', serverOf('SQL_MSSQL'));
   });
+  test('[orm-t259] processes that start with migrationsRun run a migration once, in every transaction mode', async () => {
+    testMatch.same(await migrated('mssql', 'SQL_MSSQL'), MIGRATED_ONCE);
+  }, 90_000);
 });
 
 describe.skipIf(testTool.envOf('SQL_ORACLE')['host'] === undefined)('Oracle server', () => {

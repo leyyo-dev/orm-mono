@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.34 (2026-12-24)
+
+typeorm: several processes may start with migrationsRun on PostgreSQL, MySQL and SQL Server
+
 ## 2.0.33 (2026-12-24)
 
 SQLite in the ORMs: a second copy of the library on one file is refused, Sequelize opens read-only, TypeORM runs a migration once in several processes (common-2070)
