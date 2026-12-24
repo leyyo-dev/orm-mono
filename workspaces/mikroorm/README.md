@@ -54,6 +54,14 @@ The shared types run through the Kysely dialects of `@leyyo/sql-kysely`, which n
 driver's pool (orm-t82, orm-t93). SQL Server's MikroORM driver runs on tedious, not on the `mssql` pool of the leyyo
 driver, so it opens its own; `database` refuses there (`leyyo.orm.mikroorm.own-pool`).
 
+**SQLite with several processes on one file.** A transaction of MikroORM, also the one a `flush()`
+opens, takes the write lock when it starts (`begin immediate`), as those of `@leyyo/sql-sqlite`, and
+waits for it at most `busyTimeoutMs` of the driver (5 s by default; the wait blocks the event loop).
+With SQLite's plain `begin` a write after a read fails at once while another process writes,
+whatever the timeout. Say `readOnly: true` for one that only reads
+(`em.transactional(work, { readOnly: true })`): it takes no write lock and runs beside a writer
+(orm-t248). MikroORM's query log shows `begin` for both.
+
 ### Oracle
 
 MikroORM's Oracle connection makes its own node-oracledb pool and sets the schema of every session

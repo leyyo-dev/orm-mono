@@ -97,6 +97,22 @@ with mysql2's defaults (or the details of `.native({ ssl })`) and the statement 
 `max_execution_time` of every new session (MySQL applies it to `SELECT`); on Oracle `ssl: true`
 connects over `tcps://` and the statement timeout is the `callTimeout` of every session.
 
+**SQLite with several processes on one file.** A transaction takes the write lock when it starts
+(`BEGIN IMMEDIATE`), as those of `@leyyo/sql-sqlite`, and waits for it at most `busyTimeoutMs` of the
+driver's settings (5 s by default, `timeout` of `.native(...)` wins; the wait blocks the event
+loop). With TypeORM's plain `BEGIN TRANSACTION` a write after a read fails at once while another
+process writes, whatever the timeout. It holds for the transactions of migrations and
+`synchronize` too, also those run while the instance opens (`migrationsRun`); TypeORM's log still
+shows `BEGIN TRANSACTION`. TypeORM has no option for a transaction that only reads, so those of
+several processes run one after another too; where that matters, read through a second instance with
+`isReadOnly: true`, whose transactions take no write lock (orm-t251).
+Run migrations from one process only: TypeORM reads which ones are pending before its transaction, so
+of two processes that start together the second runs them again and fails.
+Use one library per file in a process: better-sqlite3 is another copy of SQLite than the `node:sqlite` of
+`@leyyo/sql-sqlite`, and the locks of a file do not hold between two copies in one process, so an
+attached `SqlSqlite` on the same file would write beside TypeORM without waiting, which can damage the
+file.
+
 **Behaviour change (2026-12-02, common-1660):** off loopback the connection goes with TLS and the
 server's certificate verified by default, in every environment, through the transport policy of
 `@leyyo/core` (`transportPolicy`), as the SQL drivers of leyyo do. Before, TLS was off unless `ssl`

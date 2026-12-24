@@ -35,6 +35,8 @@ import {
 import { sequelizeMeta } from './decorators.ts';
 import { ormSequelizeMetrics } from './metrics.ts';
 import { sequelizeModels, type SequelizeDefinition } from './model.ts';
+import { sequelizeSqliteLibrary } from './sqlite-library.ts';
+import { SequelizeSqliteSerial } from './sqlite-serial.ts';
 
 /** The database types a Sequelize instance runs on, with the options of their SQL driver. */
 export interface OrmSequelizeTypes {
@@ -88,10 +90,12 @@ interface OrmSequelizeTypeEntry {
   /** The statement of the health check. */
   readonly pingSql: string;
   /**
-   * The database library Sequelize is given (`dialectModule`), when it could not load it itself:
-   * the copy the leyyo driver installed and re-exports.
+   * The database library Sequelize is given (`dialectModule`), when it could not load it itself
+   * (the copy the leyyo driver installed and re-exports) or when it has to be wrapped.
    */
-  readonly libraryOf?: () => Promise<unknown>;
+  readonly libraryOf?: (settings: object, native: OrmSequelizeNative) => Promise<unknown>;
+  /** What is changed on the new instance before anything runs on it. */
+  readonly prepare?: (sequelize: Sequelize, settings: object, native: OrmSequelizeNative) => void;
 }
 
 /** The `dialectOptions` of `.native(...)`, as the TLS options are read from it. */
@@ -304,7 +308,26 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
     load: async () => (await import('@leyyo/sql-sqlite')).SqlSqlite,
     pingSql: 'SELECT 1',
     // Sequelize's SQLite dialect runs on sqlite3, which this package installs, not on `node:sqlite`.
-    optionsOf: (settings) => ({ dialect: 'sqlite', storage: (settings as SqlFileOptions).file }),
+    // Sequelize runs a statement refused for a lock five times, so it would wait five times the
+    // busy timeout; once is enough, since SQLite itself waits (`sequelizeSqliteLibrary`).
+    optionsOf: (settings, native) => ({
+      dialect: 'sqlite',
+      storage: (settings as SqlFileOptions).file,
+      retry: native.retry ?? { max: 1, match: ['SQLITE_BUSY: database is locked'] },
+    }),
+    libraryOf: async (settings, native) =>
+      sequelizeSqliteLibrary.of(
+        native.dialectModule ?? (await import('sqlite3')).default,
+        (settings as SqlSqliteOptions).busyTimeoutMs,
+      ),
+    prepare: (sequelize, settings, native) => {
+      SequelizeSqliteSerial.attach(
+        sequelize,
+        native.transactionType,
+        (settings as SqlFileOptions).acquireTimeoutMs ??
+          leyyoSql.SQL_TIMEOUT_DEFAULTS.fileAcquireMs,
+      );
+    },
   },
 };
 
@@ -574,7 +597,7 @@ export class OrmSequelize {
     if (options === undefined) {
       this._checkTransport(settings);
     }
-    const library = await entry.libraryOf?.();
+    const library = await entry.libraryOf?.(settings, this._given.native);
     const sequelize = new Sequelize({
       logging: false,
       ...this._given.native,
@@ -585,6 +608,7 @@ export class OrmSequelize {
     if (afterConnect !== undefined) {
       sequelize.addHook('afterConnect', 'leyyo.orm.sequelize.statement-timeout', afterConnect);
     }
+    entry.prepare?.(sequelize, settings, this._given.native);
     this._measure(sequelize);
     for (const cls of this._given.models) {
       const definition = sequelizeModels.definition(cls);

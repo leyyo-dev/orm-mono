@@ -57,6 +57,19 @@ Prisma opens the pool; `database` refuses on them (`leyyo.orm.prisma.own-pool`).
 adapter. On MySQL `ssl` of the driver is `mariadb`'s `ssl` and `statementTimeoutMs` is
 `max_execution_time` of every session (MySQL applies it to `SELECT`).
 
+**SQLite with several processes on one file.** A transaction (`$transaction`, also the one Prisma
+opens for a nested write) takes the write lock when it starts (`BEGIN IMMEDIATE`), as those of
+`@leyyo/sql-sqlite`, and waits for it at most `busyTimeoutMs` of the driver's settings (5 s by
+default; the wait blocks the event loop), then fails with Prisma's `P1008`. With the plain `BEGIN`
+of Prisma's adapter a write after a read fails at once while another process writes, whatever the
+timeout. Prisma has no option for a transaction that only reads, so those of several processes run
+one after another too; where that matters, read through a second instance with `isReadOnly: true`,
+whose transactions take no write lock (orm-t249).
+Use one library per file in a process: better-sqlite3 is another copy of SQLite than the `node:sqlite` of
+`@leyyo/sql-sqlite`, and the locks of a file do not hold between two copies in one process, so an
+attached `SqlSqlite` on the same file would write beside Prisma without waiting, which can damage the
+file.
+
 **Behaviour change (2026-12-02, common-1660):** off loopback the connection goes with TLS and the
 server's certificate verified by default, in every environment, through the transport policy of
 `@leyyo/core` (`transportPolicy`), as the SQL drivers of leyyo do. Before, TLS was off unless `ssl`

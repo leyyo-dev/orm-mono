@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.27 (2026-12-24)
+
+SQLite: the transactions of Drizzle, MikroORM, Prisma, Sequelize and TypeORM start with the write lock, so a write after a read never fails for another process; busyTimeoutMs reaches every ORM (common-2070)
+
 ## 2.0.26 (2026-12-23)
 
 tests: suites against real servers record their run with vitestKit.useRealRun (site-33)

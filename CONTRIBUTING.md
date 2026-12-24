@@ -30,6 +30,30 @@ text with the prefix `leyyo.orm` (`leyyo.orm.TypeormEntity`); no package has a `
   goes there, never into a copy per adapter (the leyyo `mon.3.11`); a host stays a class per
   adapter, since it joins the application.
 
+## Decisions
+
+- **Transactions on SQLite start with the write lock** (decided by proposal (2026-12-24),
+  common-2070). SQLite refuses at once, whatever the busy timeout, a write after a read of the same
+  transaction when another process wrote in between. Three processes with ten read-then-write
+  transactions each lost, of 30: Drizzle 28, MikroORM 28 (both also without a busy timeout then),
+  Prisma 11, Sequelize 8, TypeORM 18; now none (orm-t247 to orm-t251). The ORM's own option per
+  transaction wins, one declared read-only stays deferred, savepoints are not affected. How:
+
+  | Adapter   | Through                                                                               |
+  | --------- | ------------------------------------------------------------------------------------- |
+  | Drizzle   | its `behavior` option, `immediate` when missing                                       |
+  | MikroORM  | the SQLite dialect of `@leyyo/sql-kysely` 2.0.35; nothing here                        |
+  | Prisma    | the driver adapter's contract: `COMMIT` and `BEGIN IMMEDIATE` right after its `BEGIN` |
+  | Sequelize | its `transactionType`, per transaction                                                |
+  | TypeORM   | its `driver` option: a plain `BEGIN` of better-sqlite3 is made immediate              |
+
+- **Sequelize's transactions on SQLite queue in the process** (decided by proposal (2026-12-24)).
+  Each has a connection of its own, and sqlite3 waits for the lock in a thread of Node's pool: with
+  only `IMMEDIATE`, 6 of 12 concurrent transactions of one process failed after 62 s, since the
+  waiting ones left no thread for the holder; with the queue all 12 commit in 63 ms.
+- **Not detected: two copies of SQLite on one file in a process** (`node:sqlite` beside
+  better-sqlite3 or sqlite3). Their file locks do not see each other (measured); the READMEs warn.
+
 ## Tests
 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`, named by their id

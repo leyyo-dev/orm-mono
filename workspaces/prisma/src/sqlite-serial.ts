@@ -3,6 +3,12 @@ interface AdapterFactory {
   connect(): Promise<object>;
 }
 
+/** What the serial needs of a transaction of the adapter: Prisma's own contract of it. */
+interface AdapterTransaction {
+  executeRaw(query: { sql: string; args: unknown[]; argTypes: unknown[] }): Promise<number>;
+  rollback(): Promise<void>;
+}
+
 /** The members of Prisma's SQLite adapter that run statements or begin a transaction. */
 const STATEMENTS: ReadonlySet<PropertyKey> = new Set(['queryRaw', 'executeRaw', 'executeScript']);
 
@@ -14,6 +20,10 @@ const STATEMENTS: ReadonlySet<PropertyKey> = new Set(['queryRaw', 'executeRaw', 
  * interactive transaction and is lost when it rolls back. With the serial a transaction holds the
  * connection from its begin to its commit or rollback, and the statements outside it wait, in
  * order; the statements of the transaction itself run on its own object, as before.
+ *
+ * A transaction starts with the write lock (`BEGIN IMMEDIATE`), as those of `@leyyo/sql-sqlite`:
+ * SQLite refuses at once, whatever the busy timeout, a write after a read of the same transaction
+ * when another process wrote in between.
  */
 export class PrismaSqliteSerial {
   /** Settles when the current holder lets the connection go. */
@@ -59,7 +69,9 @@ export class PrismaSqliteSerial {
           return async (...args: unknown[]) => {
             const free = await take();
             try {
-              return PrismaSqliteSerial._transaction((await method(...args)) as object, free);
+              const transaction = (await method(...args)) as AdapterTransaction;
+              await PrismaSqliteSerial._lock(transaction);
+              return PrismaSqliteSerial._transaction(transaction, free);
             } catch (e) {
               free();
               throw e;
@@ -69,6 +81,22 @@ export class PrismaSqliteSerial {
         return method;
       },
     });
+  }
+
+  /**
+   * Starts the transaction again with the write lock. The adapter has no option for it and always
+   * runs a plain `BEGIN`, which holds nothing yet, so ending it and beginning anew loses nothing.
+   */
+  private static async _lock(transaction: AdapterTransaction): Promise<void> {
+    try {
+      for (const sql of ['COMMIT', 'BEGIN IMMEDIATE']) {
+        await transaction.executeRaw({ sql, args: [], argTypes: [] });
+      }
+    } catch (e) {
+      // No transaction is open any more; this frees the adapter's own queue.
+      await transaction.rollback();
+      throw e;
+    }
   }
 
   /** The transaction whose commit or rollback lets the connection go, once. */

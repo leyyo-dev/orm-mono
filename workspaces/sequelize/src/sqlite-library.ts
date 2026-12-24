@@ -1,0 +1,43 @@
+/** The class of sqlite3, as far as it is used here. */
+type SqliteDatabaseClass = new (
+  file: string,
+  mode: number,
+  opened: (e: Error | null) => void,
+) => {
+  configure(option: 'busyTimeout', ms: number): void;
+};
+
+/** The busy timeout of the leyyo driver (`busyTimeoutMs`) when the settings have none. */
+const BUSY_TIMEOUT_MS = 5000;
+
+/** The module sqlite3, as Sequelize loads it. */
+interface SqliteModule {
+  readonly Database: SqliteDatabaseClass;
+}
+
+/**
+ * sqlite3 as Sequelize is given it (its `dialectModule` option), with the busy timeout of the
+ * leyyo driver's settings on every connection. sqlite3 sets 1 s by itself, and Sequelize opens a
+ * connection for every transaction with no hook for it.
+ */
+class SequelizeSqliteLibraryImpl {
+  /** The module whose connections wait at most `busyTimeoutMs` for the lock of the file. */
+  of(library: unknown, busyTimeoutMs = BUSY_TIMEOUT_MS): object {
+    const module = library as SqliteModule;
+    class Database extends module.Database {
+      constructor(file: string, mode: number, opened: (e: Error | null) => void) {
+        super(file, mode, (e) => {
+          // Before Sequelize gets the connection, so before its first statement.
+          if (e === null) {
+            this.configure('busyTimeout', busyTimeoutMs);
+          }
+          opened(e);
+        });
+      }
+    }
+    return Object.create(module, { Database: { value: Database, enumerable: true } }) as object;
+  }
+}
+
+/** sqlite3 as Sequelize is given it. */
+export const sequelizeSqliteLibrary = new SequelizeSqliteLibraryImpl();

@@ -38,6 +38,7 @@ import {
 import { drizzle as mysqlDrizzle, type MySql2Database } from 'drizzle-orm/mysql2';
 import { drizzle as pgDrizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { drizzle as sqliteDrizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
+import type { SQLiteTransactionConfig } from 'drizzle-orm/sqlite-core';
 import { SqliteHold } from './sqlite-hold.ts';
 
 const log = logger.named('leyyo.orm.OrmDrizzle');
@@ -163,7 +164,10 @@ interface Transacting {
 function joinTransactions<D extends object>(
   database: SqlBase,
   db: D,
-  own: (run: () => Promise<unknown>) => Promise<unknown> = (run) => run(),
+  own: (run: (options: unknown) => Promise<unknown>, options: unknown) => Promise<unknown> = (
+    run,
+    options,
+  ) => run(options),
 ): D {
   const target = db as unknown as Transacting;
   const transaction = target.transaction.bind(db);
@@ -178,7 +182,7 @@ function joinTransactions<D extends object>(
   });
   target.transaction = (work, options) =>
     database.activeTransaction() === undefined
-      ? own(() => transaction(work, options))
+      ? own((given) => transaction(work, given), options)
       : database.savepoint(() => work(tx));
   return db;
 }
@@ -188,14 +192,23 @@ function joinTransactions<D extends object>(
  * `commit` as separate statements, so a transaction holds the connection from `begin` to its end:
  * the statements of other requests wait instead of running inside it (and being rolled back with
  * it), and a second transaction waits instead of failing to begin.
+ *
+ * A transaction starts as those of `@leyyo/sql-sqlite`, with the write lock (`begin immediate`),
+ * so a write after a read never fails at once for another process that writes the file; Drizzle's
+ * own `behavior` wins (`deferred` for one that only reads).
  */
 function sqliteDatabaseOf(
   database: SqlBase,
   config: DrizzleConfig<OrmDrizzleSchema>,
 ): SqliteRemoteDatabase<OrmDrizzleSchema> {
   const hold = SqliteHold.of(database as unknown as Parameters<typeof SqliteHold.of>[0]);
-  return joinTransactions(database, sqliteDrizzle(sqliteProxyOf(database, hold), config), (run) =>
-    hold.run(run),
+  return joinTransactions(
+    database,
+    sqliteDrizzle(sqliteProxyOf(database, hold), config),
+    (run, options) => {
+      const { behavior = 'immediate' } = (options ?? {}) as SQLiteTransactionConfig;
+      return hold.run(() => run({ behavior }));
+    },
   );
 }
 

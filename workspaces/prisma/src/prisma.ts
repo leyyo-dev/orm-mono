@@ -21,7 +21,7 @@ import {
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
 import { sqls, type SqlBase } from '@leyyo/sql';
-import type { SqlFileOptions, SqlServerOptions } from '@leyyo/sql';
+import type { SqlServerOptions } from '@leyyo/sql';
 import * as leyyoSql from '@leyyo/sql';
 import type { SqlMssqlOptions } from '@leyyo/sql-mssql';
 import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
@@ -202,12 +202,14 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
     load: async () => (await import('@leyyo/sql-sqlite')).SqlSqlite,
     // Prisma's SQLite adapter runs on better-sqlite3, not on the `node:sqlite` of the leyyo driver.
     adapterFrom: (settings) => {
-      const o = settings as SqlFileOptions;
-      // Statements outside a transaction wait for it (`PrismaSqliteSerial`).
+      const o = settings as SqlSqliteOptions;
+      // Statements outside a transaction wait for it (`PrismaSqliteSerial`). `timeout` is the busy
+      // timeout; better-sqlite3's default is that of the leyyo driver, 5 s.
       return PrismaSqliteSerial.of(
         new PrismaBetterSqlite3({
           url: o.file,
           ...(o.isReadOnly === true ? { readonly: true } : {}),
+          ...(o.busyTimeoutMs === undefined ? {} : { timeout: o.busyTimeoutMs }),
         }),
       );
     },

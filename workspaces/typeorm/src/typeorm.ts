@@ -18,7 +18,7 @@ import {
   ormErrorMapper,
 } from '@leyyo/orm';
 import type { SearchRequest } from '@leyyo/search';
-import type { SqlBase, SqlFileOptions, SqlServerOptions } from '@leyyo/sql';
+import type { SqlBase, SqlServerOptions } from '@leyyo/sql';
 import * as leyyoSql from '@leyyo/sql';
 import type { SqlMssqlOptions } from '@leyyo/sql-mssql';
 import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
@@ -42,6 +42,7 @@ import {
 import { typeormMeta } from './decorators.ts';
 import { typeormSchemas } from './entity-schema.ts';
 import { ormTypeormMetrics } from './metrics.ts';
+import { typeormSqliteLibrary } from './sqlite-library.ts';
 import { TypeormSqliteSerial } from './sqlite-serial.ts';
 
 /** The database types a TypeORM instance runs on, with the options of their SQL driver. */
@@ -270,14 +271,19 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
     load: async () => (await import('@leyyo/sql-sqlite')).SqlSqlite,
     pingSql: 'SELECT 1',
     // TypeORM's SQLite driver is better-sqlite3, not the `node:sqlite` of the leyyo driver.
-    optionsOf: (settings) => {
-      const o = settings as SqlFileOptions;
+    // `timeout` is the busy timeout; better-sqlite3's default is that of the leyyo driver, 5 s.
+    optionsOf: (settings, native) => {
+      const o = settings as SqlSqliteOptions;
+      const timeout = (native as { timeout?: number }).timeout ?? o.busyTimeoutMs;
       return {
         type: 'better-sqlite3',
         database: o.file,
         ...(o.isReadOnly === true ? { readonly: true } : {}),
+        ...(timeout === undefined ? {} : { timeout }),
       };
     },
+    libraryOf: (_settings, native) =>
+      Promise.resolve(typeormSqliteLibrary.of(native.driver ?? requireOfTypeorm('better-sqlite3'))),
   },
 };
 

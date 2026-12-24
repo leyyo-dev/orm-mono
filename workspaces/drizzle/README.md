@@ -88,6 +88,13 @@ and concurrent transactions run one after the other. Inside the work, run the st
 (or on `native`, which joins the held connection); a statement of the leyyo connection itself
 (`database.execute`) inside the work waits for the transaction and never ends (orm-t214).
 
+**Several processes on one file.** A transaction takes the write lock when it starts
+(`begin immediate`), as those of `@leyyo/sql-sqlite`, and waits for it at most `busyTimeoutMs` of
+the driver (5 s by default; the wait blocks the event loop). With SQLite's plain `begin` a write
+after a read fails at once while another process writes, whatever the timeout. Drizzle's own
+`behavior` wins: give a transaction that only reads `{ behavior: 'deferred' }`, so it takes no
+write lock and runs beside a writer (orm-t247).
+
 ### `@Transactional` of `@leyyo/sql`
 
 A transaction of the leyyo connection (`@Transactional`, `database.transaction(...)`) covers the
