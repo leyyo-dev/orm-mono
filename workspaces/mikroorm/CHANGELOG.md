@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.34 (2026-12-24)
+
+SQLite in the ORMs: a second copy of the library on one file is refused, Sequelize opens read-only, TypeORM runs a migration once in several processes (common-2070)
+
 ## 2.0.33 (2026-12-24)
 
 SQLite: the transactions of Drizzle, MikroORM, Prisma, Sequelize and TypeORM start with the write lock, so a write after a read never fails for another process; busyTimeoutMs reaches every ORM (common-2070)

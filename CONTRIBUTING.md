@@ -51,8 +51,23 @@ text with the prefix `leyyo.orm` (`leyyo.orm.TypeormEntity`); no package has a `
   Each has a connection of its own, and sqlite3 waits for the lock in a thread of Node's pool: with
   only `IMMEDIATE`, 6 of 12 concurrent transactions of one process failed after 62 s, since the
   waiting ones left no thread for the holder; with the queue all 12 commit in 63 ms.
-- **Not detected: two copies of SQLite on one file in a process** (`node:sqlite` beside
-  better-sqlite3 or sqlite3). Their file locks do not see each other (measured); the READMEs warn.
+- **Two copies of SQLite on one file in a process are refused** (decided by proposal (2026-12-24),
+  common-2070). better-sqlite3 (Prisma, TypeORM) and sqlite3 (Sequelize) bring a SQLite of their own;
+  measured, every pair with each other and with `node:sqlite` writes at once and corrupts the file, with
+  WAL too (the numbers are in `docs/design.md` of leyyo/sql-mono). An adapter whose library brings its
+  own holds the file in `sqliteFiles` of `@leyyo/sql-sqlite`, already its peer, before it opens it and
+  until it is closed (`holdOf` of its type entry). The loaded module of the library tells the copy, so
+  Prisma and TypeORM on one better-sqlite3 go together and on two they do not. Drizzle and MikroORM run
+  on a `SqlSqlite`, which holds the file itself. A new adapter with a library of its own does the same.
+- **TypeORM's migrations on SQLite read what is pending inside their transaction** (decided by
+  proposal (2026-12-24), common-2070), so processes that start together run them once
+  (`TypeormSqliteMigrations`). TypeORM's own `MigrationExecutor` runs them, in the transaction given to
+  it. Refusing `migrationsRun` was weighed and left out: the way out, `@leyyo/sql-migrate`, runs on a
+  `SqlSqlite`, a second copy of SQLite on the file. The modes `each` and `none` have no one transaction
+  to hold, and the server databases need a lock of their own; both stay TypeORM's.
+- **A Sequelize connection to SQLite that did not open closes at once** (2026-12-24): sqlite3 never
+  answers the close of such a database, so the failed start hung instead of telling its error
+  (orm-t255).
 
 ## Tests
 

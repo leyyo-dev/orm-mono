@@ -57,6 +57,9 @@ describe('SQLite with several processes on one file', () => {
         assert.equal(Number((await read(reader))[0]?.n), 30);
       });
       assert.equal(Number((await read(client))[0]?.n), 30);
+      await assert.rejects(reader.$executeRawUnsafe('UPDATE counter SET n = 0'), {
+        message: /attempt to write a readonly database/,
+      });
     } finally {
       await Promise.all(prismas.list().map((i) => i.close()));
     }

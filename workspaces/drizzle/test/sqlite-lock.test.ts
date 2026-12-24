@@ -48,5 +48,18 @@ describe('SQLite with several processes on one file', () => {
     } finally {
       await item.close();
     }
+    const reader = OrmDrizzle.create('reader')
+      .configure('sqlite', { file, isReadOnly: true })
+      .schema({})
+      .attach();
+    await reader.resolve();
+    try {
+      testMatch.same(await reader.native.all(sql`SELECT n FROM counter`), [[30]]);
+      await assert.rejects(reader.native.run(sql`UPDATE counter SET n = 0`), (e: Error) =>
+        `${e.message} ${String(e.cause)}`.includes('attempt to write a readonly database'),
+      );
+    } finally {
+      await reader.close();
+    }
   }, 60_000);
 });

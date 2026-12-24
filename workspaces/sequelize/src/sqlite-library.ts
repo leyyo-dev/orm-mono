@@ -5,6 +5,7 @@ type SqliteDatabaseClass = new (
   opened: (e: Error | null) => void,
 ) => {
   configure(option: 'busyTimeout', ms: number): void;
+  close(closed?: (e: Error | null) => void): void;
 };
 
 /** The busy timeout of the leyyo driver (`busyTimeoutMs`) when the settings have none. */
@@ -25,14 +26,27 @@ class SequelizeSqliteLibraryImpl {
   of(library: unknown, busyTimeoutMs = BUSY_TIMEOUT_MS): object {
     const module = library as SqliteModule;
     class Database extends module.Database {
+      private _isFailed = false;
+
       constructor(file: string, mode: number, opened: (e: Error | null) => void) {
         super(file, mode, (e) => {
           // Before Sequelize gets the connection, so before its first statement.
           if (e === null) {
             this.configure('busyTimeout', busyTimeoutMs);
+          } else {
+            this._isFailed = true;
           }
           opened(e);
         });
+      }
+
+      /** sqlite3 never answers the close of a database that did not open; Sequelize waits for it. */
+      override close(closed?: (e: Error | null) => void): void {
+        if (this._isFailed) {
+          closed?.(null);
+          return;
+        }
+        super.close(closed);
       }
     }
     return Object.create(module, { Database: { value: Database, enumerable: true } }) as object;

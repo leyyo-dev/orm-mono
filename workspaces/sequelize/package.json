@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-sequelize",
-  "version": "2.0.32",
+  "version": "2.0.33",
   "description": "Sequelize models defined from @Field (define(), no decorators), on the config of a Leyyo SQL driver",
   "keywords": [
     "leyyo",
@@ -67,7 +67,7 @@
     "@leyyo/sql-mysql": "^2.0.0",
     "@leyyo/sql-mssql": "^2.0.0",
     "@leyyo/sql-oracle": "^2.0.16",
-    "@leyyo/sql-sqlite": "^2.0.34",
+    "@leyyo/sql-sqlite": "^2.0.35",
     "@leyyo/entity-types": "^2.0.23"
   },
   "devDependencies": {
@@ -80,7 +80,7 @@
     "@leyyo/sql-mysql": "^2.0.0",
     "@leyyo/sql-mssql": "^2.0.0",
     "@leyyo/sql-oracle": "^2.0.16",
-    "@leyyo/sql-sqlite": "^2.0.34",
+    "@leyyo/sql-sqlite": "^2.0.35",
     "@leyyo/http": "^2.0.0",
     "@leyyo/server": "^2.0.0",
     "@leyyo/test": "^2.0.0",

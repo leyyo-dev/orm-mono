@@ -1,5 +1,8 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { fork } from 'node:child_process';
+import { once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { testMatch } from '@leyyo/core/testing';
 import { vitestKit } from '@leyyo/test/vitest';
@@ -9,6 +12,7 @@ import { OrmTypeorm, PrimaryKey, TypeormEntity, typeorms } from '@leyyo/orm-type
 import { sqliteWriters, whileSqliteLocked } from '../../../test/sqlite-writers.ts';
 
 const WRITER = fileURLToPath(new URL('fixtures/sqlite-writer.ts', import.meta.url));
+const MIGRATOR = fileURLToPath(new URL('fixtures/sqlite-migrator.ts', import.meta.url));
 /** What each of the three processes reports, and the counter they raised: no update is lost. */
 const ALL_WRITTEN = {
   reports: Array.from({ length: 3 }, () => ({ written: 10, locked: 0 })),
@@ -75,6 +79,9 @@ describe('SQLite with several processes on one file', () => {
         testMatch.same(await read(reader), [{ n: 30 }]);
       });
       testMatch.same(await read(short), [{ n: 30 }]);
+      await assert.rejects(reader.native.query('UPDATE counter SET n = 0'), {
+        message: /attempt to write a readonly database/,
+      });
 
       migrated = file;
       await open(
@@ -85,6 +92,36 @@ describe('SQLite with several processes on one file', () => {
       testMatch.same(seen, [true]);
     } finally {
       await Promise.all(typeorms.list().map((i) => i.close()));
+    }
+  }, 60_000);
+
+  test('[orm-t256] processes that start with migrationsRun on one file run a migration once; the others wait for it and start', async () => {
+    const file = vitestKit.tempFolder({}).pathOf('migrated.db');
+    const children = Array.from({ length: 3 }, () =>
+      fork(MIGRATOR, [file], {
+        // The sources of the packages, as the tests themselves; the built ones with `--mode dist`.
+        execArgv: [
+          '--import',
+          'tsx',
+          ...(process.env['MODE'] === 'dist' ? [] : ['--conditions=@leyyo/orm-mono']),
+        ],
+      }),
+    );
+    await Promise.all(children.map((child) => once(child, 'message')));
+    const answers = children.map(async (child) => {
+      const [answer] = (await once(child, 'message')) as [string];
+      return answer;
+    });
+    for (const child of children) {
+      child.send('go');
+    }
+    testMatch.same(await Promise.all(answers), ['ok', 'ok', 'ok']);
+    const database = new DatabaseSync(file, { readOnly: true });
+    try {
+      assert.equal(database.prepare('SELECT COUNT(*) AS n FROM migrated').get()?.['n'], 1);
+      assert.equal(database.prepare('SELECT COUNT(*) AS n FROM migrations').get()?.['n'], 1);
+    } finally {
+      database.close();
     }
   }, 60_000);
 });

@@ -1,5 +1,7 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { existsSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testMatch } from '@leyyo/core/testing';
 import { vitestKit } from '@leyyo/test/vitest';
@@ -38,7 +40,7 @@ afterEach(() => {
 /** An instance on the file, open. */
 async function open(
   name: string,
-  options: { file: string; busyTimeoutMs?: number },
+  options: { file: string; busyTimeoutMs?: number; isReadOnly?: boolean },
   native: OrmSequelizeNative = {},
 ): Promise<OrmSequelize> {
   const item = OrmSequelize.create(name)
@@ -114,4 +116,37 @@ describe('SQLite with several processes on one file', () => {
       await Promise.all(sequelizes.list().map((i) => i.close()));
     }
   }, 60_000);
+
+  test('[orm-t255] isReadOnly opens the file for reading only: writes fail, transactions read, and a missing file is not made', async () => {
+    const folder = vitestKit.tempFolder({});
+    const file = folder.pathOf('read.db');
+    const { native: writer } = await open('writer', { file });
+    await writer.query('CREATE TABLE counter (n INTEGER NOT NULL)');
+    await writer.query('INSERT INTO counter (n) VALUES (1)');
+    const missing = folder.pathOf('none/missing.db');
+    try {
+      const { native: reader } = await open(
+        'reader',
+        { file, isReadOnly: true },
+        // The mode of the application (read and write) does not win over isReadOnly.
+        { dialectOptions: { mode: 2 } },
+      );
+      const readonly = { message: /attempt to write a readonly database/ };
+      await assert.rejects(reader.query('UPDATE counter SET n = 2'), readonly);
+      await assert.rejects(reader.sync(), readonly);
+      await reader.transaction(async (transaction) => {
+        testMatch.same((await reader.query('SELECT n FROM counter', { transaction }))[0], [
+          { n: 1 },
+        ]);
+        await assert.rejects(reader.query('DELETE FROM counter', { transaction }), readonly);
+      });
+      await assert.rejects(open('missing', { file: missing, isReadOnly: true }), {
+        message: /unable to open database file/,
+      });
+      assert.equal(existsSync(dirname(missing)), false);
+      testMatch.same((await writer.query('SELECT n FROM counter'))[0], [{ n: 1 }]);
+    } finally {
+      await Promise.all(sequelizes.list().map((i) => i.close()));
+    }
+  });
 });

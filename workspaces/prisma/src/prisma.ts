@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createRequire } from 'node:module';
 import { DeveloperError, logger } from '@leyyo/core';
 import type { DisplayLookup } from '@leyyo/entity-types';
 import {
@@ -87,6 +88,13 @@ type OrmPrismaTypeEntry = {
   /** The FQN of the driver's config, read when `.configure(type)` has no options. */
   readonly config: string;
   readonly load: () => Promise<OrmSqlDriver<SqlBase>>;
+  /**
+   * Holds the file of the database while the instance has it open, for a type whose library brings a
+   * SQLite of its own (`sqliteFiles` of `@leyyo/sql-sqlite`); `owner` names the instance.
+   * @throws {DeveloperError} `leyyo.sql.sqlite.second-library`,
+   * `leyyo.sql.sqlite.second-library-refused`.
+   */
+  readonly holdOf?: (owner: string, settings: object) => Promise<() => void>;
 } & (
   | { readonly adapterOf: (database: SqlBase) => OrmPrismaAdapter; readonly adapterFrom?: never }
   | { readonly adapterFrom: (settings: object) => OrmPrismaAdapter; readonly adapterOf?: never }
@@ -213,10 +221,28 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
         }),
       );
     },
+    holdOf: async (owner, settings) => {
+      const { sqliteFiles } = await import('@leyyo/sql-sqlite');
+      const o = settings as SqlSqliteOptions;
+      return sqliteFiles.hold({
+        owner,
+        library: 'better-sqlite3',
+        copy: sqliteOfPrisma(),
+        // As Prisma's adapter reads it: `file:` cut off, the rest a path.
+        file: o.file.replace(/^file:/, '').trim(),
+        isReadOnly: o.isReadOnly ?? false,
+        reason: o.secondLibrary?.reason,
+      });
+    },
   },
 };
 
-/** What `.configure(...)` was given. */
+/** The better-sqlite3 Prisma's adapter runs on, loaded from the adapter's own place. */
+function sqliteOfPrisma(): unknown {
+  const require = createRequire(import.meta.url);
+  return createRequire(require.resolve('@prisma/adapter-better-sqlite3'))('better-sqlite3');
+}
+
 /**
  * The listing of a Prisma model, keyed by its property on the client (`ormPrismaNote`): its lookup
  * and its search fields, since Prisma's models are not DTO classes. `id` is the field of its id
@@ -250,6 +276,7 @@ const ROWS_WRITES = ['createManyAndReturn', 'updateManyAndReturn'];
 /** `OrmPrismaNote` → `ormPrismaNote`, the property of a model on the client. */
 const keyOf = (model: string): string => model.charAt(0).toLowerCase() + model.slice(1);
 
+/** What `.configure(...)` was given. */
 interface OrmPrismaGiven {
   readonly type: OrmPrismaType;
   readonly entry: OrmPrismaTypeEntry;
@@ -400,6 +427,8 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
   private readonly _listingsGiven: OrmPrismaListings;
   private readonly _listings = new Map<string, OrmListing<PrismaRow>>();
   private readonly _opening = createOrmOpening();
+  /** Lets the file of a SQLite database go. */
+  private _letGo: (() => void) | undefined;
 
   /** The setup of a Prisma instance. */
   static create(name?: string): OrmPrismaSetup {
@@ -635,6 +664,8 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
       if (options === undefined) {
         this._checkTransport(settings);
       }
+      // Before the client opens the file, on its first use.
+      this._letGo = await entry.holdOf?.(`the Prisma instance ${this.name}`, settings);
       this._settings = settings;
       this._isOwned = true;
     } else {
@@ -875,6 +906,8 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
     const database = this._isOwned ? this._database : undefined;
     this._database = undefined;
     this._settings = undefined;
+    this._letGo?.();
+    this._letGo = undefined;
     await database?.close();
   }
 }

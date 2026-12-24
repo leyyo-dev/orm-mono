@@ -59,5 +59,19 @@ describe('SQLite with several processes on one file', () => {
     } finally {
       await item.close();
     }
+    const reader = OrmMikroorm.create('reader')
+      .configure('sqlite', { file, isReadOnly: true })
+      .entities(OrmMikroormLockNote)
+      .attach();
+    await reader.resolve();
+    try {
+      const connection = reader.fork().getConnection();
+      testMatch.same(await connection.execute('SELECT n FROM counter'), [{ n: 30 }]);
+      await assert.rejects(connection.execute('UPDATE counter SET n = 0'), {
+        message: /attempt to write a readonly database/,
+      });
+    } finally {
+      await reader.close();
+    }
   }, 60_000);
 });

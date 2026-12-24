@@ -39,6 +39,10 @@ export class NoteService {
 
 - The framework moves first; the data layer stays and moves to leyyo/entity-mono later, if ever.
 - The ORM's migrations, relations and typed queries are used as they are.
+- On SQLite two libraries that each bring their own SQLite are refused on one file in a process, before
+  they damage it, and processes that start together with TypeORM's `migrationsRun` run a migration
+  once (orm-t252, orm-t253, orm-t254, orm-t256). In NestJS the first shows as a corrupt file and the
+  second as a failed start.
 - The connection settings come from the Leyyo SQL or MongoDB driver's config (`SQL_POSTGRES_*`,
   `DOCUMENT_MONGODB_*`), with its checks.
 

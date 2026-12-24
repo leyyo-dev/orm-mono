@@ -43,6 +43,7 @@ import { typeormMeta } from './decorators.ts';
 import { typeormSchemas } from './entity-schema.ts';
 import { ormTypeormMetrics } from './metrics.ts';
 import { typeormSqliteLibrary } from './sqlite-library.ts';
+import { typeormSqliteMigrations } from './sqlite-migrations.ts';
 import { TypeormSqliteSerial } from './sqlite-serial.ts';
 
 /** The database types a TypeORM instance runs on, with the options of their SQL driver. */
@@ -102,6 +103,17 @@ interface OrmTypeormTypeEntry {
    * `undefined` leaves TypeORM's own.
    */
   readonly libraryOf?: (settings: object, native: OrmTypeormNative) => Promise<unknown>;
+  /**
+   * Holds the file of the database while the instance has it open, for a type whose library brings a
+   * SQLite of its own (`sqliteFiles` of `@leyyo/sql-sqlite`); `owner` names the instance.
+   * @throws {DeveloperError} `leyyo.sql.sqlite.second-library`,
+   * `leyyo.sql.sqlite.second-library-refused`.
+   */
+  readonly holdOf?: (
+    owner: string,
+    settings: object,
+    native: OrmTypeormNative,
+  ) => Promise<() => void>;
 }
 
 /** The `ssl` of `.native(...)` (PostgreSQL, MySQL). */
@@ -284,6 +296,19 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
     },
     libraryOf: (_settings, native) =>
       Promise.resolve(typeormSqliteLibrary.of(native.driver ?? requireOfTypeorm('better-sqlite3'))),
+    holdOf: async (owner, settings, native) => {
+      const { sqliteFiles } = await import('@leyyo/sql-sqlite');
+      const o = settings as SqlSqliteOptions;
+      return sqliteFiles.hold({
+        owner,
+        library: 'better-sqlite3',
+        copy: native.driver ?? requireOfTypeorm('better-sqlite3'),
+        // As better-sqlite3 reads it: no `file:` URI, no spaces around it.
+        file: o.file.trim(),
+        isReadOnly: o.isReadOnly ?? false,
+        reason: o.secondLibrary?.reason,
+      });
+    },
   },
 };
 
@@ -593,6 +618,8 @@ export class OrmTypeorm {
   private _errors: SqlBase | undefined;
   private readonly _listings = new Map<AnyClass, OrmListing<ObjectLiteral>>();
   private readonly _opening = createOrmOpening();
+  /** Lets the file of a SQLite database go. */
+  private _letGo: (() => void) | undefined;
 
   /** The setup of a TypeORM instance. */
   static create(name?: string): OrmTypeormSetup {
@@ -702,7 +729,17 @@ export class OrmTypeorm {
       ...(library === undefined ? {} : { driver: library }),
       entities: this._entities(),
     } as DataSourceOptions);
-    await source.initialize();
+    if (type === 'sqlite') {
+      typeormSqliteMigrations.attach(source);
+    }
+    const owner = `the TypeORM instance ${this.name}`;
+    this._letGo = await entry.holdOf?.(owner, settings, this._given.native);
+    try {
+      await source.initialize();
+    } catch (e) {
+      this._freeFile();
+      throw e;
+    }
     try {
       if (type === 'sqlite') {
         TypeormSqliteSerial.attach(source);
@@ -717,8 +754,15 @@ export class OrmTypeorm {
           name: this.name,
         });
       });
+      this._freeFile();
       throw e;
     }
+  }
+
+  /** Lets the file of the database go, once it is closed. */
+  private _freeFile(): void {
+    this._letGo?.();
+    this._letGo = undefined;
   }
 
   /**
@@ -931,6 +975,7 @@ export class OrmTypeorm {
     if (source?.isInitialized === true) {
       await source.destroy();
     }
+    this._freeFile();
   }
 
   /** The entity schemas: built from the classes (through the hook), or given by hand. */

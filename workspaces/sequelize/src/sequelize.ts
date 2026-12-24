@@ -96,6 +96,17 @@ interface OrmSequelizeTypeEntry {
   readonly libraryOf?: (settings: object, native: OrmSequelizeNative) => Promise<unknown>;
   /** What is changed on the new instance before anything runs on it. */
   readonly prepare?: (sequelize: Sequelize, settings: object, native: OrmSequelizeNative) => void;
+  /**
+   * Holds the file of the database while the instance has it open, for a type whose library brings a
+   * SQLite of its own (`sqliteFiles` of `@leyyo/sql-sqlite`); `owner` names the instance.
+   * @throws {DeveloperError} `leyyo.sql.sqlite.second-library`,
+   * `leyyo.sql.sqlite.second-library-refused`.
+   */
+  readonly holdOf?: (
+    owner: string,
+    settings: object,
+    native: OrmSequelizeNative,
+  ) => Promise<() => void>;
 }
 
 /** The `dialectOptions` of `.native(...)`, as the TLS options are read from it. */
@@ -112,6 +123,9 @@ interface MysqlConnection {
 }
 
 const log = logger.named('leyyo.orm.OrmSequelize');
+
+/** `OPEN_READONLY` of sqlite3: the file is neither written nor made. */
+const SQLITE_OPEN_READONLY = 1;
 
 /** The connection fields of a server database, from a leyyo driver's options. */
 function server(o: SqlServerOptions): Options {
@@ -314,7 +328,24 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
       dialect: 'sqlite',
       storage: (settings as SqlFileOptions).file,
       retry: native.retry ?? { max: 1, match: ['SQLITE_BUSY: database is locked'] },
+      // Sequelize opens the file for writing, and makes it, unless it is told the mode.
+      ...((settings as SqlFileOptions).isReadOnly === true
+        ? { dialectOptions: { ...native.dialectOptions, mode: SQLITE_OPEN_READONLY } }
+        : {}),
     }),
+    holdOf: async (owner, settings, native) => {
+      const { sqliteFiles } = await import('@leyyo/sql-sqlite');
+      const o = settings as SqlSqliteOptions;
+      return sqliteFiles.hold({
+        owner,
+        library: 'sqlite3',
+        copy: native.dialectModule ?? (await import('sqlite3')).default,
+        // As sqlite3 reads it: no `file:` URI.
+        file: o.file,
+        isReadOnly: o.isReadOnly ?? false,
+        reason: o.secondLibrary?.reason,
+      });
+    },
     libraryOf: async (settings, native) =>
       sequelizeSqliteLibrary.of(
         native.dialectModule ?? (await import('sqlite3')).default,
@@ -484,6 +515,8 @@ export class OrmSequelize {
   private _errors: SqlBase | undefined;
   private readonly _listings = new Map<AnyClass, OrmListing<SequelizeRow>>();
   private readonly _opening = createOrmOpening();
+  /** Lets the file of a SQLite database go. */
+  private _letGo: (() => void) | undefined;
 
   /** The setup of a Sequelize instance. */
   static create(name?: string): OrmSequelizeSetup {
@@ -620,6 +653,8 @@ export class OrmSequelize {
       sequelize.define(name, attributes, modelOptions);
     }
     try {
+      const owner = `the Sequelize instance ${this.name}`;
+      this._letGo = await entry.holdOf?.(owner, settings, this._given.native);
       for (const cls of this._given.models) {
         sequelizeModels.associate(sequelize, cls);
       }
@@ -633,8 +668,15 @@ export class OrmSequelize {
           name: this.name,
         });
       });
+      this._freeFile();
       throw e;
     }
+  }
+
+  /** Lets the file of the database go, once it is closed. */
+  private _freeFile(): void {
+    this._letGo?.();
+    this._letGo = undefined;
   }
 
   /**
@@ -700,6 +742,7 @@ export class OrmSequelize {
     const sequelize = this._native;
     this._native = undefined;
     await sequelize?.close();
+    this._freeFile();
   }
 
   /**
