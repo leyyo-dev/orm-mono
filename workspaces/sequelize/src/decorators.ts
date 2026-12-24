@@ -48,7 +48,7 @@ const CATEGORY = 'orm';
 registry.defineCategory(CATEGORY);
 
 const modelDef = builtin('leyyo.orm.SequelizeModel', () =>
-  registry.define<SequelizeModelOptions>({
+  registry.define<SequelizeModelOptions, 'class'>({
     fqn: 'leyyo.orm.SequelizeModel',
     targets: ['class'],
     category: CATEGORY,
@@ -56,7 +56,7 @@ const modelDef = builtin('leyyo.orm.SequelizeModel', () =>
 );
 
 const primaryDef = builtin('leyyo.orm.SequelizePrimaryKey', () =>
-  registry.define<SequelizePrimaryKeyOptions>({
+  registry.define<SequelizePrimaryKeyOptions, 'field'>({
     fqn: 'leyyo.orm.SequelizePrimaryKey',
     targets: ['field'],
     category: CATEGORY,
@@ -64,7 +64,7 @@ const primaryDef = builtin('leyyo.orm.SequelizePrimaryKey', () =>
 );
 
 const indexDef = builtin('leyyo.orm.SequelizeIndex', () =>
-  registry.define<SequelizeIndexOptions>({
+  registry.define<SequelizeIndexOptions, 'class' | 'field'>({
     fqn: 'leyyo.orm.SequelizeIndex',
     targets: ['class', 'field'],
     repeat: 'multiple',
@@ -73,7 +73,7 @@ const indexDef = builtin('leyyo.orm.SequelizeIndex', () =>
 );
 
 const associationDef = builtin('leyyo.orm.SequelizeAssociation', () =>
-  registry.define<SequelizeAssociation>({
+  registry.define<SequelizeAssociation, 'field'>({
     fqn: 'leyyo.orm.SequelizeAssociation',
     targets: ['field'],
     category: CATEGORY,

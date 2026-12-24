@@ -14,7 +14,7 @@ export type OrmAccessorDecorator<T> = <This, V extends T>(
 
 /** The factory of `@Inject{Adapter}`: `@InjectTypeorm('reports') accessor db!: OrmTypeorm`. */
 export type OrmInjectFactory<T> = ((name?: string) => OrmAccessorDecorator<T>) &
-  DecoratorFactory<DecoratorDef<OrmInjectOptions>>;
+  DecoratorFactory<DecoratorDef<OrmInjectOptions, 'accessor'>>;
 
 /**
  * Makes the injection decorator of an adapter's pool; each adapter calls it once, at import.
@@ -32,7 +32,7 @@ class OrmInjectToolImpl implements OrmInjectTool {
   create<T extends OrmItem>(prefix: string, pool: OrmPool<T>): OrmInjectFactory<T> {
     const fqn = `leyyo.orm.Inject${prefix}`;
     const def = builtin(fqn, () =>
-      registry.define<OrmInjectOptions>({
+      registry.define<OrmInjectOptions, 'accessor'>({
         fqn,
         targets: ['accessor'],
         category: 'di',

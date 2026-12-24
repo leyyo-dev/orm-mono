@@ -26,7 +26,7 @@ export interface OrmSearchField extends OrmSearchOptions {
 }
 
 const searchDef = builtin('leyyo.orm.Search', () =>
-  registry.define<OrmSearchField>({
+  registry.define<OrmSearchField, 'field'>({
     fqn: 'leyyo.orm.Search',
     targets: ['field'],
     category: CATEGORY,

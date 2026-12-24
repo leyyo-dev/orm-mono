@@ -32,7 +32,7 @@ const CATEGORY = 'orm';
 registry.defineCategory(CATEGORY);
 
 const modelDef = builtin('leyyo.orm.MongooseModel', () =>
-  registry.define<MongooseModelOptions>({
+  registry.define<MongooseModelOptions, 'class'>({
     fqn: 'leyyo.orm.MongooseModel',
     targets: ['class'],
     category: CATEGORY,
@@ -40,7 +40,7 @@ const modelDef = builtin('leyyo.orm.MongooseModel', () =>
 );
 
 const indexDef = builtin('leyyo.orm.MongooseIndex', () =>
-  registry.define<MongooseIndexOptions>({
+  registry.define<MongooseIndexOptions, 'class' | 'field'>({
     fqn: 'leyyo.orm.MongooseIndex',
     targets: ['class', 'field'],
     repeat: 'multiple',
@@ -49,7 +49,7 @@ const indexDef = builtin('leyyo.orm.MongooseIndex', () =>
 );
 
 const refDef = builtin('leyyo.orm.MongooseRef', () =>
-  registry.define<MongooseRefOptions>({
+  registry.define<MongooseRefOptions, 'field'>({
     fqn: 'leyyo.orm.MongooseRef',
     targets: ['field'],
     category: CATEGORY,

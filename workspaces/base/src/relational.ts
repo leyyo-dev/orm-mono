@@ -182,11 +182,17 @@ class OrmRelationalMetaImpl<N> implements OrmRelationalMeta<N> {
 class OrmRelationalToolImpl implements OrmRelationalTool {
   create<N>({ prefix, own }: OrmRelationalNames): OrmRelationalDecorators<N> {
     registry.defineCategory(CATEGORY);
-    const entityDef = this._define<OrmEntityOptions>(`${prefix}Entity`, ['class']);
-    const primaryDef = this._define<OrmPrimaryKeyOptions>(`${prefix}PrimaryKey`, ['field']);
-    const indexDef = this._define<OrmIndexOptions>(`${prefix}Index`, ['class', 'field'], true);
-    const relationDef = this._define<OrmRelation>(`${prefix}Relation`, ['field']);
-    const ownDef = this._define<N>(`${prefix}${own}`, ['field']);
+    const entityDef = this._define<OrmEntityOptions, 'class'>(`${prefix}Entity`, ['class']);
+    const primaryDef = this._define<OrmPrimaryKeyOptions, 'field'>(`${prefix}PrimaryKey`, [
+      'field',
+    ]);
+    const indexDef = this._define<OrmIndexOptions, 'class' | 'field'>(
+      `${prefix}Index`,
+      ['class', 'field'],
+      true,
+    );
+    const relationDef = this._define<OrmRelation, 'field'>(`${prefix}Relation`, ['field']);
+    const ownDef = this._define<N, 'field'>(`${prefix}${own}`, ['field']);
     const relation = (kind: OrmRelationKind) =>
       relationDef.factory((target: () => AnyClass, options: OrmRelationOptions = {}) =>
         relationDef.decorate({ ...options, kind, target }),
@@ -215,14 +221,14 @@ class OrmRelationalToolImpl implements OrmRelationalTool {
   }
 
   /** A decorator of the `orm` category, `leyyo.orm.{name}`, defined once per process. */
-  private _define<O>(
+  private _define<O, K extends 'class' | 'field'>(
     name: string,
-    targets: readonly ('class' | 'field')[],
+    targets: readonly K[],
     isRepeated = false,
-  ): DecoratorDef<O> {
+  ): DecoratorDef<O, K> {
     const fqn = `leyyo.orm.${name}`;
     return builtin(fqn, () =>
-      registry.define<O>({
+      registry.define<O, K>({
         fqn,
         targets: [...targets],
         category: CATEGORY,

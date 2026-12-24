@@ -33,7 +33,7 @@ const CATEGORY = 'orm';
 registry.defineCategory(CATEGORY);
 
 const tableDef = builtin('leyyo.orm.DrizzleTable', () =>
-  registry.define<DrizzleTableOptions>({
+  registry.define<DrizzleTableOptions, 'class'>({
     fqn: 'leyyo.orm.DrizzleTable',
     targets: ['class'],
     category: CATEGORY,
@@ -41,7 +41,7 @@ const tableDef = builtin('leyyo.orm.DrizzleTable', () =>
 );
 
 const primaryDef = builtin('leyyo.orm.DrizzlePrimaryKey', () =>
-  registry.define<DrizzlePrimaryKeyOptions>({
+  registry.define<DrizzlePrimaryKeyOptions, 'field'>({
     fqn: 'leyyo.orm.DrizzlePrimaryKey',
     targets: ['field'],
     category: CATEGORY,
@@ -49,7 +49,7 @@ const primaryDef = builtin('leyyo.orm.DrizzlePrimaryKey', () =>
 );
 
 const indexDef = builtin('leyyo.orm.DrizzleIndex', () =>
-  registry.define<DrizzleIndexOptions>({
+  registry.define<DrizzleIndexOptions, 'class' | 'field'>({
     fqn: 'leyyo.orm.DrizzleIndex',
     targets: ['class', 'field'],
     repeat: 'multiple',
