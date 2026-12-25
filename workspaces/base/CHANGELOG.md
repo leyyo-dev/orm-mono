@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.36 (2026-12-25)
+
+the reason of the value form of literals (lit.2.3)
+
 ## 2.0.35 (2026-12-25)
 
 orm: time limits, locks and transactions of the adapters

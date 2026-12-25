@@ -1,3 +1,4 @@
+// leyyo-define:value-form -- the referential actions of SQL
 // leyyo-define:literal
 const ITEMS = ['CASCADE', 'SET NULL', 'RESTRICT', 'NO ACTION'] as const;
 /**
