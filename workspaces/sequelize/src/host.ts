@@ -2,6 +2,9 @@ import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
 import { ORM_SEARCH_HOST, ormHost } from '@leyyo/orm';
 import { sequelizes } from './sequelize.ts';
 
+/** How long the connections may take to open at bootstrap: a minute. */
+const OPEN_TIMEOUT_MS = 60_000;
+
 /**
  * Opens the connection of every Sequelize instance at bootstrap and closes them at shutdown. Through `healthChecks` of
  * `@leyyo/core`, every instance gets a non-critical health
@@ -18,7 +21,9 @@ export class OrmSequelizeHost {
    * @throws {DeveloperError} `leyyo.orm.sequelize.missing-driver`, and
    * the errors of the driver's config and of Sequelize's connect.
    */
-  @OnBootstrap({ after: [ORM_SEARCH_HOST] })
+  // Its own time limit, above CONNECTIONS_OPEN_TIMEOUT_MS (30 s): with the lifecycle's 10 s the start
+  // would end first, with an error that does not name the connection.
+  @OnBootstrap({ after: [ORM_SEARCH_HOST], timeoutMs: OPEN_TIMEOUT_MS })
   async resolve(): Promise<void> {
     await ormHost.open(sequelizes, () => ({
       tech: 'sequelize',

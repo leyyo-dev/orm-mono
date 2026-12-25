@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -78,6 +80,16 @@ describe('SQLite', () => {
       'DROP TABLE IF EXISTS orm_prisma_note',
     );
     await host.close();
+  });
+
+  test('[orm-t275] a database that cannot be opened stops the start with the unavailable error of @leyyo/sql, and nothing stays open', async () => {
+    const item = OrmPrisma.create()
+      .configure('sqlite', { file: join(tmpdir(), 'leyyo-orm-no-such-folder', 'notes.db') })
+      .client(SqliteClient)
+      .attach();
+    const refused = await testTool.rejectionOf(new OrmPrismaHost().resolve());
+    assert.ok(refused instanceof leyyoSql.SqlUnavailableError);
+    assert.throws(() => item.native);
   });
 
   test('[orm-t116] a rolled-back transaction never takes a write of another caller with it', async () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.33 (2026-12-25)
+
+orm: time limits, locks and transactions of the adapters
+
 ## 2.0.31 (2026-12-24)
 
 SQLite in the ORMs: a second copy of the library on one file is refused, Sequelize opens read-only, TypeORM runs a migration once in several processes (common-2070)

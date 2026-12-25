@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.35 (2026-12-25)
+
+orm: time limits, locks and transactions of the adapters
+
 ## 2.0.33 (2026-12-23)
 
 orm: Drizzle joins an open transaction on PostgreSQL and MySQL (ormJoin, orm-4)

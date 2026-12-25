@@ -1,4 +1,4 @@
-import { DeveloperError, logger, type AnyClass } from '@leyyo/core';
+import { connections, DeveloperError, type AnyClass } from '@leyyo/core';
 import type { DisplayLookup } from '@leyyo/entity-types';
 import {
   createOrmOpening,
@@ -10,6 +10,7 @@ import {
   ormSearchEngines,
   type OrmSearchRef,
   OrmSetup,
+  ormPgSilence,
   ormShare,
   type OrmSqlDriver,
   ormSqlType,
@@ -95,8 +96,8 @@ type OrmMikroormTypeEntry = {
   /** The FQN of the driver's config, read when `.configure(type)` has no options. */
   readonly config: string;
   readonly load: () => Promise<OrmSqlDriver<SqlBase>>;
-  /** MikroORM's driver class. */
-  readonly driver: () => Promise<Options['driver']>;
+  /** MikroORM's driver class, for the settings of a type with a pool of its own. */
+  readonly driver: (settings: object) => Promise<Options['driver']>;
 } & (
   | { readonly dialect: SqlKyselyType; readonly optionsFrom?: never }
   | {
@@ -107,8 +108,6 @@ type OrmMikroormTypeEntry = {
 
 /** The error classes of `@leyyo/sql` the errors of the ORM map to. */
 const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
-
-const log = logger.named('leyyo.orm.OrmMikroorm');
 
 /** The adapter's errors about its database types, for `ormSqlType`. */
 const SQL_TYPE: OrmSqlTypeAsker = {
@@ -168,7 +167,8 @@ const TYPES: Readonly<Record<OrmMikroormType, OrmMikroormTypeEntry>> = {
     driver: async () => (await import('@mikro-orm/mssql')).MsSqlDriver,
     // MikroORM's SQL Server driver runs on tedious, not on the `mssql` pool of the leyyo driver;
     // `driverOptions` reach tedious (`connectTimeout`, `requestTimeout` of every statement), the
-    // pool is tarn's (`acquireTimeoutMillis`, its wait for a free connection).
+    // pool is tarn's (`acquireTimeoutMillis`, its wait for a free connection). MikroORM turns the
+    // encryption off when nothing is said, so it is always said.
     optionsFrom: (settings, native) => {
       const o = settings as SqlServerOptions;
       return {
@@ -191,6 +191,7 @@ const TYPES: Readonly<Record<OrmMikroormType, OrmMikroormTypeEntry>> = {
             }),
         driverOptions: {
           options: {
+            ...ormSqlType.mssqlOf(o).options,
             ...(o.connectTimeoutMs === undefined ? {} : { connectTimeout: o.connectTimeoutMs }),
             ...(o.statementTimeoutMs === undefined ? {} : { requestTimeout: o.statementTimeoutMs }),
           },
@@ -202,7 +203,12 @@ const TYPES: Readonly<Record<OrmMikroormType, OrmMikroormTypeEntry>> = {
     packageName: '@leyyo/sql-oracle',
     config: 'leyyo.sql.oracle.SqlOracleConfig',
     load: async () => (await import('@leyyo/sql-oracle')).SqlOracle,
-    driver: async () => (await import('@mikro-orm/oracledb')).OracleDriver,
+    driver: async (settings) => {
+      const { statementTimeoutMs, database } = settings as SqlServerOptions;
+      return statementTimeoutMs === undefined
+        ? (await import('@mikro-orm/oracledb')).OracleDriver
+        : (await import('./oracle-driver.ts')).limitedOracleDriver(statementTimeoutMs, database);
+    },
     // MikroORM's Oracle connection makes its own node-oracledb pool and sets the schema of every
     // session itself, so it takes no outside pool. To MikroORM the "database" of Oracle is a
     // schema, the one of the user; the leyyo driver's `database` is the service of the address.
@@ -385,7 +391,8 @@ export class OrmMikroormSetup extends OrmSetup<OrmMikroorm> {
    * of the classes are checked here, so a wrong class fails at once.
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
    * `leyyo.core.pool.attach-from-package`, `leyyo.orm.missing-options`, `leyyo.orm.attached`,
-   * `leyyo.orm.invalid-name`, `leyyo.orm.duplicate-name`, and the errors of the schema builder.
+   * `leyyo.orm.invalid-name`, `leyyo.orm.duplicate-name`, `leyyo.core.transport.refused` and
+   * `leyyo.core.transport.no-reason` for `mssql` and `oracle`, and the errors of the schema builder.
    */
   attach(): OrmMikroorm {
     this.assertOpen();
@@ -437,6 +444,10 @@ export class OrmMikroorm {
     this.name = name;
     this.type = given.type;
     this._given = given;
+    // Options given in code are checked at attach; a config section when it is read (at start).
+    if (given.options !== undefined) {
+      this._checkTransport(given.options);
+    }
   }
 
   /**
@@ -510,48 +521,86 @@ export class OrmMikroorm {
    * the errors of the driver's config and connect, and MikroORM's errors of its start. A call
    * while one runs waits for it (one connection is opened); a failed one leaves nothing open.
    */
-  async resolve(): Promise<void> {
+  async resolve(signal?: AbortSignal): Promise<void> {
     if (this._native !== undefined) {
       return;
     }
     await this._opening.run(async () => {
       try {
-        await this._open();
+        await this._open(signal);
       } catch (e) {
-        await this._forget().catch((closing: unknown) => {
-          log.warn('A MikroORM connection that failed to open did not close', closing, {
-            name: this.name,
-          });
-        });
+        await this._opening.cleaned(signal, { kind: 'mikroorm', name: this.name }, () =>
+          this._forget(),
+        );
         throw e;
       }
     });
   }
 
+  /**
+   * Reports the pool MikroORM opens itself (`mssql`, `oracle`) to the transport policy of
+   * `@leyyo/core` (common-1660): off loopback it goes with TLS and the certificate verified unless
+   * the SQL driver's options have `insecure: { reason }`. On the other types MikroORM runs on the
+   * leyyo driver's connection, which reports itself.
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  private _checkTransport(settings: object): void {
+    if (this._given.entry.dialect !== undefined) {
+      return;
+    }
+    const prefix = `SQL_${this.type.toUpperCase()}`;
+    ormSqlType.checkTransport({
+      type: this.type,
+      name: this.name,
+      settings,
+      tls:
+        this.type === 'mssql'
+          ? ormSqlType.mssqlOf(settings).tls
+          : ormSqlType.tlsOf(ormSqlType.isTlsOn(settings)),
+      setting: `${prefix}_SSL, or ${prefix}_INSECURE_REASON`,
+    });
+  }
+
   /** Opens or shares the connection and starts MikroORM. */
-  private async _open(): Promise<void> {
+  private async _open(signal: AbortSignal | undefined): Promise<void> {
     if (this._native !== undefined) {
       return;
     }
     // Set again by this opening: the value of a closed instance stays readable until then.
     this._isOwned = false;
+    const context = { kind: 'mikroorm', name: this.name };
     const { type, entry, options } = this._given;
     const own = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
     let connect: Partial<Options>;
+    let settings: object = {};
     if (entry.dialect === undefined) {
       // Built only to read its settings; MikroORM opens the pool.
-      connect = entry.optionsFrom(
-        await ormSqlType.timeoutsOf(own.$leyyo.options()),
-        this._given.native,
-      );
+      settings = await ormSqlType.timeoutsOf(own.$leyyo.options());
+      if (options === undefined) {
+        this._checkTransport(settings);
+      }
+      connect = entry.optionsFrom(settings, this._given.native);
       this._isOwned = true;
     } else {
-      const shared = ormShare.find(own, sqls.list(), { kind: 'mikroorm', name: this.name });
+      const shared = ormShare.find(own, sqls.list(), context);
       const database = shared ?? own;
       this._database = database;
       if (shared === undefined) {
         this._isOwned = true;
-        await own.connect();
+        await this._opening.within(signal, context, {
+          run: () => own.connect(signal),
+          drop: () => own.close(),
+        });
+      } else {
+        // MikroORM starts on the client of the connection, so a shared one is needed open, an
+        // optional one too.
+        const connection = connections.find('sql', shared.name);
+        await this._opening.within(signal, context, {
+          run: () => connection?.ensureOpen() ?? shared.connect(),
+        });
+      }
+      if (entry.dialect === 'postgres') {
+        ormPgSilence.watchPool(database.native as object);
       }
       const kyselyType = sqlKyselyTypes.find(entry.dialect);
       const plain = kyselyType?.dialectOf(database);
@@ -588,7 +637,7 @@ export class OrmMikroorm {
         : await ormSearchEngines.resolve(this._given.search);
     const subscribers = engine === undefined ? [] : await this._attachSearch(engine);
     const native = this._given.native;
-    this._native = await MikroORM.init({
+    const init = {
       ...native,
       // A type on its own pool is measured through MikroORM's logger; the others by their dialect.
       ...(entry.dialect === undefined
@@ -600,10 +649,14 @@ export class OrmMikroorm {
           }
         : {}),
       ...connect,
-      driver: await entry.driver(),
+      driver: await entry.driver(settings),
       entities: this._entities(),
       subscribers: [...(native.subscribers ?? []), ...subscribers],
-    } as Options);
+    } as Options;
+    this._native = await this._opening.within(signal, context, {
+      run: () => MikroORM.init(init),
+      drop: (late) => late.close(true),
+    });
   }
 
   /**

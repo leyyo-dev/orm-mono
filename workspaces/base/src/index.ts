@@ -10,7 +10,20 @@ export {
   type OrmPoolLeyyo,
 } from './pool.ts';
 export { OrmSetup } from './setup.ts';
-export { createOrmOpening, type OrmOpening } from './opening.ts';
+export {
+  createOrmOpening,
+  type OrmOpenContext,
+  type OrmOpening,
+  type OrmOpenStep,
+} from './opening.ts';
+export { ormPgSilence, type OrmPgSilence } from './pg-silence.ts';
+export {
+  ormMysqlSilence,
+  type OrmMysqlSilence,
+  type OrmMysqlSilenceLimit,
+} from './mysql-silence.ts';
+export { ormOracleStall, type OrmOracleStall } from './oracle-stall.ts';
+export { ormLimitLift, type OrmLimitLift } from './limit-lift.ts';
 export { OrmUnavailableError } from './orm-unavailable.error.ts';
 export { OrmMetricsImpl, type OrmMetricNames, type OrmMetrics } from './metrics.ts';
 

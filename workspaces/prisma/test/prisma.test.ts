@@ -158,6 +158,18 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
     await assert.rejects(database.ping());
   });
 
+  test('[orm-t269] a shared connection nothing used yet is opened with the instance, so its first query runs', async () => {
+    const database = SqlPostgres.create().configure(options).attach();
+    try {
+      const item = OrmPrisma.create().configure('postgres', options).client(PrismaClient).attach();
+      await new OrmPrismaHost().resolve();
+      assert.equal(item.isOwned, false);
+      assert.equal(await roundTrip(item.native, 'first'), 'first');
+    } finally {
+      await database.close();
+    }
+  });
+
   test('[orm-t132] shares an attached connection with the same parameters and leaves it open', async () => {
     const database = SqlPostgres.create().configure(options).attach();
     await database.connect();

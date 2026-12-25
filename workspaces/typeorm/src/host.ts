@@ -2,6 +2,9 @@ import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
 import { ORM_SEARCH_HOST, ormHost } from '@leyyo/orm';
 import { typeorms } from './typeorm.ts';
 
+/** How long the connections and their migrations may take at bootstrap: 20 minutes. */
+const MIGRATIONS_TIMEOUT_MS = 20 * 60_000;
+
 /**
  * Opens the data source of every TypeORM instance at bootstrap and closes them at shutdown. Through `healthChecks` of
  * `@leyyo/core`, every instance gets a non-critical health
@@ -18,7 +21,9 @@ export class OrmTypeormHost {
    * @throws {DeveloperError} `leyyo.orm.typeorm.missing-driver`, and
    * the errors of the driver's config and of TypeORM's connect.
    */
-  @OnBootstrap({ after: [ORM_SEARCH_HOST] })
+  // Its own time limit: a start waits up to 10 minutes for the migrations of another process, then
+  // runs its own. The connection itself has CONNECTIONS_OPEN_TIMEOUT_MS.
+  @OnBootstrap({ after: [ORM_SEARCH_HOST], timeoutMs: MIGRATIONS_TIMEOUT_MS })
   async resolve(): Promise<void> {
     await ormHost.open(typeorms, () => ({
       tech: 'typeorm',

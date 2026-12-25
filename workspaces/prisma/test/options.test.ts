@@ -53,8 +53,8 @@ describe('options of the leyyo driver that reach the database library', () => {
     testMatch.same(config['sessionVariables'], { max_execution_time: 300_000 });
   });
 
-  test('[orm-t124] MySQL: the pool waits for a free connection at most pool.acquireTimeoutMs, 10 s by default', async () => {
-    assert.equal((await configOf({}))?.['acquireTimeout'], 10_000);
+  test('[orm-t124] MySQL: the pool waits for a free connection at most pool.acquireTimeoutMs, 15 s by default', async () => {
+    assert.equal((await configOf({}))?.['acquireTimeout'], 15_000);
     prismas.$testReset();
     seen.PrismaMariaDb.mockClear();
     assert.equal((await configOf({ pool: { acquireTimeoutMs: 500 } }))?.['acquireTimeout'], 500);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.36 (2026-12-25)
+
+orm: time limits, locks and transactions of the adapters
+
 ## 2.0.35 (2026-12-24)
 
 TypeORM: several processes run migrations once on SQLite in the modes each and none too

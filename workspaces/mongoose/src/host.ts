@@ -2,6 +2,9 @@ import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
 import { ORM_SEARCH_HOST, ormHost } from '@leyyo/orm';
 import { mongooses } from './mongoose.ts';
 
+/** How long the connections may take to open at bootstrap: a minute. */
+const OPEN_TIMEOUT_MS = 60_000;
+
 /**
  * Makes the store of every Mongoose instance at bootstrap and closes the ones they own at
  * shutdown. Through `healthChecks` of `@leyyo/core`, every instance that owns its
@@ -17,7 +20,9 @@ export class OrmMongooseHost {
    * @throws {DeveloperError} `leyyo.orm.mongoose.missing-driver`,
    * `leyyo.orm.ambiguous-share`, and the errors of the store's config and connect.
    */
-  @OnBootstrap({ after: [ORM_SEARCH_HOST] })
+  // Its own time limit, above CONNECTIONS_OPEN_TIMEOUT_MS (30 s): with the lifecycle's 10 s the start
+  // would end first, with an error that does not name the connection.
+  @OnBootstrap({ after: [ORM_SEARCH_HOST], timeoutMs: OPEN_TIMEOUT_MS })
   async resolve(): Promise<void> {
     await ormHost.open(mongooses, () => ({
       tech: 'mongoose',

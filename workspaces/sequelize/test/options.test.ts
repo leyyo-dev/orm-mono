@@ -53,7 +53,11 @@ afterEach(() => {
 });
 
 /** Resolves an instance of a type; the fake libraries answer no statement. */
-async function resolve(type: 'mysql' | 'mssql' | 'oracle', options: object, native: object = {}) {
+async function resolve(
+  type: 'postgres' | 'mysql' | 'mssql' | 'oracle',
+  options: object,
+  native: object = {},
+) {
   OrmSequelize.create()
     .configure(type, { ...SERVER, ...options })
     .models(OrmSequelizeOptionNote)
@@ -78,6 +82,9 @@ function fakeMysql() {
           } else {
             callback(new Error('no server in this test'));
           }
+        },
+        execute() {
+          // Never called.
         },
         end(done?: () => void) {
           done?.();
@@ -116,6 +123,41 @@ describe('options of the leyyo driver that reach the database library', () => {
     );
   });
 
+  test('[orm-t273] PostgreSQL: the client keeps its socket alive and limits a query a little above the statement timeout; dialectOptions of .native(...) stay and win', async () => {
+    const options: object[] = [];
+    vi.spyOn(sequelize.Sequelize.prototype, 'authenticate').mockImplementation(function (
+      this: sequelize.Sequelize,
+    ) {
+      options.push((this as unknown as { options: object }).options);
+      return Promise.reject(new Error('no server in this test'));
+    });
+    try {
+      await resolve('postgres', { statementTimeoutMs: 2000 });
+      testMatch.like(options[0], {
+        dialectOptions: {
+          keepAlive: true,
+          keepAliveInitialDelayMillis: 10_000,
+          statement_timeout: 2000,
+          query_timeout: 12_000,
+        },
+      });
+      sequelizes.$testReset();
+      await resolve(
+        'postgres',
+        { statementTimeoutMs: 0 },
+        { dialectOptions: { application_name: 'shop' } },
+      );
+      testMatch.like(options[1], { dialectOptions: { application_name: 'shop' } });
+      assert.equal(
+        (options[1] as { dialectOptions: object & { query_timeout?: number } }).dialectOptions
+          .query_timeout,
+        undefined,
+      );
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   test('[orm-t149] Oracle: ssl connects over tcps, the statement timeout is the call timeout', async () => {
     await resolve('oracle', { ssl: true, statementTimeoutMs: 2500 });
     assert.equal(seen.oracle[0]?.['connectString'], 'tcps://db.test:4406/shop');
@@ -128,7 +170,7 @@ describe('options of the leyyo driver that reach the database library', () => {
     assert.equal(seen.sessions[0]?.callTimeout, 300_000);
   });
 
-  test('[orm-t151] MySQL: the connect timeout reaches mysql2, the acquire timeout bounds the pool (10 s by default)', async () => {
+  test('[orm-t151] MySQL: the connect timeout reaches mysql2, the acquire timeout bounds the pool (15 s by default)', async () => {
     const options: object[] = [];
     vi.spyOn(sequelize.Sequelize.prototype, 'authenticate').mockImplementation(function (
       this: sequelize.Sequelize,
@@ -140,7 +182,7 @@ describe('options of the leyyo driver that reach the database library', () => {
       const { dialectModule } = fakeMysql();
       await resolve('mysql', { connectTimeoutMs: 3000 }, { dialectModule });
       testMatch.like(options[0], {
-        pool: { acquire: 10_000 },
+        pool: { acquire: 15_000 },
         dialectOptions: { connectTimeout: 3000 },
       });
       sequelizes.$testReset();

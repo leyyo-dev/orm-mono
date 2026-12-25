@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
-import { DeveloperError, logger } from '@leyyo/core';
+import { BaseError, DeveloperError } from '@leyyo/core';
 import type { DisplayLookup } from '@leyyo/entity-types';
 import {
   createOrmOpening,
@@ -14,6 +14,7 @@ import {
   ormSearchEngines,
   type OrmSearchRef,
   OrmSetup,
+  ormPgSilence,
   ormShare,
   type OrmSqlDriver,
   ormSqlType,
@@ -100,8 +101,6 @@ type OrmPrismaTypeEntry = {
   | { readonly adapterFrom: (settings: object) => OrmPrismaAdapter; readonly adapterOf?: never }
 );
 
-const log = logger.named('leyyo.orm.OrmPrisma');
-
 /** The error classes of `@leyyo/sql` the errors of the ORM map to. */
 const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
@@ -140,7 +139,10 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
     load: async () => (await import('@leyyo/sql-postgres')).SqlPostgres,
     // The pool stays the connection's: PrismaPg never ends a pool it was given. Its statements
     // follow the open transaction of the running call (pg-join.ts).
-    adapterOf: (database) => new PrismaPg(ormPrismaPgJoin.pool(database)),
+    adapterOf: (database) => {
+      ormPgSilence.watchPool(database.native as object);
+      return new PrismaPg(ormPrismaPgJoin.pool(database));
+    },
   },
   mysql: {
     packageName: '@leyyo/sql-mysql',
@@ -161,6 +163,9 @@ const TYPES: Readonly<Record<OrmPrismaType, OrmPrismaTypeEntry>> = {
         ...(o.pool?.acquireTimeoutMs === undefined
           ? {}
           : { acquireTimeout: o.pool.acquireTimeoutMs }),
+        // How long a statement may stay without an answer: `mariadb` closes a connection whose
+        // socket was quiet that long, an idle one of the pool too, which opens another.
+        socketTimeout: ormSqlType.queryTimeoutOf(o).query_timeout ?? 0,
         // TLS with the defaults of `mariadb` (the certificate is verified); on by default off
         // loopback (common-1660).
         ...(ormSqlType.isTlsOn(o) ? { ssl: true } : {}),
@@ -642,20 +647,21 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
    * driver's config and of its connect. A call while one runs waits for it (one connection is
    * opened); a failed one leaves nothing open.
    */
-  async resolve(): Promise<void> {
+  async resolve(signal?: AbortSignal): Promise<void> {
     if (this._database !== undefined || this._settings !== undefined) {
       return;
     }
-    await this._opening.run(() => this._open());
+    await this._opening.run(() => this._open(signal));
   }
 
   /** Makes the connection; on a failure after it opened one, it is closed again. */
-  private async _open(): Promise<void> {
+  private async _open(signal: AbortSignal | undefined): Promise<void> {
     if (this._database !== undefined || this._settings !== undefined) {
       return;
     }
     // Set again by this opening: the value of a closed instance stays readable until then.
     this._isOwned = false;
+    const context = { kind: 'prisma', name: this.name };
     const { type, entry, options } = this._given;
     const own = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
     if (entry.adapterFrom !== undefined) {
@@ -669,22 +675,52 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
       this._settings = settings;
       this._isOwned = true;
     } else {
-      const shared = ormShare.find(own, sqls.list(), { kind: 'prisma', name: this.name });
+      const shared = ormShare.find(own, sqls.list(), context);
       if (shared === undefined) {
-        await own.connect();
+        await this._opening.within(signal, context, {
+          run: () => own.connect(signal),
+          drop: () => own.close(),
+        });
         this._isOwned = true;
+      } else {
+        await this._opening.within(signal, context, {
+          run: () => ormShare.open(shared, 'sql', context),
+        });
       }
       this._database = shared ?? own;
     }
     try {
-      await this._attachSearch();
-    } catch (e) {
-      await this._forget().catch((closing: unknown) => {
-        log.warn('A Prisma connection that failed to open did not close', closing, {
-          name: this.name,
-        });
+      await this._opening.within(signal, context, {
+        run: async () => {
+          if (entry.adapterFrom !== undefined) {
+            await this._reach();
+          }
+          await this._attachSearch();
+        },
       });
+    } catch (e) {
+      await this._opening.cleaned(signal, context, () => this._forget());
       throw e;
+    }
+  }
+
+  /**
+   * Asks the database once: Prisma's own pools connect on their first query, so a wrong address or
+   * password would show only in a request.
+   * @throws {SqlUnavailableError} when it does not answer, with Prisma's error as the cause.
+   */
+  private async _reach(): Promise<void> {
+    try {
+      await this.ping();
+    } catch (e) {
+      const error = this.mapError(e, 'connect');
+      throw error instanceof BaseError
+        ? error
+        : leyyoSql.SqlUnavailableError.from(error, {
+            connection: this.name,
+            driver: 'prisma',
+            op: 'connect',
+          });
     }
   }
 
@@ -887,27 +923,27 @@ export class OrmPrisma<C extends OrmPrismaClientLike = OrmPrismaClientLike> {
    */
   async close(): Promise<void> {
     await this._opening.settled();
-    const client = this._native;
-    this._native = undefined;
-    this._raw = undefined;
-    try {
-      if (client !== undefined) {
-        await client.$disconnect();
-      }
-    } finally {
-      await this._forget();
-    }
+    await this._forget();
   }
 
   /**
-   * Closes the connection the instance owns and forgets it, so a next `resolve` opens it again.
+   * Disconnects the client, closes the connection the instance owns and forgets both, so a next
+   * `resolve` opens it again.
    */
   private async _forget(): Promise<void> {
+    const client = this._native;
     const database = this._isOwned ? this._database : undefined;
+    const letGo = this._letGo;
+    this._native = undefined;
+    this._raw = undefined;
     this._database = undefined;
     this._settings = undefined;
-    this._letGo?.();
     this._letGo = undefined;
-    await database?.close();
+    try {
+      await client?.$disconnect();
+    } finally {
+      letGo?.();
+      await database?.close();
+    }
   }
 }

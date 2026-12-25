@@ -1,6 +1,6 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { connections, type DeveloperError, Logger } from '@leyyo/core';
+import { config, connections, type DeveloperError, Logger } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   createOrmOpening,
@@ -78,6 +78,79 @@ describe('pool', () => {
       testTool.codeOf(() => new ItemSetup(pool, 'Bad_Name').value('x').attach()),
       'leyyo.orm.invalid-name',
     );
+  });
+
+  test('[orm-t290] the limit of an open reaches the instance: its signal aborts when the open is given up', async () => {
+    config.load({ sources: [testTool.source({ CONNECTIONS_OPEN_TIMEOUT_MS: '50' })] });
+    const signals: (AbortSignal | undefined)[] = [];
+    class Slow extends Item {
+      override resolve(signal?: AbortSignal): Promise<void> {
+        signals.push(signal);
+        return new Promise(() => undefined);
+      }
+    }
+    const pool = createOrmPool<Item>('item');
+    pool.$leyyo.add({}, new Slow('main'));
+    try {
+      await testTool.rejectionOf(pool.$leyyo.verify());
+      assert.equal(signals[0]?.aborted, true);
+    } finally {
+      config.$testReset();
+    }
+  });
+
+  test('[orm-t292] a step of an opening given up by its signal fails at once; what it still makes is dropped', async () => {
+    const opening = createOrmOpening();
+    const context = { kind: 'item', name: 'main' };
+    const controller = new AbortController();
+    const made = Promise.withResolvers<string>();
+    const dropped: string[] = [];
+    const drop = (late: string): Promise<void> => {
+      dropped.push(late);
+      return Promise.resolve();
+    };
+    const given = testTool.rejectionOf(
+      opening.within(controller.signal, context, { run: () => made.promise, drop }),
+    );
+    controller.abort();
+    const error = (await given) as OrmUnavailableError;
+    assert.ok(error instanceof OrmUnavailableError);
+    testMatch.like(error.params, { ...context, op: 'connect', reason: 'aborted' });
+    made.resolve('client');
+    await vi.waitFor(() => {
+      testMatch.same(dropped, ['client']);
+    });
+    // One that starts after the abort runs nothing.
+    const run = vi.fn(() => Promise.resolve('never'));
+    await testTool.rejectionOf(opening.within(controller.signal, context, { run }));
+    assert.equal(run.mock.calls.length, 0);
+    const done = await opening.within(new AbortController().signal, context, {
+      run: () => Promise.resolve('done'),
+      drop,
+    });
+    assert.equal(done, 'done');
+    testMatch.same(dropped, ['client']);
+  });
+
+  test('[orm-t276] a required instance with a connect opens within the open limit and does its longer work after it; an optional one does all in its open', async () => {
+    /** An instance whose opening has a second, longer part, as TypeORM's migrations. */
+    class Long extends Item {
+      connect(): Promise<void> {
+        this.calls.push('connect');
+        return Promise.resolve();
+      }
+    }
+    for (const isRequired of [true, false]) {
+      const pool = createOrmPool<Item>(isRequired ? 'long' : 'long-spare');
+      const setup = new ItemSetup(pool).value('x');
+      const item = new Long('main');
+      if (!isRequired) {
+        setup.optional();
+      }
+      pool.$leyyo.add(setup, item);
+      await pool.$leyyo.verify();
+      testMatch.same(item.calls, isRequired ? ['connect', 'resolve'] : ['resolve']);
+    }
   });
 
   test('[orm-t46] verify attaches a setup left without attach(), then resolves every instance', async () => {

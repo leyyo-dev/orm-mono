@@ -13,6 +13,10 @@ import {
   type OrmSearchRef,
   OrmSetup,
   type OrmSqlDriver,
+  ormPgSilence,
+  ormMysqlSilence,
+  ormOracleStall,
+  ormLimitLift,
   ormSqlType,
   type OrmSqlTypeAsker,
   ormErrorMapper,
@@ -126,6 +130,10 @@ const mssqlOfNative = (
 ): { readonly trustServerCertificate?: unknown } | undefined =>
   (native as { options?: { readonly trustServerCertificate?: unknown } }).options;
 
+/** The `extra` of `.native(...)`: options of the database library's own pool. */
+const extraOf = (native: OrmTypeormNative): Readonly<Record<string, unknown>> =>
+  (native as { extra?: Readonly<Record<string, unknown>> }).extra ?? {};
+
 /** The error classes of `@leyyo/sql` the errors of the ORM map to. */
 const SQL_ERRORS = ormErrorMapper.sqlClassesOf(leyyoSql);
 
@@ -182,6 +190,10 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
         ...(o.connectTimeoutMs === undefined ? {} : { connectTimeoutMS: o.connectTimeoutMs }),
         ...(o.pool?.max === undefined ? {} : { poolSize: o.pool.max }),
         extra: {
+          keepAlive: true,
+          keepAliveInitialDelayMillis: 10_000,
+          ...ormSqlType.queryTimeoutOf(o),
+          ...extraOf(native),
           ...(o.pool?.min === undefined ? {} : { min: o.pool.min }),
           ...(o.pool?.idleTimeoutMs === undefined
             ? {}
@@ -211,11 +223,13 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
       };
     },
     libraryOf: (settings, native) => {
-      const { statementTimeoutMs, pool } = settings as SqlServerOptions;
+      const o = settings as SqlServerOptions;
+      const { statementTimeoutMs, pool } = o;
       return Promise.resolve(
         mysqlWithTimeout(native.driver ?? requireOfTypeorm('mysql2'), {
           statementMs: statementTimeoutMs,
           acquireMs: pool?.acquireTimeoutMs,
+          silentMs: ormSqlType.queryTimeoutOf(o).query_timeout ?? 0,
         }),
       );
     },
@@ -258,13 +272,18 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
     config: 'leyyo.sql.oracle.SqlOracleConfig',
     load: async () => (await import('@leyyo/sql-oracle')).SqlOracle,
     pingSql: 'SELECT 1 FROM DUAL',
-    libraryOf: async () => (await import('@leyyo/sql-oracle/sdk')).oracledb,
+    libraryOf: async (settings) =>
+      oracleWithLimit(
+        (await import('@leyyo/sql-oracle/sdk')).oracledb,
+        settings as SqlServerOptions,
+      ),
     // TLS is the tcps scheme, on by default off loopback (common-1660); node-oracledb checks the
     // server's certificate and name.
     tlsOf: (settings) => ormSqlType.tlsOf(ormSqlType.isTlsOn(settings)),
-    optionsOf: (settings) => {
+    optionsOf: (settings, native) => {
       const o = settings as SqlServerOptions;
       const { database, ...rest } = server(o);
+      const extra = extraOf(native);
       return {
         type: 'oracle',
         ...rest,
@@ -274,7 +293,12 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
           : { serviceName: database }),
         ...(o.statementTimeoutMs === undefined
           ? {}
-          : { extra: { sessionCallback: oracleSessionCallback(o.statementTimeoutMs) } }),
+          : {
+              extra: {
+                ...extra,
+                sessionCallback: oracleSessionCallback(o.statementTimeoutMs, extra),
+              },
+            }),
       };
     },
   },
@@ -315,6 +339,9 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
 
 const log = logger.named('leyyo.orm.OrmTypeorm');
 
+/** Keeps `initialize()` to the connection; `_makeSchema` does the rest. */
+const NO_SCHEMA_WORK = { dropSchema: false, migrationsRun: false, synchronize: false } as const;
+
 /** Loads a module as TypeORM does (its `driver` option missing): from TypeORM's own place. */
 function requireOfTypeorm(name: string): unknown {
   const require = createRequire(import.meta.url);
@@ -324,6 +351,7 @@ function requireOfTypeorm(name: string): unknown {
 /** The part of mysql2's (callback) module and pool the time limits need. */
 interface Mysql2Module {
   createPool(options: object): Mysql2Pool;
+  createConnection(options: object): object;
 }
 
 /** A pool of mysql2. */
@@ -342,25 +370,43 @@ interface Mysql2Connection {
 interface MysqlLimits {
   readonly statementMs: number | undefined;
   readonly acquireMs: number | undefined;
+  /** How long a statement may stay without an answer. */
+  readonly silentMs: number;
 }
 
 /**
  * mysql2 whose pools limit every statement of a new connection to `statementMs`
  * (`max_execution_time` of the session; MySQL applies it to `SELECT`) and wait at most
  * `acquireMs` for a free connection (`SqlTimeoutError`, op `acquire`), as neither TypeORM nor
- * mysql2's pool has an option for them; a connection the pool hands out after its wait was given
+ * mysql2's pool has an option for them; a connection whose statement got no answer within
+ * `silentMs` is ended and its statement stopped on the server (`ormMysqlSilence`); a connection the pool hands out after its wait was given
  * up goes back at once. The other members are mysql2's.
  */
 function mysqlWithTimeout(library: unknown, limits: MysqlLimits): unknown {
   const mysql = library as Mysql2Module;
-  const { statementMs, acquireMs } = limits;
+  const { statementMs, acquireMs, silentMs } = limits;
   const sql =
     statementMs === undefined
       ? undefined
       : `SET SESSION max_execution_time = ${String(Math.max(0, Math.trunc(statementMs)))}`;
   return Object.assign(Object.create(mysql) as object, {
     createPool: (options: object) => {
-      const pool = mysql.createPool(options);
+      const { database, connectAttributes } = options as {
+        database?: string;
+        connectAttributes?: unknown;
+      };
+      const pool = mysql.createPool({
+        ...options,
+        connectAttributes: ormMysqlSilence.attributesOf(connectAttributes),
+      });
+      pool.on('connection', (connection) => {
+        ormMysqlSilence.watch(connection, {
+          limitMs: silentMs,
+          errorOf: () =>
+            new leyyoSql.SqlTimeoutError({ database, op: 'execute', timeoutMs: silentMs }),
+          connect: (own) => mysql.createConnection(own),
+        });
+      });
       if (sql !== undefined) {
         // Before the pool hands the connection out: mysql2 runs its commands in order.
         pool.on('connection', (connection) => {
@@ -382,7 +428,7 @@ function mysqlWithTimeout(library: unknown, limits: MysqlLimits): unknown {
             try {
               done(
                 new leyyoSql.SqlTimeoutError({
-                  database: (options as { database?: string }).database,
+                  database,
                   op: 'acquire',
                   timeoutMs: acquireMs,
                 }),
@@ -406,13 +452,17 @@ function mysqlWithTimeout(library: unknown, limits: MysqlLimits): unknown {
   });
 }
 
+/** The part of a client of `pg` the pool below needs. */
+interface PgClient {
+  on(event: 'error', listener: (e: unknown) => void): void;
+  query(...args: unknown[]): unknown;
+  end(): Promise<void>;
+}
+
 /** The part of the `pg` module and its pool the error listener needs. */
 interface PgModule {
   Pool: new (options: object) => {
-    on(
-      event: 'connect',
-      listener: (client: { on(event: 'error', f: (e: unknown) => void): void }) => void,
-    ): void;
+    on(event: 'connect', listener: (client: PgClient) => void): void;
   };
 }
 
@@ -420,8 +470,11 @@ interface PgModule {
  * `pg` whose pools give every client an `'error'` listener when it connects. pg-pool removes its
  * own listener of an idle client while the client is checked out, and TypeORM adds none, so a
  * client that loses its server while a query runner holds it (a restart, a killed backend) would
- * end the process. The error still reaches the query that runs on it. The other members are
- * pg's.
+ * end the process. The error still reaches the query that runs on it.
+ *
+ * A client whose query ran out of `query_timeout` still waits for that query's answer, and TypeORM
+ * gives it back to the pool as a good one; `ormPgSilence` ends it, so the pool drops it. The other
+ * members are pg's.
  */
 function pgWithErrorListener(library: unknown): unknown {
   const pg = library as PgModule;
@@ -432,10 +485,49 @@ function pgWithErrorListener(library: unknown): unknown {
         client.on('error', (e) => {
           log.warn('A PostgreSQL connection of TypeORM failed', e);
         });
+        ormPgSilence.watch(client);
       });
     }
   }
   return Object.assign(Object.create(pg) as object, { Pool });
+}
+
+/** The part of node-oracledb's module the limit needs; TypeORM gives a callback. */
+interface OracleModule {
+  createPool(options: object, done: (e: unknown, pool?: object | null) => void): void;
+}
+
+/**
+ * node-oracledb whose pools hold every call to the statement timeout, also one whose session does
+ * not answer the break of its `callTimeout` (`ormOracleStall`). The other members are the library's.
+ */
+function oracleWithLimit(library: unknown, o: SqlServerOptions): unknown {
+  const { statementTimeoutMs, database } = o;
+  if (statementTimeoutMs === undefined) {
+    return library;
+  }
+  const oracle = library as OracleModule;
+  const createPool: OracleModule['createPool'] = (options, done) => {
+    oracle.createPool(options, (e, pool) => {
+      if (pool !== undefined && pool !== null) {
+        ormOracleStall.watchPool(
+          pool,
+          statementTimeoutMs,
+          () =>
+            new leyyoSql.SqlTimeoutError({
+              database,
+              op: 'execute',
+              timeoutMs: statementTimeoutMs,
+            }),
+        );
+      }
+      done(e, pool);
+    });
+  };
+  return new Proxy(oracle, {
+    get: (target, name): unknown =>
+      name === 'createPool' ? createPool : Reflect.get(target, name),
+  });
 }
 
 /** An Easy Connect string over TLS, as the leyyo Oracle driver makes it. */
@@ -447,10 +539,18 @@ function oracleConnectString(o: SqlServerOptions): string {
 /** The `sessionCallback` of node-oracledb's pool that sets the call timeout of a new session. */
 function oracleSessionCallback(
   timeoutMs: number,
+  extra: Readonly<Record<string, unknown>>,
 ): (connection: { callTimeout: number }, tag: string, done: () => void) => void {
-  return (connection, _tag, done) => {
+  // The application's own callback runs after it; node-oracledb also takes a PL/SQL name, which
+  // runs only for tagged connections and has no function to call.
+  const own = extra['sessionCallback'];
+  return (connection, tag, done) => {
     connection.callTimeout = timeoutMs;
-    done();
+    if (typeof own === 'function') {
+      (own as (c: object, tag: string, done: () => void) => void)(connection, tag, done);
+    } else {
+      done();
+    }
   };
 }
 
@@ -615,6 +715,8 @@ export class OrmTypeorm {
   readonly type: OrmTypeormType;
   private readonly _given: OrmTypeormGiven;
   private _native: DataSource | undefined;
+  /** The data source while its schema work still runs: connected, not yet given out. */
+  private _source: DataSource | undefined;
   /** The driver of the type, never opened: it maps the errors of its library (`mapError`). */
   private _errors: SqlBase | undefined;
   private readonly _listings = new Map<AnyClass, OrmListing<ObjectLiteral>>();
@@ -682,11 +784,26 @@ export class OrmTypeorm {
    * @throws {DeveloperError} `leyyo.orm.typeorm.missing-driver` when the driver is not
    * installed, the errors of the driver's config, and TypeORM's errors of the connect.
    */
-  async resolve(): Promise<void> {
+  async resolve(signal?: AbortSignal): Promise<void> {
     if (this._native !== undefined) {
       return;
     }
-    await this._opening.run(() => this._open());
+    await this._opening.run(() => this._open(signal));
+  }
+
+  /**
+   * The first part of `resolve`: opens the data source without its schema work (`dropSchema`,
+   * `migrationsRun`, `synchronize`), which `resolve` does next and which may take longer than an
+   * open. The pool calls it at bootstrap.
+   * @throws {DeveloperError} and the errors of the connect, as `resolve`.
+   */
+  async connect(signal?: AbortSignal): Promise<void> {
+    if (this._native !== undefined) {
+      return;
+    }
+    await this._opening.run(async () => {
+      await this._connect(signal);
+    });
   }
 
   /**
@@ -710,10 +827,10 @@ export class OrmTypeorm {
     });
   }
 
-  /** Opens the data source; on a failure after it opened, it is destroyed again. */
-  private async _open(): Promise<void> {
-    if (this._native !== undefined) {
-      return;
+  /** Opens the data source without its schema work; a failed one leaves nothing open. */
+  private async _connect(signal: AbortSignal | undefined): Promise<DataSource> {
+    if (this._source !== undefined) {
+      return this._source;
     }
     const { type, entry, options } = this._given;
     // Built only to read its settings and to map the errors of its library; it is never opened.
@@ -729,22 +846,72 @@ export class OrmTypeorm {
       ...entry.optionsOf(settings, this._given.native),
       ...(library === undefined ? {} : { driver: library }),
       entities: this._entities(),
+      ...NO_SCHEMA_WORK,
     } as DataSourceOptions);
     if (type === 'sqlite') {
       typeormSqliteMigrations.attach(source, this.name);
     } else {
       typeormServerMigrations.attach(source, this.name);
     }
+    this._liftSchemaWork(source);
     const owner = `the TypeORM instance ${this.name}`;
     this._letGo = await entry.holdOf?.(owner, settings, this._given.native);
     try {
-      await source.initialize();
+      await this._opening.within(
+        signal,
+        { kind: 'typeorm', name: this.name },
+        { run: () => source.initialize(), drop: () => source.destroy() },
+      );
     } catch (e) {
       this._freeFile();
       throw e;
     }
+    this._source = source;
+    return source;
+  }
+
+  /** Runs migrations and schema work without the client's limit on a statement (`ormLimitLift`). */
+  private _liftSchemaWork(source: DataSource): void {
+    const runMigrations = source.runMigrations.bind(source);
+    const undoLastMigration = source.undoLastMigration.bind(source);
+    const synchronize = source.synchronize.bind(source);
+    const dropDatabase = source.dropDatabase.bind(source);
+    source.runMigrations = (o) => ormLimitLift.run(() => runMigrations(o));
+    source.undoLastMigration = (o) => ormLimitLift.run(() => undoLastMigration(o));
+    source.synchronize = (o) => ormLimitLift.run(() => synchronize(o));
+    source.dropDatabase = () => ormLimitLift.run(() => dropDatabase());
+  }
+
+  /** Does the schema work of `.native(...)`, as TypeORM's `initialize()` does it. */
+  private async _makeSchema(source: DataSource): Promise<void> {
+    const {
+      dropSchema = false,
+      migrationsRun = false,
+      migrationsTransactionMode = 'all',
+      synchronize = false,
+    } = this._given.native;
+    source.setOptions({ dropSchema, migrationsRun, synchronize });
+    if (dropSchema) {
+      await source.dropDatabase();
+    }
+    if (migrationsRun) {
+      await source.runMigrations({ transaction: migrationsTransactionMode });
+    }
+    if (synchronize) {
+      await source.synchronize();
+    }
+  }
+
+  /** Opens the data source; on a failure after it opened, it is destroyed again. */
+  private async _open(signal: AbortSignal | undefined): Promise<void> {
+    if (this._native !== undefined) {
+      return;
+    }
+    const source = await this._connect(signal);
+    this._source = undefined;
     try {
-      if (type === 'sqlite') {
+      await this._makeSchema(source);
+      if (this.type === 'sqlite') {
         TypeormSqliteSerial.attach(source);
       }
       source.subscribers.push(this._measuring());
@@ -973,8 +1140,9 @@ export class OrmTypeorm {
   /** Closes the data source and its pool; an opening that runs is waited for, then closed. */
   async close(): Promise<void> {
     await this._opening.settled();
-    const source = this._native;
+    const source = this._native ?? this._source;
     this._native = undefined;
+    this._source = undefined;
     if (source?.isInitialized === true) {
       await source.destroy();
     }

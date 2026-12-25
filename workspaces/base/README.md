@@ -44,7 +44,57 @@ an adapter (`@leyyo/orm-prisma`, ...), which builds on it.
 - `ormShare.find(own, attached, { kind, name })`: the attached connection of a leyyo data source
   (`sqls`, `documents`) with the same driver and parameters as a connection the adapter built,
   which the adapter shares instead of opening its own (`dsr.5.5`); `leyyo.orm.ambiguous-share` when
-  several match.
+  several match. Every option counts but `eager`, which only says when a connection opens
+  (orm-t265). A connection to the same database and user that differs in another option, or has a
+  `.native(...)`, is not shared: a warning names the options that differ (never their values), since
+  what the instance writes is then outside the transactions of that connection (orm-t266).
+  `ormShare.open(...)` opens the shared connection with the instance (orm-t277).
+
+  **Behaviour change (2026-12-24):** before, `eager: true` on one side alone gave the instance a
+  pool of its own without a word, and its writes stayed after a rollback of `@Transactional`; and a
+  shared connection nothing had used yet stayed closed, so the first query of the instance failed
+  with `leyyo.sql.not-open`.
+
+- **An open that is given up.** `resolve(signal)` of an instance gets the signal of `connections`
+  (`CONNECTIONS_OPEN_TIMEOUT_MS`): when it aborts, the open fails at once with
+  `OrmUnavailableError` or `SqlUnavailableError`, what the library still opens is closed, and the next
+  open starts over (orm-t280, orm-t282, orm-t284, orm-t286, orm-t288, orm-t290 to orm-t292). The
+  migrations of TypeORM are not cut in the middle.
+
+  **Behaviour change (2026-12-24):** before, the open went on behind the deadline and every later one
+  waited for it.
+
+- `ormPgSilence.watchPool(pool)` ends a client of `pg` whose statement ran out of `query_timeout`, for
+  an adapter on such a pool. That limit rises with a `statement_timeout` a statement sets: after
+  `SET LOCAL statement_timeout = 0` there is none until the transaction ends (orm-t293). It never falls
+  below that of the pool, a rollback brings back the one before (also a `COMMIT` the server answers
+  with `ROLLBACK`, orm-t312), and a value that is not readable (a bound one) lifts it (orm-t307). A
+  setting inside a quoted value or a comment is none (orm-t311).
+- `ormMysqlSilence.watchPool(pool, { limitMs, errorOf, connect })` does the same for `mysql2`, which has
+  no such limit for a pool; schema work (`ALTER TABLE`, ...) is never cut (orm-t294). The limit rises with
+  `max_execution_time` of the session or of a hint and with MariaDB's `max_statement_time` (orm-t309);
+  `= DEFAULT` counts as none, since the global value is not known here.
+  With `connect` (mysql2's `createConnection`) the thread of the cut statement is ended on the server
+  (`KILL CONNECTION`, orm-t310), a whole procedure too (orm-t315); `KILL QUERY` would end only its
+  present step. A new connection may reach another server, where the id is somebody else's, so the
+  thread is looked at first. Give the pool `connectAttributes: ormMysqlSilence.attributesOf(own)`: its
+  connections then tell the server at their login which pool they are of (`leyyo_pool`, no statement
+  more), and only a thread of the same pool is ended (orm-t313, orm-t318). For a pool without it,
+  where the server keeps no attributes (performance schema off, the default of MariaDB) or when the two
+  connections come from different addresses, the thread must run a statement of the same user for as
+  long (orm-t316, orm-t317, orm-t321), so a long procedure may run on there. Behind a proxy that gives ids of its own nothing is ended.
+  Without `connect`, or when the thread is not found or the kill fails (both log a warning), the
+  statement may run on and its outcome is unknown.
+  `ormOracleStall.watchPool(pool, timeoutMs, errorOf)` holds the calls of node-oracledb to their
+  `callTimeout`: a statement that waits for a locked row does not end at it, so a second later the call
+  fails and its connection is dropped (orm-t295). The limit is that of the whole statement, with the
+  fetch of its rows. The dropped session keeps its place in the pool until the server ends its call;
+  node-oracledb has no public way to end the socket.
+- `ormLimitLift.run(() => migrator.up())` runs work without the client's limits on PostgreSQL and MySQL
+  (`mysql2`). The migrations, `synchronize()` and `dropDatabase()` of TypeORM and `sync()` of Sequelize
+  run in it; wrap migrations you run yourself, when a statement may take longer than
+  `statementTimeoutMs`. The limits of the server stay: lift them in the migration.
+
 - `ormModel.fields(Class)`: the `@Field`s of a DTO class as models the Mongoose, TypeORM and
   MikroORM adapters build their schemas from: the kind (`string`, `integer`, `date`, `array`,
   `map`, `embedded`, ...), whether it is required or nullable, the values of a literal union, the
@@ -106,7 +156,7 @@ an adapter (`@leyyo/orm-prisma`, ...), which builds on it.
   `ormHost.open(...)` / `.close(...)` are the bootstrap and shutdown of the hosts;
   `ormSqlType.entryOf(...)` and `.build(...)` are `.configure(type)` of the SQL adapters
   (`leyyo.orm.{kind}.unknown-type`, `.missing-driver`); `ormSqlType.timeoutsOf(settings)` fills the
-  default time limits of the SQL drivers (`SQL_TIMEOUT_DEFAULTS`: connect and acquire 10 s,
+  default time limits of the SQL drivers (`SQL_TIMEOUT_DEFAULTS`: connect 10 s, acquire 15 s,
   statement 5 min; a value given, `0` included, stays) into the settings of a server, so a pool
   that TypeORM, Sequelize, Prisma or MikroORM opens itself is bounded like a leyyo driver's
   (`dsr.10.3`).

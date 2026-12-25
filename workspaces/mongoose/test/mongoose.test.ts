@@ -1,12 +1,22 @@
+import { createServer, type AddressInfo } from 'node:net';
 import { afterEach, beforeAll, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config, envSource, Field, Injectable, type DeveloperError } from '@leyyo/core';
+import {
+  config,
+  connections,
+  envSource,
+  Field,
+  Injectable,
+  ServiceUnavailableError,
+  type DeveloperError,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   DocumentExistsError,
   documents,
   DocumentTimeoutError,
   DocumentUnavailableError,
+  DocumentHost,
 } from '@leyyo/document';
 import {
   DocumentMongodb,
@@ -109,6 +119,27 @@ afterEach(() => {
 });
 
 describe('schema', () => {
+  test('[orm-t291] an open given up by its signal fails at once', async () => {
+    const server = createServer(() => undefined);
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const { port } = server.address() as AddressInfo;
+    const item = OrmMongoose.create('silent')
+      .configure({ url: `mongodb://127.0.0.1:${String(port)}`, database: 'leyyo' })
+      .models(Author)
+      .attach();
+    const controller = new AbortController();
+    const startedAt = Date.now();
+    const opening = testTool.rejectionOf(item.resolve(controller.signal));
+    await testTool.settle(100);
+    controller.abort();
+    await opening;
+    assert.ok(Date.now() - startedAt < 1_000);
+    await item.close();
+    server.close();
+  });
+
   test('[orm-t97] builds the paths of the fields with the limits of their validators', () => {
     const schema = mongooseSchemas.of(Note);
     testMatch.like(schema.path('title').options, { required: true, maxlength: 20 });
@@ -287,6 +318,25 @@ describe('setup', () => {
       assert.equal(close.mock.calls.length, 0);
     } finally {
       vi.restoreAllMocks();
+    }
+  });
+
+  test('[orm-t305] an optional shared store that is down does not stop the instance', async () => {
+    const shared = DocumentMongodb.create().configure(OPTIONS).optional().attach();
+    const connect = vi
+      .spyOn(DocumentMongodb.prototype, 'connect')
+      .mockRejectedValue(new ServiceUnavailableError());
+    const host = new DocumentHost();
+    try {
+      await host.connect();
+      const item = OrmMongoose.create().configure(OPTIONS).models(Note).attach();
+      assert.equal(await testTool.rejectionOf(item.resolve()), undefined);
+      assert.equal(item.store, shared);
+      await item.close();
+    } finally {
+      connect.mockRestore();
+      await host.close();
+      connections.$testReset();
     }
   });
 });

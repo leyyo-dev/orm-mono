@@ -1,4 +1,4 @@
-import { DeveloperError, logger, type AnyClass, type TransportTls } from '@leyyo/core';
+import { DeveloperError, type AnyClass, type TransportTls } from '@leyyo/core';
 import type { DisplayLookup } from '@leyyo/entity-types';
 import {
   createOrmOpening,
@@ -12,6 +12,10 @@ import {
   type OrmSearchRef,
   OrmSetup,
   type OrmSqlDriver,
+  ormPgSilence,
+  ormMysqlSilence,
+  ormOracleStall,
+  ormLimitLift,
   ormSqlType,
   type OrmSqlTypeAsker,
   ormErrorMapper,
@@ -86,6 +90,7 @@ interface OrmSequelizeTypeEntry {
    */
   readonly afterConnectOf?: (
     settings: object,
+    sequelize: Sequelize,
   ) => ((connection: unknown) => Promise<void>) | undefined;
   /** The statement of the health check. */
   readonly pingSql: string;
@@ -122,10 +127,18 @@ interface MysqlConnection {
   query(sql: string, callback: (e: Error | null) => void): void;
 }
 
-const log = logger.named('leyyo.orm.OrmSequelize');
+/** The mysql2 Sequelize runs on, as its connection manager loaded it. */
+interface Mysql2Module {
+  createConnection(options: object): object;
+}
 
 /** `OPEN_READONLY` of sqlite3: the file is neither written nor made. */
 const SQLITE_OPEN_READONLY = 1;
+
+/** The error of a statement that got no answer in time. */
+function timeoutOf(o: SqlServerOptions, timeoutMs: number): Error {
+  return new leyyoSql.SqlTimeoutError({ database: o.database, op: 'execute', timeoutMs });
+}
 
 /** The connection fields of a server database, from a leyyo driver's options. */
 function server(o: SqlServerOptions): Options {
@@ -201,6 +214,10 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
         database: o.database,
         pool: poolOf(o),
         dialectOptions: {
+          keepAlive: true,
+          keepAliveInitialDelayMillis: 10_000,
+          ...ormSqlType.queryTimeoutOf(o),
+          ...native.dialectOptions,
           ...ormSqlType.sslOf(o, dialectOf(native).ssl, { on: true, off: false }).options,
           ...(o.statementTimeoutMs === undefined
             ? {}
@@ -210,6 +227,11 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
             : { connectionTimeoutMillis: o.connectTimeoutMs }),
         },
       };
+    },
+    // A connection whose statement got no answer is ended, so its ROLLBACK does not wait too.
+    afterConnectOf: () => (connection) => {
+      ormPgSilence.watch(connection as object);
+      return Promise.resolve();
     },
   },
   mysql: {
@@ -221,12 +243,16 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
       ormSqlType.sslOf(settings, dialectOf(native).ssl, { on: {}, off: undefined }).tls,
     optionsOf: (settings, native) => {
       const o = settings as SqlServerOptions;
-      const dialectOptions = (native.dialectOptions ?? {}) as { ssl?: unknown };
+      const dialectOptions = (native.dialectOptions ?? {}) as {
+        ssl?: unknown;
+        connectAttributes?: unknown;
+      };
       return {
         dialect: 'mysql',
         ...server(o),
         dialectOptions: {
           ...dialectOptions,
+          connectAttributes: ormMysqlSilence.attributesOf(dialectOptions.connectAttributes),
           // As the leyyo driver: TLS with mysql2's defaults (verified) by default off loopback
           // (common-1660), or the details of `.native(...)`.
           ...ormSqlType.sslOf(o, dialectOptions.ssl, { on: {}, off: undefined }).options,
@@ -234,15 +260,25 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
         },
       };
     },
-    afterConnectOf: (settings) => {
-      const { statementTimeoutMs } = settings as SqlServerOptions;
+    afterConnectOf: (settings, sequelize) => {
+      const o = settings as SqlServerOptions;
+      const { statementTimeoutMs } = o;
       if (statementTimeoutMs === undefined) {
         return undefined;
       }
+      const { lib: mysql } = sequelize.connectionManager as unknown as { lib: Mysql2Module };
+      const limitMs = ormSqlType.queryTimeoutOf(o).query_timeout ?? 0;
+      const errorOf = (): Error => timeoutOf(o, limitMs);
       // MySQL's limit of the session (it applies to SELECT); Sequelize has no option for it.
       const sql = `SET SESSION max_execution_time = ${String(Math.max(0, Math.trunc(statementTimeoutMs)))}`;
-      return (connection) =>
-        new Promise<void>((resolve, reject) => {
+      return (connection) => {
+        // A server that fell silent, and writes, which that limit does not end.
+        ormMysqlSilence.watch(connection as object, {
+          limitMs,
+          errorOf,
+          connect: (options) => mysql.createConnection(options),
+        });
+        return new Promise<void>((resolve, reject) => {
           (connection as MysqlConnection).query(sql, (e) => {
             if (e === null) {
               resolve();
@@ -251,6 +287,7 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
             }
           });
         });
+      };
     },
   },
   mssql: {
@@ -305,13 +342,17 @@ const TYPES: Readonly<Record<OrmSequelizeType, OrmSequelizeTypeEntry>> = {
           : {}),
       };
     },
-    // node-oracledb's limit of every call of the connection.
+    // node-oracledb's limit of every call of the connection, kept also when the server does not
+    // answer its break.
     afterConnectOf: (settings) => {
-      const { statementTimeoutMs } = settings as SqlServerOptions;
+      const o = settings as SqlServerOptions;
+      const { statementTimeoutMs } = o;
       return statementTimeoutMs === undefined
         ? undefined
         : (connection) => {
-            (connection as { callTimeout: number }).callTimeout = statementTimeoutMs;
+            ormOracleStall.watch(connection as object, statementTimeoutMs, () =>
+              timeoutOf(o, statementTimeoutMs),
+            );
             return Promise.resolve();
           };
     },
@@ -589,11 +630,11 @@ export class OrmSequelize {
    * @throws {DeveloperError} `leyyo.orm.sequelize.missing-driver`, the errors of the driver's
    * config, and Sequelize's errors of the connect.
    */
-  async resolve(): Promise<void> {
+  async resolve(signal?: AbortSignal): Promise<void> {
     if (this._native !== undefined) {
       return;
     }
-    await this._opening.run(() => this._open());
+    await this._opening.run(() => this._open(signal));
   }
 
   /**
@@ -618,10 +659,11 @@ export class OrmSequelize {
   }
 
   /** Opens the connection; on a failure after it was made, it is closed again. */
-  private async _open(): Promise<void> {
+  private async _open(signal: AbortSignal | undefined): Promise<void> {
     if (this._native !== undefined) {
       return;
     }
+    const context = { kind: 'sequelize', name: this.name };
     const { type, entry, options } = this._given;
     // Built only to read its settings and to map the errors of its library; it is never opened.
     const built = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
@@ -637,11 +679,14 @@ export class OrmSequelize {
       ...entry.optionsOf(settings, this._given.native),
       ...(library === undefined ? {} : { dialectModule: library as object }),
     });
-    const afterConnect = entry.afterConnectOf?.(settings);
+    const afterConnect = entry.afterConnectOf?.(settings, sequelize);
     if (afterConnect !== undefined) {
       sequelize.addHook('afterConnect', 'leyyo.orm.sequelize.statement-timeout', afterConnect);
     }
     entry.prepare?.(sequelize, settings, this._given.native);
+    // Schema work takes as long as the tables are large.
+    const sync = sequelize.sync.bind(sequelize);
+    sequelize.sync = (syncOptions) => ormLimitLift.run(() => sync(syncOptions));
     this._measure(sequelize);
     for (const cls of this._given.models) {
       const definition = sequelizeModels.definition(cls);
@@ -658,16 +703,12 @@ export class OrmSequelize {
       for (const cls of this._given.models) {
         sequelizeModels.associate(sequelize, cls);
       }
-      await sequelize.authenticate();
+      await this._opening.within(signal, context, { run: () => sequelize.authenticate() });
       this._native = sequelize;
-      await this._attachSearch();
+      await this._opening.within(signal, context, { run: () => this._attachSearch() });
     } catch (e) {
       this._native = undefined;
-      await sequelize.close().catch((closing: unknown) => {
-        log.warn('A Sequelize connection that failed to open did not close', closing, {
-          name: this.name,
-        });
-      });
+      await this._opening.cleaned(signal, context, () => sequelize.close());
       this._freeFile();
       throw e;
     }

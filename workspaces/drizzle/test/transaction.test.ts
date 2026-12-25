@@ -2,7 +2,7 @@ import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { drizzle, drizzles, mysql, OrmDrizzle, OrmDrizzleHost, pg } from '@leyyo/orm-drizzle';
-import { SqlRaisedError, sqls, Transactional } from '@leyyo/sql';
+import { SqlDeadlockError, SqlRaisedError, sqls, Transactional } from '@leyyo/sql';
 import { SqlMysql, type SqlMysqlOptions } from '@leyyo/sql-mysql';
 import { SqlPostgres, type SqlPostgresOptions } from '@leyyo/sql-postgres';
 import { vitestKit } from '@leyyo/test/vitest';
@@ -61,6 +61,54 @@ describe.skipIf(testTool.envOf('SQL_POSTGRES')['host'] === undefined)(
       await database.execute('DELETE FROM orm_drizzle_tx_note');
       return { database, item };
     }
+
+    test('[orm-t267] a shared connection nothing used yet is opened with the instance, so its first query runs', async () => {
+      const options = serverOf('SQL_POSTGRES') as SqlPostgresOptions;
+      const database = SqlPostgres.create().configure(options).attach();
+      const item = OrmDrizzle.create()
+        .configure('postgres', options)
+        .schema({ notes: pgNotes })
+        .attach();
+      await new OrmDrizzleHost().resolve();
+      try {
+        assert.equal(item.isOwned, false);
+        assert.equal(item.database, database);
+        await assert.doesNotReject(item.native.execute(drizzle.sql`SELECT 1`));
+        assert.equal(database.isConnected, true);
+      } finally {
+        await database.close();
+      }
+    });
+
+    test('[orm-t268] a connection with eager: true is still shared: a rolled back transaction leaves no row of Drizzle', async () => {
+      const options = serverOf('SQL_POSTGRES') as SqlPostgresOptions;
+      const database = SqlPostgres.create()
+        .configure({ ...options, eager: true })
+        .attach();
+      await database.connect();
+      const item = OrmDrizzle.create()
+        .configure('postgres', options)
+        .schema({ notes: pgNotes })
+        .attach();
+      await new OrmDrizzleHost().resolve();
+      try {
+        await database.execute(
+          'CREATE TABLE IF NOT EXISTS orm_drizzle_tx_note (id INTEGER PRIMARY KEY, title TEXT NOT NULL)',
+        );
+        await database.execute('DELETE FROM orm_drizzle_tx_note');
+        await testTool.rejectionOf(
+          database.transaction(async () => {
+            await item.native.insert(pgNotes).values({ id: 1, title: 'leyyo' });
+            throw new SqlRaisedError('stop');
+          }),
+        );
+        const { rows } = await database.execute('SELECT id FROM orm_drizzle_tx_note');
+        assert.equal(rows.length, 0);
+      } finally {
+        await new OrmDrizzleHost().close();
+        await database.close();
+      }
+    });
 
     test('[orm-t229] a method with @Transactional covers the writes of Drizzle: committed with it, rolled back with it', async () => {
       const { database, item } = await shared();
@@ -324,5 +372,90 @@ describe.skipIf(testTool.envOf('SQL_MYSQL')['host'] === undefined)(
         await database.close();
       }
     });
+
+    test('[orm-t326] an iterator inside a transaction does not give its connection back: nobody else gets it before the end', async () => {
+      const { database, item } = await shared();
+      const db = item.native;
+      const idOf = async (): Promise<unknown> => {
+        const [rows] = await db.execute(drizzle.sql`SELECT CONNECTION_ID() AS id`);
+        return (rows as unknown as { id: number }[])[0]?.id;
+      };
+      const read = gateOf();
+      const looked = gateOf();
+      try {
+        await db.insert(mysqlNotes).values({ id: 1, title: 'a' });
+        const work = database.transaction(async () => {
+          const own = await idOf();
+          for await (const row of db.select().from(mysqlNotes).iterator()) {
+            assert.equal(row.id, 1);
+          }
+          read.open();
+          await looked.opened;
+          return own;
+        });
+        await read.opened;
+        const others = await Promise.all([idOf(), idOf(), idOf()]);
+        looked.open();
+        assert.ok(!others.includes(await work));
+      } finally {
+        looked.open();
+        await database.execute('DROP TABLE IF EXISTS orm_drizzle_tx_note');
+        await database.close();
+      }
+    });
+
+    // Older versions of the driver say nothing of deadlocks.
+    test.skipIf(!('deadlockOf' in SqlMysql.prototype))(
+      '[orm-t324] a deadlock Drizzle hears ends the transaction it joined: nothing after it is kept',
+      async () => {
+        const { database, item } = await shared();
+        const db = item.native;
+        try {
+          await db.insert(mysqlNotes).values([
+            { id: 1, title: 'a' },
+            { id: 2, title: 'b' },
+          ]);
+          const touch = (id: number): Promise<unknown> =>
+            db.update(mysqlNotes).set({ title: 'x' }).where(drizzle.eq(mysqlNotes.id, id));
+          const held = gateOf();
+          const other = gateOf();
+          // The larger transaction: MySQL rolls the smaller one back.
+          const winner = database.transaction(async () => {
+            await db
+              .insert(mysqlNotes)
+              .values([11, 12, 13, 14].map((id) => ({ id, title: 'winner' })));
+            await touch(2);
+            held.open();
+            await other.opened;
+            await touch(1);
+          });
+          await held.opened;
+          const loser = database.transaction(async () => {
+            await touch(1);
+            other.open();
+            const isDeadlock = { cause: { errno: 1213 } };
+            testMatch.like(await testTool.rejectionOf(touch(2)), isDeadlock);
+            const later = await testTool.rejectionOf(
+              db.insert(mysqlNotes).values({ id: 21, title: 'later' }),
+            );
+            testMatch.like(later, isDeadlock);
+            assert.ok(
+              (await testTool.rejectionOf(
+                db.transaction((tx) => tx.insert(mysqlNotes).values({ id: 22, title: 'later' })),
+              )) instanceof Error,
+            );
+          });
+          assert.ok((await testTool.rejectionOf(loser)) instanceof SqlDeadlockError);
+          await winner;
+          testMatch.same(
+            (await db.select().from(mysqlNotes).orderBy(mysqlNotes.id)).map((r) => r.id),
+            [1, 2, 11, 12, 13, 14],
+          );
+        } finally {
+          await database.execute('DROP TABLE IF EXISTS orm_drizzle_tx_note');
+          await database.close();
+        }
+      },
+    );
   },
 );

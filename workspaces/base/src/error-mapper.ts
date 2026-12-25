@@ -155,6 +155,10 @@ class OrmErrorMapperImpl implements OrmErrorMapper {
       return NAMED_KINDS[name];
     }
     const cause = this.causeOf(e);
+    // `query_timeout` of pg: an error with nothing but this message.
+    if (this._isObject(cause) && cause['message'] === 'Query read timeout') {
+      return 'timeout';
+    }
     const causeCode = this._isObject(cause) ? cause['code'] : undefined;
     return typeof causeCode === 'string' && Object.hasOwn(SQLITE_KINDS, causeCode)
       ? SQLITE_KINDS[causeCode]

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.30 (2026-12-25)
+
+orm: time limits, locks and transactions of the adapters
+
 ## 2.0.28 (2026-12-23)
 
 tests: suites against real servers record their run with vitestKit.useRealRun (site-33)

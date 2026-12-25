@@ -2,6 +2,9 @@ import { Injectable, OnBootstrap, OnShutdown } from '@leyyo/core';
 import { ORM_SEARCH_HOST, ormHost } from '@leyyo/orm';
 import { drizzles } from './drizzle.ts';
 
+/** How long the connections may take to open at bootstrap: a minute. */
+const OPEN_TIMEOUT_MS = 60_000;
+
 /**
  * Opens or shares the connection of every Drizzle instance at bootstrap and closes the owned ones at shutdown. Through `healthChecks` of `@leyyo/core`, every instance that owns its connection gets a non-critical
  * health check, `orm-drizzle-<name>`; a shared connection has the check of its SQL driver
@@ -16,7 +19,9 @@ export class OrmDrizzleHost {
    * @throws {DeveloperError} `leyyo.orm.drizzle.missing-driver`,
    * `leyyo.orm.ambiguous-share`, and the errors of the driver's config and of its connect.
    */
-  @OnBootstrap({ after: [ORM_SEARCH_HOST] })
+  // Its own time limit, above CONNECTIONS_OPEN_TIMEOUT_MS (30 s): with the lifecycle's 10 s the start
+  // would end first, with an error that does not name the connection.
+  @OnBootstrap({ after: [ORM_SEARCH_HOST], timeoutMs: OPEN_TIMEOUT_MS })
   async resolve(): Promise<void> {
     await ormHost.open(drizzles, () => ({
       tech: 'drizzle',

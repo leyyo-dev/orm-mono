@@ -73,6 +73,14 @@ export interface OrmSqlTypeTool {
    */
   timeoutsOf<S extends object>(settings: S): Promise<S>;
   /**
+   * The `query_timeout` of `pg` for a pool the ORM opens itself: 10 s above the statement timeout
+   * of the settings, so the server ends a slow statement and this ends a wait for a server that
+   * fell silent, which its own timeout cannot. Nothing without a statement timeout (`0`).
+   */
+  queryTimeoutOf(settings: { readonly statementTimeoutMs?: number | undefined }): {
+    readonly query_timeout?: number;
+  };
+  /**
    * Whether the pool the ORM opens itself to a SQL server goes with TLS, as the SQL drivers of
    * leyyo decide it (todo common-1660): `ssl: true` on, `ssl: false` off, and when `ssl` is
    * missing on off loopback and off on loopback (a developer machine and its containers). Settings
@@ -135,6 +143,11 @@ interface OrmSqlServerTransport {
   readonly insecure?: TransportInsecure | undefined;
 }
 
+/** How much longer a query may wait on the client than its statement may run on the server. */
+const QUERY_MARGIN_MS = 10_000;
+/** The longest time a Node.js timer takes. */
+const LONGEST_TIMER_MS = 2_147_483_647;
+
 class OrmSqlTypeToolImpl implements OrmSqlTypeTool {
   entryOf<E>(types: Readonly<Record<string, E>>, type: string, asker: OrmSqlTypeAsker): E {
     const entry = Object.hasOwn(types, type) ? types[type] : undefined;
@@ -185,6 +198,15 @@ class OrmSqlTypeToolImpl implements OrmSqlTypeTool {
         acquireTimeoutMs: given.pool?.acquireTimeoutMs ?? SQL_TIMEOUT_DEFAULTS.acquireMs,
       },
     };
+  }
+
+  queryTimeoutOf(settings: { readonly statementTimeoutMs?: number | undefined }): {
+    readonly query_timeout?: number;
+  } {
+    const { statementTimeoutMs = 0 } = settings;
+    return statementTimeoutMs > 0
+      ? { query_timeout: Math.min(statementTimeoutMs + QUERY_MARGIN_MS, LONGEST_TIMER_MS) }
+      : {};
   }
 
   isTlsOn(settings: object): boolean {

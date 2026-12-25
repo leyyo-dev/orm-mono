@@ -25,8 +25,19 @@ const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 export interface OrmItem {
   /** The name of the instance, unique within its pool. */
   readonly name: string;
-  /** Opens or shares the connection; the adapter's host calls it at bootstrap. */
-  resolve(): Promise<void>;
+  /**
+   * Opens or shares the connection; the adapter's host calls it at bootstrap. `signal` aborts when
+   * the open is given up (`CONNECTIONS_OPEN_TIMEOUT_MS`): it fails at once then and leaves nothing
+   * open.
+   */
+  resolve(signal?: AbortSignal): Promise<void>;
+  /**
+   * The first part of `resolve`, for an instance whose opening goes on with longer work (the
+   * migrations of TypeORM): only its connection. At start a required instance runs it under
+   * `CONNECTIONS_OPEN_TIMEOUT_MS` and the rest of `resolve` after it, under the limit of the host's
+   * hook.
+   */
+  connect?(signal?: AbortSignal): Promise<void>;
   /** Closes the connection the instance owns; a shared one closes with its own lifecycle. */
   close(): Promise<void>;
   /**
@@ -191,20 +202,31 @@ class OrmPoolImpl<T extends OrmItem> implements OrmPool<T> {
     this._pool.$leyyo.verify();
     const area = this._view.area;
     await Promise.all(
-      this._pool.list().map((i) =>
-        connections.open({
+      this._pool.list().map(async (i) => {
+        let isStarting = true;
+        const { isRequired } = await connections.open({
           area,
           name: i.name,
           // An ORM only sends queries: its connection opens on its first use (common-1687).
           direction: 'outbound',
-          open: () => i.resolve(),
+          // An optional one never holds the start: its longer work goes on in the background.
+          open: (signal) =>
+            isStarting &&
+            i.connect !== undefined &&
+            connections.find(area, i.name)?.isRequired === true
+              ? i.connect(signal)
+              : i.resolve(signal),
           probe: async () => {
             await i.resolve();
             await i.ping?.();
           },
           unavailable: () => new OrmUnavailableError({ kind: this.kind, name: i.name, op: 'down' }),
-        }),
-      ),
+        });
+        isStarting = false;
+        if (isRequired && i.connect !== undefined) {
+          await i.resolve();
+        }
+      }),
     );
   }
 

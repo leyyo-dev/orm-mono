@@ -1,4 +1,4 @@
-import { DeveloperError, logger } from '@leyyo/core';
+import { DeveloperError } from '@leyyo/core';
 import type { DisplayLookup } from '@leyyo/entity-types';
 import {
   createOrmOpening,
@@ -12,6 +12,8 @@ import {
   ormSearchEngines,
   type OrmSearchRef,
   OrmSetup,
+  ormPgSilence,
+  ormMysqlSilence,
   ormShare,
   type OrmSqlDriver,
   ormSqlType,
@@ -24,7 +26,7 @@ import { sqls, type SqlBase } from '@leyyo/sql';
 import * as leyyoSql from '@leyyo/sql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
+import type { SqlMysql, SqlMysqlOptions } from '@leyyo/sql-mysql';
 import type { SqlSqliteOptions } from '@leyyo/sql-sqlite';
 import {
   asc,
@@ -40,8 +42,6 @@ import { drizzle as pgDrizzle, type NodePgDatabase } from 'drizzle-orm/node-post
 import { drizzle as sqliteDrizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 import type { SQLiteTransactionConfig } from 'drizzle-orm/sqlite-core';
 import { SqliteHold } from './sqlite-hold.ts';
-
-const log = logger.named('leyyo.orm.OrmDrizzle');
 
 /** The database types a Drizzle instance runs on, with the options of their SQL driver. */
 export interface OrmDrizzleTypes {
@@ -262,8 +262,13 @@ const TYPES: Readonly<Record<OrmDrizzleType, OrmDrizzleTypeEntry>> = {
     config: 'leyyo.sql.postgres.SqlPostgresConfig',
     load: async () => (await import('@leyyo/sql-postgres')).SqlPostgres,
     // pg's pool: `query` runs a statement, `connect` takes a client (Drizzle's own transactions).
-    databaseOf: (database, config) =>
-      joinTransactions(database, pgDrizzle(pooledOf(database, ['query'], 'connect'), config)),
+    databaseOf: (database, config) => {
+      ormPgSilence.watchPool(database.native as object);
+      return joinTransactions(
+        database,
+        pgDrizzle(pooledOf(database, ['query'], 'connect'), config),
+      );
+    },
   },
   mysql: {
     packageName: '@leyyo/sql-mysql',
@@ -272,14 +277,35 @@ const TYPES: Readonly<Record<OrmDrizzleType, OrmDrizzleTypeEntry>> = {
     // The promise pool of the leyyo driver; Drizzle needs the mode for its relational queries.
     // `query` and `execute` run a statement, `getConnection` takes a connection (Drizzle's own
     // transactions and its iterators).
-    databaseOf: (database, config) =>
-      joinTransactions(
+    databaseOf: (database, config) => {
+      const mysql = database as SqlMysql;
+      // Older versions take no time and stop the thread without a look.
+      const killer: { killQuery(threadId: number, ranMs: number): Promise<void> } = mysql;
+      const statementTimeoutMs = mysql.$leyyo.statementTimeoutMs();
+      const limitMs = ormSqlType.queryTimeoutOf({ statementTimeoutMs }).query_timeout ?? 0;
+      ormMysqlSilence.watchPool(mysql.native, {
+        limitMs,
+        errorOf: () =>
+          new leyyoSql.SqlTimeoutError({
+            connection: mysql.name,
+            driver: 'mysql',
+            op: 'execute',
+            timeoutMs: limitMs,
+          }),
+        onEnded: (threadId, ranMs) => {
+          if (threadId !== undefined) {
+            void killer.killQuery(threadId, ranMs);
+          }
+        },
+      });
+      return joinTransactions(
         database,
         mysqlDrizzle(pooledOf(database, ['query', 'execute'], 'getConnection'), {
           ...config,
           mode: 'default',
         }),
-      ),
+      );
+    },
   },
   sqlite: {
     packageName: '@leyyo/sql-sqlite',
@@ -487,42 +513,50 @@ export class OrmDrizzle<
    * errors of the driver's config and of its connect. A call while one runs waits for it (one
    * connection is opened); a failed one leaves nothing open.
    */
-  async resolve(): Promise<void> {
+  async resolve(signal?: AbortSignal): Promise<void> {
     if (this._database !== undefined) {
       return;
     }
-    await this._opening.run(() => this._open());
+    await this._opening.run(() => this._open(signal));
   }
 
   /** Opens or shares the connection; on a failure after it opened one, it is closed again. */
-  private async _open(): Promise<void> {
+  private async _open(signal: AbortSignal | undefined): Promise<void> {
     if (this._database !== undefined) {
       return;
     }
     // Set again by this opening: the value of a closed instance stays readable until then.
     this._isOwned = false;
+    const context = { kind: 'drizzle', name: this.name };
     const { type, entry, options } = this._given;
     const own = await ormSqlType.build(entry, { name: this.name, type, options }, SQL_TYPE);
-    const shared = ormShare.find(own, sqls.list(), { kind: 'drizzle', name: this.name });
+    const shared = ormShare.find(own, sqls.list(), context);
     if (shared === undefined) {
-      await own.connect();
+      await this._opening.within(signal, context, {
+        run: () => own.connect(signal),
+        drop: () => own.close(),
+      });
       this._isOwned = true;
+    } else {
+      await this._opening.within(signal, context, {
+        run: () => ormShare.open(shared, 'sql', context),
+      });
     }
     this._database = shared ?? own;
     try {
       const ref = this._given.search;
       if (ref !== undefined) {
-        const engine = await ormSearchEngines.resolve(ref);
-        for (const key of Object.keys(this._given.listings)) {
-          await this.listing(key).attachSearch(engine);
-        }
+        await this._opening.within(signal, context, {
+          run: async () => {
+            const engine = await ormSearchEngines.resolve(ref);
+            for (const key of Object.keys(this._given.listings)) {
+              await this.listing(key).attachSearch(engine);
+            }
+          },
+        });
       }
     } catch (e) {
-      await this._forget().catch((closing: unknown) => {
-        log.warn('A Drizzle connection that failed to open did not close', closing, {
-          name: this.name,
-        });
-      });
+      await this._opening.cleaned(signal, context, () => this._forget());
       throw e;
     }
   }

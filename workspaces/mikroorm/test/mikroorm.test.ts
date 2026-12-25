@@ -193,6 +193,23 @@ describe.skipIf(!isSet)('PostgreSQL server', () => {
     options = config.get(SqlPostgresConfig);
   });
 
+  test('[orm-t270] a shared connection nothing used yet is opened with the instance, so the application starts', async () => {
+    const database = SqlPostgres.create().configure(options).attach();
+    try {
+      const item = OrmMikroorm.create()
+        .configure('postgres', options)
+        .entities(OrmMikroormBook, OrmMikroormAuthor)
+        .attach();
+      const host = new OrmMikroormHost();
+      await host.resolve();
+      assert.equal(item.isOwned, false);
+      await assert.doesNotReject(item.fork().getConnection().execute('SELECT 1'));
+      await host.close();
+    } finally {
+      await database.close();
+    }
+  });
+
   test('[orm-t93] shares an attached pool, writes, reads, searches, and leaves the pool open', async () => {
     const database = SqlPostgres.create().configure(options).attach();
     await database.connect();
