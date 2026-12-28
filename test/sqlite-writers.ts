@@ -93,6 +93,8 @@ export async function sqliteWriters(
         ],
       }),
     );
+    // A process still writes its compile cache as it ends, into the temp folder of the test file.
+    const ended = children.map((child) => once(child, 'exit'));
     await Promise.all(children.map((child) => once(child, 'message')));
     const reports = children.map(async (child) => {
       const [report] = (await once(child, 'message')) as [SqliteWriterReport];
@@ -102,6 +104,7 @@ export async function sqliteWriters(
       child.send('go');
     }
     const done = await Promise.all(reports);
+    await Promise.all(ended);
     return { reports: done, counter: database.prepare('SELECT n FROM counter').get()?.['n'] };
   } finally {
     database.close();

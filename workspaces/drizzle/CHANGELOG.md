@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.36 (2026-12-28)
+
+the SQLite lock tests wait for the processes they start to end
+
 ## 2.0.35 (2026-12-28)
 
 leyyo build and leyyo extract in place of the build chain and leyyo gen (cli-1087)

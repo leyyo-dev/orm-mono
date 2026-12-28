@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-drizzle",
-  "version": "2.0.35",
+  "version": "2.0.36",
   "description": "Drizzle on a pool of a Leyyo SQL driver, shared when the parameters match, with lookups and search",
   "keywords": [
     "leyyo",
@@ -58,7 +58,7 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.321",
+    "@leyyo/core": "^2.0.322",
     "@leyyo/orm": "^2.0.35",
     "@leyyo/sql": "^2.0.62",
     "@leyyo/sql-postgres": "^2.0.44",
@@ -68,7 +68,7 @@
     "@leyyo/entity-types": "^2.0.36"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.321",
+    "@leyyo/core": "^2.0.322",
     "@leyyo/orm": "*",
     "@leyyo/sql": "^2.0.62",
     "@leyyo/sql-postgres": "^2.0.44",
