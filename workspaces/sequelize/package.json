@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/orm-sequelize",
-  "version": "2.0.36",
+  "version": "2.0.37",
   "description": "Sequelize models defined from @Field (define(), no decorators), on the config of a Leyyo SQL driver",
   "keywords": [
     "leyyo",
@@ -43,7 +43,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "rimraf dist && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.existsSync('src/assets')&&fs.cpSync('src/assets','dist/assets',{recursive:true})\" && leyyo-build manifest",
+    "build": "leyyo build",
     "test": "vitest run",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -59,33 +59,33 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.317",
+    "@leyyo/core": "^2.0.321",
     "@leyyo/orm": "^2.0.35",
-    "@leyyo/sql": "^2.0.44",
-    "@leyyo/sql-postgres": "^2.0.0",
+    "@leyyo/sql": "^2.0.62",
+    "@leyyo/sql-postgres": "^2.0.44",
     "@leyyo/search": "^2.0.0",
-    "@leyyo/sql-mysql": "^2.0.0",
-    "@leyyo/sql-mssql": "^2.0.0",
-    "@leyyo/sql-oracle": "^2.0.16",
-    "@leyyo/sql-sqlite": "^2.0.35",
-    "@leyyo/entity-types": "^2.0.23"
+    "@leyyo/sql-mysql": "^2.0.38",
+    "@leyyo/sql-mssql": "^2.0.39",
+    "@leyyo/sql-oracle": "^2.0.42",
+    "@leyyo/sql-sqlite": "^2.0.40",
+    "@leyyo/entity-types": "^2.0.36"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.317",
+    "@leyyo/core": "^2.0.321",
     "@leyyo/orm": "*",
-    "@leyyo/rule-validator": "^2.0.0",
-    "@leyyo/sql": "^2.0.44",
-    "@leyyo/sql-postgres": "^2.0.0",
+    "@leyyo/rule-validator": "^2.0.34",
+    "@leyyo/sql": "^2.0.62",
+    "@leyyo/sql-postgres": "^2.0.44",
     "@leyyo/search": "^2.0.0",
-    "@leyyo/sql-mysql": "^2.0.0",
-    "@leyyo/sql-mssql": "^2.0.0",
-    "@leyyo/sql-oracle": "^2.0.16",
-    "@leyyo/sql-sqlite": "^2.0.35",
-    "@leyyo/http": "^2.0.0",
-    "@leyyo/server": "^2.0.0",
-    "@leyyo/test": "^2.0.0",
+    "@leyyo/sql-mysql": "^2.0.38",
+    "@leyyo/sql-mssql": "^2.0.39",
+    "@leyyo/sql-oracle": "^2.0.42",
+    "@leyyo/sql-sqlite": "^2.0.40",
+    "@leyyo/http": "^2.0.75",
+    "@leyyo/server": "^2.0.170",
+    "@leyyo/test": "^2.0.51",
     "vitest": "^5.0.5",
-    "@leyyo/entity-types": "^2.0.23"
+    "@leyyo/entity-types": "^2.0.36"
   },
   "peerDependenciesMeta": {
     "@leyyo/sql-postgres": {
