@@ -6,6 +6,7 @@ import * as my from 'drizzle-orm/mysql-core';
 import * as pg from 'drizzle-orm/pg-core';
 import * as lite from 'drizzle-orm/sqlite-core';
 import type { OrmDrizzleType } from './drizzle.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** What `@DrizzleTable` was given. */
 export interface DrizzleTableOptions {
@@ -32,25 +33,25 @@ const CATEGORY = 'orm';
 
 registry.defineCategory(CATEGORY);
 
-const tableDef = builtin('leyyo.orm.DrizzleTable', () =>
+const tableDef = builtin(FQN.of('DrizzleTable'), () =>
   registry.define<DrizzleTableOptions, 'class'>({
-    fqn: 'leyyo.orm.DrizzleTable',
+    fqn: FQN.of('DrizzleTable'),
     targets: ['class'],
     category: CATEGORY,
   }),
 );
 
-const primaryDef = builtin('leyyo.orm.DrizzlePrimaryKey', () =>
+const primaryDef = builtin(FQN.of('DrizzlePrimaryKey'), () =>
   registry.define<DrizzlePrimaryKeyOptions, 'field'>({
-    fqn: 'leyyo.orm.DrizzlePrimaryKey',
+    fqn: FQN.of('DrizzlePrimaryKey'),
     targets: ['field'],
     category: CATEGORY,
   }),
 );
 
-const indexDef = builtin('leyyo.orm.DrizzleIndex', () =>
+const indexDef = builtin(FQN.of('DrizzleIndex'), () =>
   registry.define<DrizzleIndexOptions, 'class' | 'field'>({
-    fqn: 'leyyo.orm.DrizzleIndex',
+    fqn: FQN.of('DrizzleIndex'),
     targets: ['class', 'field'],
     repeat: 'multiple',
     category: CATEGORY,

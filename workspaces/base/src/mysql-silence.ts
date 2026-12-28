@@ -4,8 +4,9 @@ import { OrmCallWatch } from './call-watch.ts';
 import { ormLimitLift } from './limit-lift.ts';
 import { ormSqlType } from './sql-type.ts';
 import { statementText } from './statement-text.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.orm.OrmMysqlSilence');
+const log = logger.named(FQN.of('OrmMysqlSilence'));
 
 /** The code of mysql2 for a statement that ran past its own `timeout`. */
 const STATEMENT_TIMEOUT = 'PROTOCOL_SEQUENCE_TIMEOUT';

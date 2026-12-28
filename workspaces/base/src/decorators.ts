@@ -1,14 +1,15 @@
 import { builtin, registry, type AnyClass, type DecoratorDef } from '@leyyo/core';
 import type { LookupKey, SearchLevel } from '@leyyo/entity-types';
 import type { SearchFieldType } from '@leyyo/search';
+import { FQN } from './leyyo/namespace.ts';
 
 const CATEGORY = 'orm';
 
 registry.defineCategory(CATEGORY);
 
-const inLookupDef = builtin('leyyo.orm.InLookup', () =>
+const inLookupDef = builtin(FQN.of('InLookup'), () =>
   registry.define<{ readonly key: LookupKey }>({
-    fqn: 'leyyo.orm.InLookup',
+    fqn: FQN.of('InLookup'),
     targets: ['field'],
     category: CATEGORY,
   }),
@@ -25,17 +26,17 @@ export interface OrmSearchField extends OrmSearchOptions {
   readonly level: SearchLevel;
 }
 
-const searchDef = builtin('leyyo.orm.Search', () =>
+const searchDef = builtin(FQN.of('Search'), () =>
   registry.define<OrmSearchField, 'field'>({
-    fqn: 'leyyo.orm.Search',
+    fqn: FQN.of('Search'),
     targets: ['field'],
     category: CATEGORY,
   }),
 );
 
-const searchIndexDef = builtin('leyyo.orm.SearchIndex', () =>
+const searchIndexDef = builtin(FQN.of('SearchIndex'), () =>
   registry.define<{ readonly name: string }>({
-    fqn: 'leyyo.orm.SearchIndex',
+    fqn: FQN.of('SearchIndex'),
     targets: ['class'],
     category: CATEGORY,
   }),

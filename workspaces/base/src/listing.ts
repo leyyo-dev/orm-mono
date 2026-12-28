@@ -24,8 +24,9 @@ import type {
 import { ormMeta } from './decorators.ts';
 import { ormModel, type OrmFieldModel, type OrmValueModel } from './model.ts';
 import type { OrmIdType } from './orm-id-type.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.orm.OrmListing');
+const log = logger.named(FQN.of('OrmListing'));
 
 /** A field of a model description: its level, and its type in the index (`text` by default). */
 export type OrmListingSearchField =

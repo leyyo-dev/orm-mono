@@ -2,8 +2,9 @@ import { logger } from '@leyyo/core';
 import { ormLimitLift } from './limit-lift.ts';
 import { PgLimits } from './pg-limits.ts';
 import { ormSqlType } from './sql-type.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.orm.OrmPgSilence');
+const log = logger.named(FQN.of('OrmPgSilence'));
 
 /** pg's error for a statement past its `query_timeout`. */
 const SILENT_MESSAGE = 'Query read timeout';

@@ -2,5 +2,6 @@
 // their texts are under these FQNs, and they are `literal` stereotypes.
 import { defineLiteral } from '@leyyo/core';
 import { TypeormDialectItems } from './typeorm-dialect.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-defineLiteral(TypeormDialectItems, 'leyyo.orm.TypeormDialect');
+defineLiteral(TypeormDialectItems, FQN.of('TypeormDialect'));

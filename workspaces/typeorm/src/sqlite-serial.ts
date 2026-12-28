@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { logger } from '@leyyo/core';
 import type { DataSource, EntityManager, QueryRunner } from 'typeorm';
+import { FQN } from './leyyo/namespace.ts';
 
 /** The part of TypeORM's better-sqlite3 driver the serial replaces. */
 interface SqliteDriver {
@@ -17,7 +18,7 @@ interface RunnerQuery {
   query(...args: unknown[]): Promise<unknown>;
 }
 
-const log = logger.named('leyyo.orm.TypeormSqliteSerial');
+const log = logger.named(FQN.of('TypeormSqliteSerial'));
 
 /**
  * Serializes the transactions of a TypeORM data source on its one SQLite connection.

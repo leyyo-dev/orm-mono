@@ -7,10 +7,11 @@ import { OrmIdTypeItems } from './orm-id-type.ts';
 import { OrmOnDeleteItems } from './orm-on-delete.ts';
 import { OrmRelationKindItems } from './orm-relation-kind.ts';
 import { OrmResultItems } from './orm-result.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-defineLiteral(OrmResultItems, 'leyyo.orm.OrmResult');
-defineLiteral(OrmIdTypeItems, 'leyyo.orm.OrmIdType');
-defineLiteral(OrmFieldKindItems, 'leyyo.orm.OrmFieldKind');
-defineLiteral(OrmOnDeleteItems, 'leyyo.orm.OrmOnDelete');
-defineLiteral(OrmRelationKindItems, 'leyyo.orm.OrmRelationKind');
-defineLiteral(OrmErrorKindItems, 'leyyo.orm.OrmErrorKind');
+defineLiteral(OrmResultItems, FQN.of('OrmResult'));
+defineLiteral(OrmIdTypeItems, FQN.of('OrmIdType'));
+defineLiteral(OrmFieldKindItems, FQN.of('OrmFieldKind'));
+defineLiteral(OrmOnDeleteItems, FQN.of('OrmOnDelete'));
+defineLiteral(OrmRelationKindItems, FQN.of('OrmRelationKind'));
+defineLiteral(OrmErrorKindItems, FQN.of('OrmErrorKind'));

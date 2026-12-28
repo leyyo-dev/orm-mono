@@ -50,6 +50,7 @@ import { typeormSqliteLibrary } from './sqlite-library.ts';
 import { typeormServerMigrations } from './server-migrations.ts';
 import { typeormSqliteMigrations } from './sqlite-migrations.ts';
 import { TypeormSqliteSerial } from './sqlite-serial.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** The database types a TypeORM instance runs on, with the options of their SQL driver. */
 export interface OrmTypeormTypes {
@@ -337,7 +338,7 @@ const TYPES: Readonly<Record<OrmTypeormType, OrmTypeormTypeEntry>> = {
   },
 };
 
-const log = logger.named('leyyo.orm.OrmTypeorm');
+const log = logger.named(FQN.of('OrmTypeorm'));
 
 /** Keeps `initialize()` to the connection; `_makeSchema` does the rest. */
 const NO_SCHEMA_WORK = { dropSchema: false, migrationsRun: false, synchronize: false } as const;

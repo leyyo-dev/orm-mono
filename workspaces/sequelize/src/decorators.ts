@@ -2,6 +2,7 @@ import { builtin, registry, type AnyClass, type DecoratorDef } from '@leyyo/core
 import type { OrmOnDelete } from '@leyyo/orm';
 import type { ModelAttributeColumnOptions, ModelOptions } from 'sequelize';
 import type { SequelizeAssociationKind } from './sequelize-association-kind.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** What `@SequelizeModel` was given. */
 export interface SequelizeModelOptions {
@@ -47,42 +48,42 @@ const CATEGORY = 'orm';
 
 registry.defineCategory(CATEGORY);
 
-const modelDef = builtin('leyyo.orm.SequelizeModel', () =>
+const modelDef = builtin(FQN.of('SequelizeModel'), () =>
   registry.define<SequelizeModelOptions, 'class'>({
-    fqn: 'leyyo.orm.SequelizeModel',
+    fqn: FQN.of('SequelizeModel'),
     targets: ['class'],
     category: CATEGORY,
   }),
 );
 
-const primaryDef = builtin('leyyo.orm.SequelizePrimaryKey', () =>
+const primaryDef = builtin(FQN.of('SequelizePrimaryKey'), () =>
   registry.define<SequelizePrimaryKeyOptions, 'field'>({
-    fqn: 'leyyo.orm.SequelizePrimaryKey',
+    fqn: FQN.of('SequelizePrimaryKey'),
     targets: ['field'],
     category: CATEGORY,
   }),
 );
 
-const indexDef = builtin('leyyo.orm.SequelizeIndex', () =>
+const indexDef = builtin(FQN.of('SequelizeIndex'), () =>
   registry.define<SequelizeIndexOptions, 'class' | 'field'>({
-    fqn: 'leyyo.orm.SequelizeIndex',
+    fqn: FQN.of('SequelizeIndex'),
     targets: ['class', 'field'],
     repeat: 'multiple',
     category: CATEGORY,
   }),
 );
 
-const associationDef = builtin('leyyo.orm.SequelizeAssociation', () =>
+const associationDef = builtin(FQN.of('SequelizeAssociation'), () =>
   registry.define<SequelizeAssociation, 'field'>({
-    fqn: 'leyyo.orm.SequelizeAssociation',
+    fqn: FQN.of('SequelizeAssociation'),
     targets: ['field'],
     category: CATEGORY,
   }),
 );
 
-const attributeDef = builtin('leyyo.orm.SequelizeAttribute', () =>
+const attributeDef = builtin(FQN.of('SequelizeAttribute'), () =>
   registry.define<Partial<ModelAttributeColumnOptions>>({
-    fqn: 'leyyo.orm.SequelizeAttribute',
+    fqn: FQN.of('SequelizeAttribute'),
     targets: ['field'],
     category: CATEGORY,
   }),

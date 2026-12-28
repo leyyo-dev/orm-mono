@@ -1,7 +1,8 @@
 import { logger } from '@leyyo/core';
 import { OrmUnavailableError } from './orm-unavailable.error.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.orm.OrmOpening');
+const log = logger.named(FQN.of('OrmOpening'));
 
 /** The instance an opening is for, for its error and its logs. */
 export interface OrmOpenContext {

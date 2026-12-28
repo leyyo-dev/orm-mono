@@ -2,5 +2,6 @@
 // their texts are under these FQNs, and they are `literal` stereotypes.
 import { defineLiteral } from '@leyyo/core';
 import { SequelizeAssociationKindItems } from './sequelize-association-kind.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-defineLiteral(SequelizeAssociationKindItems, 'leyyo.orm.SequelizeAssociationKind');
+defineLiteral(SequelizeAssociationKindItems, FQN.of('SequelizeAssociationKind'));

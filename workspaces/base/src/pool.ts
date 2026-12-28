@@ -7,8 +7,9 @@ import {
   type DataSourcePool,
 } from '@leyyo/core';
 import { OrmUnavailableError } from './orm-unavailable.error.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.orm.OrmPool');
+const log = logger.named(FQN.of('OrmPool'));
 
 /** The name of an instance created without one (`prv.7.5`). */
 export const ORM_DEFAULT_NAME = 'main';

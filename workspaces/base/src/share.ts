@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
 import { connections, DeveloperError, logger } from '@leyyo/core';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.orm.OrmShare');
+const log = logger.named(FQN.of('OrmShare'));
 
 /** A connection of a leyyo data source as far as sharing needs it (`dsr.5.5`). */
 export interface OrmShareable {

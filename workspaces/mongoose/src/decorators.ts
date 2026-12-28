@@ -1,5 +1,6 @@
 import { builtin, registry, type AnyClass, type DecoratorDef } from '@leyyo/core';
 import type { SchemaOptions, SchemaTypeOptions } from 'mongoose';
+import { FQN } from './leyyo/namespace.ts';
 
 /** What `@MongooseModel` was given. */
 export interface MongooseModelOptions {
@@ -31,34 +32,34 @@ const CATEGORY = 'orm';
 
 registry.defineCategory(CATEGORY);
 
-const modelDef = builtin('leyyo.orm.MongooseModel', () =>
+const modelDef = builtin(FQN.of('MongooseModel'), () =>
   registry.define<MongooseModelOptions, 'class'>({
-    fqn: 'leyyo.orm.MongooseModel',
+    fqn: FQN.of('MongooseModel'),
     targets: ['class'],
     category: CATEGORY,
   }),
 );
 
-const indexDef = builtin('leyyo.orm.MongooseIndex', () =>
+const indexDef = builtin(FQN.of('MongooseIndex'), () =>
   registry.define<MongooseIndexOptions, 'class' | 'field'>({
-    fqn: 'leyyo.orm.MongooseIndex',
+    fqn: FQN.of('MongooseIndex'),
     targets: ['class', 'field'],
     repeat: 'multiple',
     category: CATEGORY,
   }),
 );
 
-const refDef = builtin('leyyo.orm.MongooseRef', () =>
+const refDef = builtin(FQN.of('MongooseRef'), () =>
   registry.define<MongooseRefOptions, 'field'>({
-    fqn: 'leyyo.orm.MongooseRef',
+    fqn: FQN.of('MongooseRef'),
     targets: ['field'],
     category: CATEGORY,
   }),
 );
 
-const propDef = builtin('leyyo.orm.MongooseProp', () =>
+const propDef = builtin(FQN.of('MongooseProp'), () =>
   registry.define<SchemaTypeOptions<unknown>>({
-    fqn: 'leyyo.orm.MongooseProp',
+    fqn: FQN.of('MongooseProp'),
     targets: ['field'],
     category: CATEGORY,
   }),

@@ -1,7 +1,8 @@
 import { logger } from '@leyyo/core';
 import { OrmCallWatch } from './call-watch.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.orm.OrmOracleStall');
+const log = logger.named(FQN.of('OrmOracleStall'));
 
 /** How long after its `callTimeout` node-oracledb may take to end a call by itself. */
 const BREAK_GRACE_MS = 1000;

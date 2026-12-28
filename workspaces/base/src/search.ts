@@ -9,6 +9,7 @@ import {
   type LazyRef,
 } from '@leyyo/core';
 import type { SearchBase } from '@leyyo/search';
+import { FQN } from './leyyo/namespace.ts';
 
 /** An engine of `@leyyo/search` as a setup takes it: its name in `searches`, or the engine. */
 export type OrmSearchRef = string | SearchBase;
@@ -53,7 +54,7 @@ class OrmSearchEnginesImpl implements OrmSearchEngines {
 export const ormSearchEngines: OrmSearchEngines = new OrmSearchEnginesImpl();
 
 /** Stands for `SearchHost` when `@leyyo/search` is not loaded: no class with hooks, so no order. */
-const NO_SEARCH_HOST = token<unknown>('leyyo.orm.NoSearchHost');
+const NO_SEARCH_HOST = token<unknown>(FQN.of('NoSearchHost'));
 
 /** `SearchHost` of `@leyyo/search`, once the start found the package loaded. */
 let searchHost: AnyClass | undefined;
