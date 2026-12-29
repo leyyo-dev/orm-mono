@@ -16,6 +16,8 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+_Adapters that connect Prisma, TypeORM, and other ORMs to Leyyo._
+
 🟩 leyyo
 🟩 monorepo
 
