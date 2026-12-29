@@ -30,15 +30,15 @@ it moves to Leyyo: Prisma, Mongoose, TypeORM (through `EntitySchema`), MikroORM,
 stay thin; Leyyo's own data layer is leyyo/sql-mono, leyyo/document-mono and leyyo/entity-mono.
 The design and its decisions are in leyyo/common-mono's `docs/orm-adapters.md`.
 
-| Workspace | Folder                 | Package                | What it is                                                              |
-| --------- | ---------------------- | ---------------------- | ----------------------------------------------------------------------- |
-| base      | `workspaces/base`      | `@leyyo/orm`           | the named pool and the setup base the adapters share                    |
-| prisma    | `workspaces/prisma`    | `@leyyo/orm-prisma`    | Prisma on a connection of `@leyyo/sql-postgres`, shared                 |
-| typeorm   | `workspaces/typeorm`   | `@leyyo/orm-typeorm`   | TypeORM through `EntitySchema` built from `@Field`                      |
-| drizzle   | `workspaces/drizzle`   | `@leyyo/orm-drizzle`   | Drizzle with its own schema, on a shared pg pool                        |
-| mikroorm  | `workspaces/mikroorm`  | `@leyyo/orm-mikroorm`  | MikroORM through `EntitySchema`, on a shared pg pool                    |
-| sequelize | `workspaces/sequelize` | `@leyyo/orm-sequelize` | Sequelize models defined from `@Field`                                  |
-| mongoose  | `workspaces/mongoose`  | `@leyyo/orm-mongoose`  | Mongoose on a store of `@leyyo/document-mongodb`, schemas from `@Field` |
+| Workspace                                                                         | Package                                                                      | What it is                                                              |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| [base](https://github.com/leyyo-dev/orm-mono/tree/main/workspaces/base)           | [`@leyyo/orm`](https://www.npmjs.com/package/@leyyo/orm)                     | the named pool and the setup base the adapters share                    |
+| [prisma](https://github.com/leyyo-dev/orm-mono/tree/main/workspaces/prisma)       | [`@leyyo/orm-prisma`](https://www.npmjs.com/package/@leyyo/orm-prisma)       | Prisma on a connection of `@leyyo/sql-postgres`, shared                 |
+| [typeorm](https://github.com/leyyo-dev/orm-mono/tree/main/workspaces/typeorm)     | [`@leyyo/orm-typeorm`](https://www.npmjs.com/package/@leyyo/orm-typeorm)     | TypeORM through `EntitySchema` built from `@Field`                      |
+| [drizzle](https://github.com/leyyo-dev/orm-mono/tree/main/workspaces/drizzle)     | [`@leyyo/orm-drizzle`](https://www.npmjs.com/package/@leyyo/orm-drizzle)     | Drizzle with its own schema, on a shared pg pool                        |
+| [mikroorm](https://github.com/leyyo-dev/orm-mono/tree/main/workspaces/mikroorm)   | [`@leyyo/orm-mikroorm`](https://www.npmjs.com/package/@leyyo/orm-mikroorm)   | MikroORM through `EntitySchema`, on a shared pg pool                    |
+| [sequelize](https://github.com/leyyo-dev/orm-mono/tree/main/workspaces/sequelize) | [`@leyyo/orm-sequelize`](https://www.npmjs.com/package/@leyyo/orm-sequelize) | Sequelize models defined from `@Field`                                  |
+| [mongoose](https://github.com/leyyo-dev/orm-mono/tree/main/workspaces/mongoose)   | [`@leyyo/orm-mongoose`](https://www.npmjs.com/package/@leyyo/orm-mongoose)   | Mongoose on a store of `@leyyo/document-mongodb`, schemas from `@Field` |
 
 ## Transactions of the leyyo connection
 
